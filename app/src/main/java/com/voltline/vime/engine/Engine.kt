@@ -15,7 +15,7 @@ sealed interface Edit {
     data class Move(val offset: Int) : Edit
 }
 
-data class Candidate(val text: String, val note: String?)
+data class Candidate(val text: String, val note: String?, val index: Int = 0)
 
 /** The keyboard state Vime's session reports (see EngineHost.swift). */
 data class EngineState(
@@ -58,8 +58,11 @@ data class EngineState(
                 }
             }.orEmpty()
             val candidates = obj.optJSONArray("candidates")?.let { list ->
-                List(list.length()) { list.getJSONObject(it) }.map {
-                    Candidate(it.getString("text"), if (it.has("note")) it.getString("note") else null)
+                (0 until list.length()).mapNotNull { i ->
+                    val item = list.getJSONObject(i)
+                    val text = item.getString("text")
+                    if (!GlyphSupport.canDisplayText(text)) null
+                    else Candidate(text, if (item.has("note")) item.getString("note") else null, index = i)
                 }
             }.orEmpty()
             val syllables = obj.optJSONArray("syllables")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()

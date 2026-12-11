@@ -74,7 +74,7 @@ private fun languageKey(c: KeyboardController, x: Float, y: Float, w: Float, h: 
     val own = if (chinese) "中" else "あ"
     return Placed(x, y, w, h, KeySpec(
         label = label ?: "", toggle = if (label == null) own to c.state.english else null, hint = if (chinese) "あ" else "中",
-        utility = true, fontSize = fontSize, onSwipeUp = { c.switchLanguage() }, onTap = { c.toggleEnglish() },
+        utility = true, fontSize = fontSize, guardedTap = true, onSwipeUp = { c.switchLanguage() }, onTap = { c.toggleEnglish() },
     ))
 }
 

@@ -39,6 +39,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -92,6 +94,10 @@ class KeySpec(
     val stacked: Boolean = false,
     /** A letter key's letter, for hit correction and touch calibration. */
     val letter: Char? = null,
+    /** Applies LanguageSwitchGuard accidental-tap suppression on tap (not swipe up). */
+    val guardedTap: Boolean = false,
+    /** TalkBack accessibility label; falls back to label or icon description. */
+    val accessibilityLabel: String? = null,
     val onTap: () -> Unit = {},
 )
 
@@ -137,6 +143,8 @@ class KeyOverlay {
     var resolveLetter: (Char, Offset, Long?) -> LetterHit? = { _, _, _ -> null }
     var onLetterTap: (LetterHit, Offset) -> Unit = { _, _ -> }
     var lastLetterDown: Long? = null
+    /** Count of currently held keys for rolling-overlap detection (LanguageSwitchGuard). */
+    var activePointers = 0
 
     /** KeyHoldOptionsPopup's geometry, `pt` being one 440-basis point in pixels. */
     fun holdCell(pt: Float) = rect.width.coerceIn(30 * pt, 44 * pt)
@@ -176,8 +184,39 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
     var flick by remember { mutableIntStateOf(0) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val density = LocalDensity.current
-    val radius = with(density) { spec.radius.dp.toPx() }
+    val radius = with(density) { metrics.h(spec.radius).toPx() }
     val shadow = with(density) { 0.8.dp.toPx() }
+    val description = remember(spec.accessibilityLabel, spec.label, spec.icon, spec.toggle) {
+        spec.accessibilityLabel
+            ?: spec.label.takeIf { it.isNotEmpty() }
+            ?: spec.toggle?.let { (own, en) -> if (en) "英文输入，点击切换至$own" else "${own}输入，点击切换至英文" }
+            ?: when (spec.icon) {
+                KeyIcon.Shift, KeyIcon.ShiftOn, KeyIcon.CapsLock -> "切换大小写"
+                KeyIcon.Backspace -> "退格"
+                KeyIcon.Emoji -> "表情"
+                KeyIcon.ChevronDown -> "收起键盘"
+                KeyIcon.ChevronUp -> "收起面板"
+                KeyIcon.Close -> "关闭"
+                KeyIcon.Undo -> "撤销"
+                KeyIcon.Return -> "回车"
+                KeyIcon.Search -> "搜索"
+                KeyIcon.Clipboard -> "剪贴板"
+                KeyIcon.Sliders -> "快捷设置"
+                KeyIcon.LineStart -> "行首"
+                KeyIcon.LineEnd -> "行尾"
+                KeyIcon.WordLeft -> "前一词"
+                KeyIcon.WordRight -> "后一词"
+                KeyIcon.Paste -> "粘贴"
+                KeyIcon.ArrowLeft, KeyIcon.Left -> "左移光标"
+                KeyIcon.ArrowRight, KeyIcon.Right -> "右移光标"
+                KeyIcon.ArrowUp, KeyIcon.Up -> "上移光标"
+                KeyIcon.ArrowDown, KeyIcon.Down -> "下移光标"
+                KeyIcon.Eraser -> "清空"
+                KeyIcon.Globe -> "切换语言"
+                KeyIcon.Keyboard -> "返回键盘"
+                else -> null
+            }
+    }
     // KeyboardKey.updateAppearance: any held key takes the pressed fill.
     val background = when {
         pressed -> colors.pressed
@@ -189,6 +228,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
         Modifier
             .offset(metrics.h(placed.x), metrics.v(placed.y))
             .size(metrics.h(placed.w), metrics.v(placed.h))
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .onGloballyPositioned {
                 bounds = it.boundsInRoot()
                 spec.letter?.let { letter -> overlay.letters.getOrPut(letter) { LetterSlot(bounds, spec) }.apply { rect = bounds; this.spec = spec } }
@@ -205,23 +245,41 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val touched = spec
+                    val downAt = System.currentTimeMillis()
+                    val hadOtherHeldKey = overlay.activePointers > 0
+                    overlay.activePointers += 1
+                    val priorLetterDown = overlay.lastLetterDown
                     val point = bounds.topLeft + down.position
                     // iOS's KeyboardTouchSurface.beginPress: the calibrated, corrected letter.
                     val hit = touched.letter?.let { letter ->
-                        val time = System.currentTimeMillis()
-                        val iki = overlay.lastLetterDown?.let { time - it }?.takeIf { it in 1..1000 }
-                        overlay.lastLetterDown = time
+                        val iki = priorLetterDown?.let { downAt - it }?.takeIf { it in 1..1000 }
+                        overlay.lastLetterDown = downAt
                         overlay.resolveLetter(letter, point, iki)
                     }
-                    if (touched.letter == null) overlay.lastLetterDown = null
+                    if (touched.letter == null && !touched.guardedTap) overlay.lastLetterDown = null
+                    val allowGuardedTap = if (touched.guardedTap) {
+                        val w = bounds.width.coerceAtLeast(1f)
+                        val h = bounds.height.coerceAtLeast(1f)
+                        val dx = ((down.position.x - w / 2f) / w).toDouble()
+                        val dy = ((down.position.y - h / 2f) / h).toDouble()
+                        val ikiSec = priorLetterDown?.let { (downAt - it) / 1000.0 }?.takeIf { it >= 0.0 }
+                        LanguageSwitchGuard.shouldAllow(
+                            LanguageSwitchGuard.TapContext(
+                                dx = dx,
+                                dy = dy,
+                                ikiSinceLastLetterSec = ikiSec,
+                                hasOtherHeldKey = hadOtherHeldKey,
+                                isComposing = !overlay.allowsSwipeCursor(),
+                            )
+                        )
+                    } else true
                     val slot = hit?.let { overlay.letters[it.letter] }
                     val current = slot?.spec ?: touched
                     val keyRect = slot?.rect ?: bounds
                     pressed = true
-                    feedback(current.sound)
+                    if (!touched.guardedTap || allowGuardedTap) feedback(current.sound)
                     if ((current.preview && overlay.previews)) overlay.bubble(keyRect, current.label)
                     val start = down.position
-                    val downAt = System.currentTimeMillis()
                     // KeyboardKey: repeats after 0.42 s every 65 ms; from 1.2 s, words every 110 ms.
                     var nextRepeat = downAt + 420
                     val wordsFrom = downAt + 420 + 780
@@ -318,6 +376,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         }
                     }
                     pressed = false
+                    overlay.activePointers = (overlay.activePointers - 1).coerceAtLeast(0)
                     val chosen = flick
                     flick = 0
                     val option = if (offering) current.holds.getOrNull(overlay.selected) else null
@@ -330,6 +389,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
                         swiped -> current.onSwipeUp?.invoke()
                         repeated -> {}
+                        touched.guardedTap && !allowGuardedTap -> {}
                         else -> { current.onTap(); hit?.let { overlay.onLetterTap(it, point) } }
                     }
                 }

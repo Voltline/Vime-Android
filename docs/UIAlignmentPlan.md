@@ -23,14 +23,14 @@
 
 | # | 项目 | iOS 来源 | 说明 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1.1 | 九键展开候选左侧拼音列 | `Keyboard/KeyboardView+Candidates.swift` | 宽 64pt，可点选音节 | 待做 |
-| 1.2 | 数字/符号页隐藏 Vime 标志 | `Keyboard/KeyboardView+Refresh.swift`（hidesBrand） | | 待做 |
-| 1.3 | 按键圆角随屏宽缩放 | `KeyboardKey.baseCornerRadius * scale` | 现在固定 6.2 | 待做 |
-| 1.4 | 记住表情上次选的肤色 | `Symbols/Emoji/KeyboardEmojiTones.swift` | | 待做 |
+| 1.1 | 九键展开候选左侧拼音列 | `Keyboard/KeyboardView+Candidates.swift` | 宽 64pt，可点选音节 | 已完成 |
+| 1.2 | 数字/符号页隐藏 Vime 标志 | `Keyboard/KeyboardView+Refresh.swift`（hidesBrand） | | 已完成 |
+| 1.3 | 按键圆角随屏宽缩放 | `KeyboardKey.baseCornerRadius * scale` | 已改用 `m.h(KEY_RADIUS)` | 已完成 |
+| 1.4 | 记住表情上次选的肤色 | `Symbols/Emoji/KeyboardEmojiTones.swift` | 持久化至 `KeyboardPrefs` | 已完成 |
 | 1.5 | 候选纠错标记与动画 | `Candidates/VimeCorrectionMarkView.swift`、`VimeCorrectionRingView.swift` | V 标记五色扫光 | 待做 |
 | 1.6 | 键盘内提示条 | `Keyboard/KeyboardView+Notice.swift` | | 待做 |
-| 1.7 | 语言键防误触 | `Keys/LanguageSwitchGuard.swift` | | 待做 |
-| 1.8 | 无障碍（TalkBack 标签） | 各按键 | 安卓目前没有 `contentDescription` | 待做 |
+| 1.7 | 语言键防误触 | `Keys/LanguageSwitchGuard.swift` | 已移植几何与时序判定 | 已完成 |
+| 1.8 | 无障碍（TalkBack 标签） | 各按键 | 已为按键与工具栏补齐 `contentDescription` | 已完成 |
 
 ## 阶段 2：键盘功能与设置（UI 加设置项，约 1 天）
 
