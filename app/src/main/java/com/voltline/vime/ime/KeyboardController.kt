@@ -224,6 +224,40 @@ class KeyboardController(private val service: InputMethodService) {
         NativeEngine.call("letterTapDone", 0, input.toString())
     }
 
+    // A long press on a candidate (iOS's KeyboardForgetPrompt).
+
+    /** The bubble under a long-pressed candidate: its characters, and forgetting it. */
+    class ForgetPrompt(val index: Int, val expanded: Boolean, val forget: String?, val characters: List<String>,
+                       val anchor: androidx.compose.ui.geometry.Rect)
+    var forgetPrompt by mutableStateOf<ForgetPrompt?>(null); private set
+
+    fun promptForget(index: Int, expanded: Boolean, anchor: androidx.compose.ui.geometry.Rect) {
+        if (!ready) return
+        val out = runCatching { org.json.JSONObject(NativeEngine.call("candidateActions", index, if (expanded) "expanded" else "")) }.getOrNull() ?: return
+        val characters = out.optJSONArray("characters")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+        val forget = out.optString("forget").takeIf { out.has("forget") }
+        if (forget == null && characters.isEmpty()) return
+        feedback()
+        forgetPrompt = ForgetPrompt(index, expanded, forget, characters, anchor)
+    }
+
+    fun dismissForget() { forgetPrompt = null }
+
+    fun confirmForget() {
+        val prompt = forgetPrompt ?: return
+        forgetPrompt = null
+        feedback()
+        apply(NativeEngine.call("forgetCandidate", prompt.index, if (prompt.expanded) "expanded" else ""))
+        if (prompt.expanded) loadExpanded()
+    }
+
+    fun chooseCandidateCharacter(offset: Int) {
+        val prompt = forgetPrompt ?: return
+        forgetPrompt = null
+        feedback()
+        call { NativeEngine.call("chooseCharacter", prompt.index, (if (prompt.expanded) "expanded:" else "") + offset) }
+    }
+
     /** The logo: quick settings, and back; from 文本编辑 it opens settings. */
     fun toggleSettings() = open(if (panel == Panel.Settings) Panel.Keyboard else Panel.Settings)
     fun select(index: Int) { call { NativeEngine.select(index) } }
@@ -599,6 +633,8 @@ class KeyboardController(private val service: InputMethodService) {
         else if (state.composing || next.edits.isNotEmpty()) connection?.finishComposingText()
         connection?.endBatchEdit()
         val languageChanged = next.language != state.language
+        // A new list invalidates the long-press bubble, as iOS's token generation does.
+        if (next.candidates != state.candidates) forgetPrompt = null
         state = next
         if (languageChanged) {
             refreshKeyInfo(); shifted = false; capsLocked = false

@@ -75,7 +75,7 @@ private fun BarKey(
 ) {
     Box(
         Modifier.width(m.h(width)).height(m.v(KEY_H)).clip(RoundedCornerShape(KEY_RADIUS.dp))
-            .background(if (accent) colors.accent else colors.utility).tap(c, onTap),
+            .background(if (accent) colors.accent else colors.utility).tap(c, action = onTap),
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (accent) colors.onAccent else colors.text
@@ -392,7 +392,7 @@ private fun switchColors(colors: Palette) = SwitchDefaults.colors(
 @Composable
 private fun Tile(c: KeyboardController, m: Metrics, colors: Palette, title: String, modifier: Modifier, onTap: () -> Unit) {
     Box(
-        modifier.height(m.v(54f)).clip(RoundedCornerShape(12.dp)).background(colors.key).tap(c, onTap).padding(horizontal = m.h(16f)),
+        modifier.height(m.v(54f)).clip(RoundedCornerShape(12.dp)).background(colors.key).tap(c, action = onTap).padding(horizontal = m.h(16f)),
         contentAlignment = Alignment.CenterStart,
     ) { Text(title, color = colors.text, fontSize = m.sp(17f), maxLines = 1) }
 }

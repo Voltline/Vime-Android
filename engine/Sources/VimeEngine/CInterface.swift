@@ -127,6 +127,14 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "kanaAdvance": host.kanaAdvance()
         case "kanaUndo": host.kanaUndo()
         case "resolveLetterTap": host.resolveLetterTap(argument)
+        case "candidateActions": host.candidateActions(number, expanded: argument == "expanded")
+        case "forgetCandidate": host.forgetCandidate(number, expanded: argument == "expanded")
+        case "chooseCharacter":
+            // "index:offset", with an "expanded:" prefix for the grid.
+            {
+                let expanded = argument.hasPrefix("expanded:")
+                return host.chooseCharacter(number, offset: Int(argument.split(separator: ":").last ?? "") ?? 0, expanded: expanded)
+            }()
         case "letterTapDone": { host.letterTapDone(argument); return "{}" }()
         case "calibrationBackspace": { host.calibrationBackspace(bulk: number != 0); return "{}" }()
         case "flushCalibration": { host.flushCalibration(); return "{}" }()

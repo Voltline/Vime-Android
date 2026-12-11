@@ -1,5 +1,11 @@
 package com.voltline.vime.keyboard
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -42,8 +48,8 @@ import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.Panel
 
 /** A tap without a ripple, with the key feedback. */
-fun Modifier.tap(c: KeyboardController, action: () -> Unit) = pointerInput(action) {
-    detectTapGestures(onPress = { c.feedback() }, onTap = { action() })
+fun Modifier.tap(c: KeyboardController, onLongPress: (() -> Unit)? = null, action: () -> Unit) = pointerInput(action, onLongPress) {
+    detectTapGestures(onPress = { c.feedback() }, onTap = { action() }, onLongPress = onLongPress?.let { { _ -> it() } })
 }
 
 /** The row above the keys: the toolbar, candidates, or suggestions. */
@@ -161,12 +167,13 @@ private fun CandidateRow(
                 val lead = composing && index == 0
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (index > 0 && !composing) Divider(m, colors)
-                    CandidateCell(c, m, colors, candidate, lead, minWidth = m.h(if (composing) 52f else 66f)) { c.select(index) }
+                    CandidateCell(c, m, colors, candidate, lead, minWidth = m.h(if (composing) 52f else 66f),
+                        onLongPress = { c.promptForget(index, expanded = false, it) }) { c.select(index) }
                 }
             }
         }
         Divider(m, colors)
-        Box(Modifier.width(m.h(44f)).fillMaxHeight().tap(c, onTrailing), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(m.h(44f)).fillMaxHeight().tap(c, action = onTrailing), contentAlignment = Alignment.Center) {
             Icon(trailing, colors.text, m.v(26f))
         }
     }
@@ -180,12 +187,14 @@ private fun Divider(m: Metrics, colors: Palette) {
 @Composable
 private fun CandidateCell(
     c: KeyboardController, m: Metrics, colors: Palette, candidate: Candidate, lead: Boolean, minWidth: Dp,
-    height: Dp = m.v(36f), start: Boolean = false, onTap: () -> Unit,
+    height: Dp = m.v(36f), start: Boolean = false, onLongPress: (androidx.compose.ui.geometry.Rect) -> Unit = {}, onTap: () -> Unit,
 ) {
+    var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     Box(
         Modifier.defaultMinSize(minWidth = minWidth).height(height)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
             .clip(RoundedCornerShape(KEY_RADIUS.dp)).background(if (lead) colors.key else Color.Transparent)
-            .tap(c, onTap).padding(horizontal = m.h(10f)),
+            .tap(c, onLongPress = { onLongPress(bounds) }, action = onTap).padding(horizontal = m.h(10f)),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = if (start) Alignment.Start else Alignment.CenterHorizontally) {
@@ -243,7 +252,8 @@ fun ExpandedCandidates(c: KeyboardController, m: Metrics, colors: Palette) {
         ) {
             gridItemsIndexed(c.expanded) { index, candidate ->
                 Box(Modifier.padding(vertical = m.v(4f)), contentAlignment = if (columns == 6) Alignment.Center else Alignment.CenterStart) {
-                    CandidateCell(c, m, colors, candidate, lead = index == 0, minWidth = m.h(44f), height = m.v(48f), start = columns != 6) { c.selectExpanded(index) }
+                    CandidateCell(c, m, colors, candidate, lead = index == 0, minWidth = m.h(44f), height = m.v(48f), start = columns != 6,
+                        onLongPress = { c.promptForget(index, expanded = true, it) }) { c.selectExpanded(index) }
                 }
             }
         }
