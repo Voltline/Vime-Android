@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -84,11 +86,16 @@ private fun StripNote(text: String, colors: Palette, m: Metrics) {
 @Composable
 private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
     val offer = c.clipboardOffer
+    val showBrand = c.panel == Panel.Keyboard || c.panel == Panel.Settings
     Row(Modifier.fillMaxSize().padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(m.toolbarButton).clip(CircleShape).tap(c) { c.toggleSettings() },
-            contentAlignment = Alignment.Center,
-        ) { VimeLogo(if (colors.dark && c.prefs.theme == com.voltline.vime.ime.KeyboardTheme.System) VimeBlue else colors.accent, m.toolbarButton * 0.82f) }
+        if (showBrand) {
+            Box(
+                Modifier.size(m.toolbarButton).clip(CircleShape)
+                    .semantics { contentDescription = if (c.panel == Panel.Settings) "返回键盘" else "快捷设置" }
+                    .tap(c) { c.toggleSettings() },
+                contentAlignment = Alignment.Center,
+            ) { VimeLogo(if (colors.dark && c.prefs.theme == com.voltline.vime.ime.KeyboardTheme.System) VimeBlue else colors.accent, m.toolbarButton * 0.82f) }
+        }
         if (offer != null) {
             ClipboardOffer(c, m, colors, offer)
             return@Row
@@ -100,7 +107,9 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
         }
         Spacer(Modifier.weight(1f))
         if (c.deletedLine != null) {
-            Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.undoLineDeletion() },
+            Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
+                .semantics { contentDescription = "撤销整行删除" }
+                .tap(c) { c.undoLineDeletion() },
                 contentAlignment = Alignment.Center) { Icon(KeyIcon.Undo, colors.accent, m.toolbarButton * 0.6f) }
             Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
         }
@@ -109,7 +118,9 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
             ToolbarButton(c, m, colors) { Text(mode, color = colors.secondary, fontSize = m.sp(17f), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
             Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
         }
-        Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.hideKeyboard() }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
+            .semantics { contentDescription = "收起键盘" }
+            .tap(c) { c.hideKeyboard() }, contentAlignment = Alignment.Center) {
             Icon(KeyIcon.ChevronDown, colors.secondary, m.toolbarButton * 0.7f)
         }
     }
@@ -174,7 +185,7 @@ private fun CandidateRow(
                     if (index > 0 && !composing) Box(Modifier.width(0.5.dp).height(m.v(18f)).background(colors.text.copy(alpha = 0.18f)))
                     CandidateCell(c, m, colors, candidate, highlighted = composing && index == 0, first = composing && index == 0,
                         minWidth = if (composing) 0.dp else m.h(56f), modifier = Modifier.fillMaxHeight(),
-                        onLongPress = { c.promptForget(index, expanded = false, it) }) { c.select(index) }
+                        onLongPress = { c.promptForget(candidate.index, expanded = false, it) }) { c.select(candidate.index) }
                 }
             }
         }
@@ -182,7 +193,9 @@ private fun CandidateRow(
         Box(Modifier.width(0.5.dp).height(m.v(24f)).background(colors.separator))
         Spacer(Modifier.width(m.h(22f) - m.toolbarButton / 2))
         // No backing while composing or offering suggestions; the ⌄ and ✕ in secondary ink.
-        Box(Modifier.size(m.toolbarButton).clip(CircleShape).tap(c, action = onTrailing), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(m.toolbarButton).clip(CircleShape)
+            .semantics { contentDescription = if (trailing == KeyIcon.Close) "关闭联想" else "展开候选词" }
+            .tap(c, action = onTrailing), contentAlignment = Alignment.Center) {
             Icon(trailing, colors.secondary, if (trailing == KeyIcon.Close) m.v(13f) else m.toolbarButton * 0.7f)
         }
         Spacer(Modifier.width(m.toolbarInset))
@@ -279,11 +292,45 @@ fun ExpandedCandidates(c: KeyboardController, m: Metrics, colors: Palette) {
                 }
             }
             Box(
-                Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.close() },
+                Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
+                    .semantics { contentDescription = "收起候选词" }
+                    .tap(c) { c.close() },
                 contentAlignment = Alignment.Center,
             ) { Icon(KeyIcon.ChevronUp, colors.secondary, m.toolbarButton * 0.7f) }
         }
-        CandidateFlow(c, m, colors, Modifier.fillMaxWidth().weight(1f))
+        val showSyllableRail = c.usesNineKey && state.syllables.isNotEmpty()
+        if (showSyllableRail) {
+            val railWidth = m.h(64f)
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                Column(
+                    Modifier.width(railWidth).fillMaxHeight()
+                        .padding(start = m.h(6f), bottom = m.v(6f))
+                        .clip(RoundedCornerShape(m.h(KEY_RADIUS)))
+                        .background(colors.utility)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    state.syllables.forEachIndexed { index, syllable ->
+                        val active = syllable == state.syllable || (state.syllable == null && index == 0)
+                        Box(
+                            Modifier.fillMaxWidth().height(m.v(40f)).tap(c) { c.chooseSyllable(syllable) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                syllable,
+                                color = if (active) colors.accent else colors.text,
+                                fontSize = m.sp(15f),
+                                maxLines = 1,
+                                fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.SemiBold
+                                else androidx.compose.ui.text.font.FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+                CandidateFlow(c, m, colors, Modifier.weight(1f).fillMaxHeight(), availableWidth = m.width - railWidth)
+            }
+        } else {
+            CandidateFlow(c, m, colors, Modifier.fillMaxWidth().weight(1f), availableWidth = m.width)
+        }
     }
 }
 
@@ -291,18 +338,18 @@ fun ExpandedCandidates(c: KeyboardController, m: Metrics, colors: Palette) {
  *  width needs, a row's last candidate stretches to the row's end, and one
  *  wider than the whole row wraps to two lines. */
 @Composable
-private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, modifier: Modifier) {
+private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, modifier: Modifier, availableWidth: Dp = m.width) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val font = m.sp(18f)
     val candidates = c.expanded
     // Portrait phone: 8 pt in from the left, 12 pt from the right, 3 columns 5 pt apart.
     val columns = 3
-    val panelWidth = m.width - m.h(20f)
+    val panelWidth = (availableWidth - m.h(20f)).coerceAtLeast(1.dp)
     val cell = panelWidth / columns
     val gap = m.h(5f)
     val rowWidth = cell * columns - gap
-    val rows = remember(candidates, m) {
+    val rows = remember(candidates, m, availableWidth) {
         val spans = candidates.mapIndexed { index, candidate ->
             val weight = if (index == 0) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal
             val text = with(density) {
@@ -335,9 +382,10 @@ private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, mo
                     val width = if (position == row.lastIndex && full)
                         rowWidth - cell * row.dropLast(1).sumOf { it.second }
                     else cell * span - gap
-                    CandidateCell(c, m, colors, candidates[index], highlighted = index == 0, first = index == 0, minWidth = 0.dp,
+                    val candidate = candidates[index]
+                    CandidateCell(c, m, colors, candidate, highlighted = index == 0, first = index == 0, minWidth = 0.dp,
                         modifier = Modifier.width(width).height(m.v(41f) + extra), lines = itemLines,
-                        onLongPress = { c.promptForget(index, expanded = true, it) }) { c.selectExpanded(index) }
+                        onLongPress = { c.promptForget(candidate.index, expanded = true, it) }) { c.selectExpanded(candidate.index) }
                 }
             }
         }

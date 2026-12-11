@@ -52,6 +52,24 @@ class KeyboardPrefs(context: Context) {
     /** 句读点: 、。 ，． 、． ，。 */
     var japanesePunctuation by Pref({ getString("vime.japanesePunctuation", null) ?: "、。" }) { putString("vime.japanesePunctuation", it) }
 
+    /** Last chosen skin-tone variant per base emoji (KeyboardEmojiTones on iOS). */
+    var emojiTones by Pref({
+        val raw = getString("vime.emojiTones", null) ?: return@Pref emptyMap<String, String>()
+        runCatching {
+            val obj = JSONObject(raw)
+            obj.keys().asSequence().associateWith { obj.getString(it) }
+        }.getOrDefault(emptyMap())
+    }) { map ->
+        val obj = JSONObject()
+        for ((k, v) in map) obj.put(k, v)
+        putString("vime.emojiTones", obj.toString())
+    }
+
+    fun chooseEmojiTone(base: String, chosen: String) {
+        if (emojiTones[base] == chosen) return
+        emojiTones = emojiTones + (base to chosen)
+    }
+
     /** Reads what the app saved since. */
     fun reload() = prefs.forEach { it.reload() }
 

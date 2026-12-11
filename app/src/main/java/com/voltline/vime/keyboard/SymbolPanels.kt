@@ -1,6 +1,5 @@
 package com.voltline.vime.keyboard
 
-import android.graphics.Paint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -54,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.voltline.vime.engine.GlyphSupport
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.Panel
 import com.voltline.vime.ime.SymbolGroup
@@ -68,11 +68,8 @@ import kotlin.math.roundToInt
 // ⌫); the symbol panel has none, its pages leave the last row's ends to ABC
 // and ⌫. Points are on the 440 basis: `m.h` across, `m.v` down.
 
-private val glyphs = Paint()
-private val glyphCache = HashMap<String, Boolean>()
-
 /** Emoji this device's font draws (KeyboardEmojiAvailability on iOS). */
-internal fun drawable(text: String) = glyphCache.getOrPut(text) { glyphs.hasGlyph(text) }
+internal fun drawable(text: String) = GlyphSupport.canDisplayCluster(text)
 
 private const val CATEGORY_TOP = 8f
 private const val GRID_TOP = CATEGORY_TOP + 30f + 2f
@@ -85,12 +82,16 @@ private fun Metrics.panelPoints(): Float = header.value / vertical + Metrics.PLA
 /** 符号: pages of 7 × 5 keys, ABC and ⌫ at the last row's ends. */
 @Composable
 fun SymbolsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
-    val groups = c.catalogs?.symbols.orEmpty()
+    val catalogs = c.catalogs
+    val groups = remember(catalogs) {
+        catalogs?.symbols.orEmpty().map { SymbolGroup(it.name, it.items.filter(GlyphSupport::canDisplayText)) }
+            .filter { it.items.isNotEmpty() }
+    }
     val gridHeight = m.panelPoints() - GRID_TOP - BOTTOM_GAP
     val spec = PageSpec.of(m, columns = 7, gap = 6f, rows = 5, height = gridHeight, framed = true)
     Box(Modifier.fillMaxWidth().height(m.header + m.planeHeight)) {
         PagedSections(c, m, colors, groups, spec, keyFont = 21f, gridHeight = gridHeight) { symbol ->
-            c.catalogs?.symbolVariants?.get(symbol).orEmpty()
+            catalogs?.symbolVariants?.get(symbol).orEmpty().filter(GlyphSupport::canDisplayText)
         }
         // ABC and ⌫ hold the ends of the last row, above the pages.
         val keyTop = GRID_TOP + spec.top + (spec.rows - 1) * spec.stride
@@ -147,7 +148,9 @@ fun EmojiPanel(c: KeyboardController, m: Metrics, colors: Palette) {
         ) { Icon(KeyIcon.Search, colors.text, m.v(19f)) }
         DeleteKey(c, m, colors, Modifier.offset(m.h(right - wide), m.v(barY)).size(m.h(wide), m.v(BAR_HEIGHT)))
         toned?.let { (emoji, anchor) ->
-            TonePicker(c, m, colors, catalogs?.tones?.get(emoji).orEmpty(), emoji, anchor) { toned = null }
+            val variants = catalogs?.tones?.get(emoji).orEmpty().filter(GlyphSupport::canDisplayCluster)
+            val shown = c.prefs.emojiTones[emoji]?.takeIf { it in variants } ?: emoji
+            TonePicker(c, m, colors, variants, base = emoji, shown = shown, anchor = anchor) { toned = null }
         }
     }
 }
@@ -407,20 +410,22 @@ private fun BoxScope.EmojiColumns(
             Box(Modifier.padding(start = m.h(column.lead), end = m.h(column.trail)).width(m.h(width)).height(m.v(gridHeight))) {
                 column.items.forEachIndexed { row, emoji ->
                     var bounds by remember { mutableStateOf(Rect.Zero) }
-                    val holdable = (tones[emoji]?.size ?: 0) > 1
+                    val variants = tones[emoji].orEmpty()
+                    val holdable = variants.size > 1
+                    val shown = c.prefs.emojiTones[emoji]?.takeIf { it in variants } ?: emoji
                     val currentHold by rememberUpdatedState(onHold)
                     Box(
                         Modifier.offset(y = m.v(top + row * stride)).size(m.h(width), m.v(cell))
                             .onGloballyPositioned { bounds = it.boundsInRoot() }
-                            .pointerInput(emoji) {
+                            .pointerInput(emoji, shown) {
                                 detectTapGestures(
                                     onPress = { c.feedback() },
                                     onLongPress = { if (holdable) currentHold(emoji, bounds) },
-                                    onTap = { c.literal(emoji) },
+                                    onTap = { c.literal(shown) },
                                 )
                             },
                         contentAlignment = Alignment.Center,
-                    ) { Text(emoji, fontSize = m.sp(29f), maxLines = 1, softWrap = false) }
+                    ) { Text(shown, fontSize = m.sp(29f), maxLines = 1, softWrap = false) }
                 }
             }
         }
@@ -431,7 +436,7 @@ private fun BoxScope.EmojiColumns(
  *  over a faint backdrop that dismisses it; the shown form on the utility colour. */
 @Composable
 private fun TonePicker(
-    c: KeyboardController, m: Metrics, colors: Palette, variants: List<String>, shown: String, anchor: Rect, dismiss: () -> Unit,
+    c: KeyboardController, m: Metrics, colors: Palette, variants: List<String>, base: String, shown: String, anchor: Rect, dismiss: () -> Unit,
 ) {
     if (variants.size <= 1) { dismiss(); return }
     val density = LocalDensity.current
@@ -466,7 +471,7 @@ private fun TonePicker(
                         Modifier.offset((pad + (index % columns) * cell).toDp(), (pad + (index / columns) * cell).toDp())
                             .size(cell.toDp()).clip(RoundedCornerShape(8.dp))
                             .background(if (form == shown) colors.utility else Color.Transparent)
-                            .tap(c) { c.literal(form); dismiss() },
+                            .tap(c) { c.prefs.chooseEmojiTone(base, form); c.literal(form); dismiss() },
                         contentAlignment = Alignment.Center,
                     ) { Text(form, fontSize = m.sp(28f), maxLines = 1, softWrap = false) }
                 }

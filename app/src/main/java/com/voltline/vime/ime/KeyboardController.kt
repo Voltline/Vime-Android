@@ -21,6 +21,7 @@ import com.voltline.vime.engine.Candidate
 import com.voltline.vime.engine.Edit
 import com.voltline.vime.engine.EngineData
 import com.voltline.vime.engine.EngineState
+import com.voltline.vime.engine.GlyphSupport
 import com.voltline.vime.engine.InputLanguage
 import com.voltline.vime.engine.KeyboardLayout
 import com.voltline.vime.engine.NativeEngine
@@ -261,7 +262,10 @@ class KeyboardController(private val service: InputMethodService) {
     /** The logo: quick settings, and back; from 文本编辑 it opens settings. */
     fun toggleSettings() = open(if (panel == Panel.Settings) Panel.Keyboard else Panel.Settings)
     fun select(index: Int) { call { NativeEngine.select(index) } }
-    fun chooseSyllable(syllable: String) { call { NativeEngine.chooseSyllable(syllable) } }
+    fun chooseSyllable(syllable: String) {
+        call { NativeEngine.chooseSyllable(syllable) }
+        if (panel == Panel.Candidates) loadExpanded()
+    }
     fun backspace() = call { NativeEngine.backspace() } ?: service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
 
     /** ⌫ held past 1.2 s: two letters of a composition, else a word. */
@@ -436,6 +440,7 @@ class KeyboardController(private val service: InputMethodService) {
     private fun searchEmoji() {
         emojiResults = if (emojiQuery.isEmpty() || !ready) emptyList()
         else JSONObject(NativeEngine.call("emojiSearch", 0, emojiQuery)).optJSONArray("results").strings()
+            .filter(GlyphSupport::canDisplayCluster)
     }
 
     /** A history entry: back to the letters, the composition committed, then the text. */
@@ -699,5 +704,10 @@ private fun JSONArray?.strings(): List<String> = this?.let { list -> List(list.l
 private fun JSONObject?.stringMap(): Map<String, String> = this?.let { obj -> obj.keys().asSequence().associateWith { obj.getString(it) } }.orEmpty()
 private fun JSONObject?.listMap(): Map<String, List<String>> = this?.let { obj -> obj.keys().asSequence().associateWith { obj.getJSONArray(it).strings() } }.orEmpty()
 private fun parseCandidates(json: String): List<Candidate> = JSONObject(json).optJSONArray("candidates")?.let { list ->
-    List(list.length()) { list.getJSONObject(it) }.map { Candidate(it.getString("text"), if (it.has("note")) it.getString("note") else null) }
+    (0 until list.length()).mapNotNull { i ->
+        val item = list.getJSONObject(i)
+        val text = item.getString("text")
+        if (!GlyphSupport.canDisplayText(text)) null
+        else Candidate(text, if (item.has("note")) item.getString("note") else null, index = i)
+    }
 }.orEmpty()

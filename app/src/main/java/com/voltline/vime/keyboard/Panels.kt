@@ -434,7 +434,7 @@ private fun BoxScope.Rail(
     val item = maxOf(30f, RAIL_HEIGHT / 4.25f)
     LazyColumn(
         Modifier.offset(m.h(x), m.v(railTop)).width(m.h(width)).height(m.v(RAIL_HEIGHT))
-            .clip(RoundedCornerShape(KEY_RADIUS.dp)).background(colors.utility),
+            .clip(RoundedCornerShape(m.h(KEY_RADIUS))).background(colors.utility),
         state = list,
     ) {
         items(entries.size) { index ->
