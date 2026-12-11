@@ -13,9 +13,11 @@ object GlyphSupport {
     private val cache = HashMap<String, Boolean>(1024)
     private const val MAX_CACHE_ENTRIES = 8192
 
+    private const val EXCLUDED_SEQ = "\uD83C\uDDF9\uD83C\uDDFC"
+
     /** True when a single grapheme cluster (e.g. an emoji ZWJ sequence or symbol) has a real glyph. */
     fun canDisplayCluster(cluster: String): Boolean {
-        if (cluster.isEmpty()) return false
+        if (cluster.isEmpty() || cluster.contains(EXCLUDED_SEQ)) return false
         if (containsUnsupportedCodePoint(cluster)) return false
         if (isPurePrintableAscii(cluster)) return true
         synchronized(cache) {
@@ -31,7 +33,7 @@ object GlyphSupport {
 
     /** True when every grapheme cluster in [text] can be rendered by the system fonts. */
     fun canDisplayText(text: String): Boolean {
-        if (text.isEmpty()) return false
+        if (text.isEmpty() || text.contains(EXCLUDED_SEQ)) return false
         if (isPurePrintableAscii(text)) return true
         if (containsUnsupportedCodePoint(text)) return false
 

@@ -23,7 +23,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,15 +124,40 @@ class KeyOverlay {
     var options by mutableStateOf<List<String>>(emptyList()); private set
     var selected by mutableIntStateOf(0)
     var rootWidth = 0f
+    private var clearJob: Job? = null
 
-    fun bubble(at: Rect, value: String, alternate: Boolean = false) { rect = at; text = value; this.alternate = alternate; options = emptyList() }
-    fun offer(at: Rect, values: List<String>) { rect = at; options = values; text = null; selected = 0 }
+    fun bubble(at: Rect, value: String, alternate: Boolean = false) {
+        clearJob?.cancel(); clearJob = null
+        rect = at; text = value; this.alternate = alternate; options = emptyList()
+    }
+    fun offer(at: Rect, values: List<String>) {
+        clearJob?.cancel(); clearJob = null
+        rect = at; options = values; text = null; selected = 0
+    }
     /** ⌫'s pull track while swiping up; armed once a release would clear. */
     var deleteKey by mutableStateOf<Rect?>(null); private set
     var deleteArmed by mutableStateOf(false)
-    fun pullDelete(at: Rect) { deleteKey = at; deleteArmed = true; text = null; options = emptyList() }
+    fun pullDelete(at: Rect) {
+        clearJob?.cancel(); clearJob = null
+        deleteKey = at; deleteArmed = true; text = null; options = emptyList()
+    }
 
-    fun clear() { text = null; options = emptyList(); deleteKey = null; deleteArmed = false }
+    fun clear() {
+        clearJob?.cancel(); clearJob = null
+        text = null; options = emptyList(); deleteKey = null; deleteArmed = false
+    }
+
+    fun clearAfter(scope: kotlinx.coroutines.CoroutineScope, dwellMs: Int) {
+        if (dwellMs <= 0 || text == null || options.isNotEmpty() || deleteKey != null) {
+            clear()
+            return
+        }
+        clearJob?.cancel()
+        clearJob = scope.launch {
+            delay(dwellMs.toLong())
+            clear()
+        }
+    }
 
     /** Caret steps from the space bar held, or a sideways swipe on a key. */
     var onCursor: (Int, Int) -> Unit = { _, _ -> }
@@ -136,6 +165,8 @@ class KeyOverlay {
     var allowsSwipeCursor: () -> Boolean = { true }
     /** 按键预览 in the app: letter bubbles while pressed. */
     var previews = true
+    /** 按键预览停留时间 (ms) after key release. */
+    var previewDwellMs = 60
 
     /** The letter keys showing, in root pixels. */
     val letters = HashMap<Char, LetterSlot>()
@@ -183,6 +214,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
     var pressed by remember { mutableStateOf(false) }
     var flick by remember { mutableIntStateOf(0) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val radius = with(density) { metrics.h(spec.radius).toPx() }
     val shadow = with(density) { 0.8.dp.toPx() }
@@ -381,7 +413,8 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     flick = 0
                     val option = if (offering) current.holds.getOrNull(overlay.selected) else null
                     val clearLine = pulling && overlay.deleteArmed
-                    overlay.clear()
+                    if (pulling || offering || cursor || held) overlay.clear()
+                    else overlay.clearAfter(scope, overlay.previewDwellMs)
                     if (pulling) { if (clearLine) current.onSwipeUp?.invoke(); return@awaitEachGesture }
                     when {
                         cursor || held -> {}
@@ -482,6 +515,7 @@ private fun LanguageCapsule(own: String, english: Boolean, metrics: Metrics, col
 /** The pressed key's bubble, or the options of a held key. */
 @Composable
 fun OverlayLayer(overlay: KeyOverlay, metrics: Metrics, colors: Palette) {
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     overlay.deleteKey?.let { DeletePrompt(it, overlay.deleteArmed, overlay.rootWidth, metrics, colors); return }
     val rect = overlay.rect
@@ -554,6 +588,7 @@ fun OverlayLayer(overlay: KeyOverlay, metrics: Metrics, colors: Palette) {
  *  with a caption beside it; filled with the accent once a release clears. */
 @Composable
 private fun DeletePrompt(key: Rect, armed: Boolean, rootWidth: Float, metrics: Metrics, colors: Palette) {
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     with(density) {
         val top = maxOf(4.dp.toPx(), key.top - key.height - 8.dp.toPx())

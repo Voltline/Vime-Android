@@ -183,11 +183,31 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                     }
                 }
             }
-            // 数字布局 alone in its pair (no one-handed mode on Android) spreads into a row.
             Group(colors) {
-                Tile(colors, KeyIcon.Grid, "数字布局", stacked = false) {
-                    Segments(c, colors, listOf("九宫格", "全键盘"), if (prefs.nineKeyNumbers) 0 else 1, Modifier.widthIn(min = 110.dp)) {
-                        prefs.nineKeyNumbers = it == 0
+                Column {
+                    Tile(colors, KeyIcon.Grid, "数字布局", stacked = false) {
+                        Segments(c, colors, listOf("九宫格", "全键盘"), if (prefs.nineKeyNumbers) 0 else 1, Modifier.widthIn(min = 110.dp)) {
+                            prefs.nineKeyNumbers = it == 0
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().padding(start = 12.dp).height(0.5.dp).background(colors.separator))
+                    Tile(colors, KeyIcon.Keyboard, "单手模式", stacked = false) {
+                        Segments(c, colors, listOf("关闭", "左", "右"), prefs.oneHanded, Modifier.widthIn(min = 120.dp)) {
+                            prefs.oneHanded = it
+                            if (it != 0) c.showNotice(if (it == 1) "已切换至左手模式" else "已切换至右手模式")
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().padding(start = 12.dp).height(0.5.dp).background(colors.separator))
+                    SettingRow(colors, KeyIcon.UpDown, 52f) {
+                        RowLabel("键盘高度", colors)
+                        Spacer(Modifier.width(10.dp))
+                        val norm = ((prefs.keyboardHeightScale - 0.85f) / 0.35f).coerceIn(0f, 1f)
+                        ThinSlider(norm, { raw ->
+                            val v = 0.85f + raw * 0.35f
+                            prefs.keyboardHeightScale = if (abs(v - 1.0f) <= 0.025f) 1.0f else v
+                        }, colors, Modifier.weight(1f).height(28.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("${(prefs.keyboardHeightScale * 100).roundToInt()}%", color = colors.secondary, fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }
@@ -460,10 +480,13 @@ fun BoxScope.NineKeyRail(c: KeyboardController, m: Metrics, colors: Palette) {
     }
 }
 
-/** The number pad's rail: the symbols of KeyboardNumberSymbols.defaults. */
+/** The number pad's rail: user-editable symbols with an "编辑 ↗" entry at the end. */
 @Composable
 fun BoxScope.OperatorRail(c: KeyboardController, m: Metrics, colors: Palette) {
-    Rail(c, m, colors, numberRailSymbols, Metrics.numberX[0], Metrics.numberW[0], null) { c.literal(it) }
+    val entries = c.prefs.numberRailSymbols + "编辑 ↗"
+    Rail(c, m, colors, entries, Metrics.numberX[0], Metrics.numberW[0], "编辑 ↗") { entry ->
+        if (entry == "编辑 ↗") c.openAppSettings("NumberSymbols") else c.literal(entry)
+    }
 }
 
 private val nineKeyPunctuation = listOf("，", "。", "？", "！", "、", "：", "；", "…", "～", "“", "”")

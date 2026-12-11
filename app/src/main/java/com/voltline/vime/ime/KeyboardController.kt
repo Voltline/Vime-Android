@@ -140,6 +140,10 @@ class KeyboardController(private val service: InputMethodService) {
     /** A language switch names itself on the space bar for 0.8 s, as on iOS. */
     var languageFlash by mutableStateOf<String?>(null); private set
     private val endFlash = Runnable { languageFlash = null }
+    /** Lightweight in-keyboard notice banner (iOS KeyboardView+Notice). */
+    var notice by mutableStateOf<String?>(null); private set
+    private val endNotice = Runnable { notice = null }
+    private var lastEnglishSpaceAt = 0L
     private var deletedAt = -1
     /** The field's return action ("发送", "搜索"…), or null for a new line. */
     var returnAction by mutableStateOf<String?>(null); private set
@@ -244,12 +248,24 @@ class KeyboardController(private val service: InputMethodService) {
 
     fun dismissForget() { forgetPrompt = null }
 
+    fun showNotice(message: String, durationMs: Long = 2200L) {
+        notice = message
+        main.removeCallbacks(endNotice)
+        main.postDelayed(endNotice, durationMs)
+    }
+
+    fun leaveOneHanded() {
+        feedback()
+        prefs.oneHanded = 0
+    }
+
     fun confirmForget() {
         val prompt = forgetPrompt ?: return
         forgetPrompt = null
         feedback()
         apply(NativeEngine.call("forgetCandidate", prompt.index, if (prompt.expanded) "expanded" else ""))
         if (prompt.expanded) loadExpanded()
+        prompt.forget?.let { showNotice("已删除学习记录") }
     }
 
     fun chooseCandidateCharacter(offset: Int) {
@@ -276,7 +292,7 @@ class KeyboardController(private val service: InputMethodService) {
         if (length <= 1) { backspace(); return }
         discardLineUndo()
         connection.deleteSurroundingText(length, 0)
-        if (ready) { command("dismissSuggestions"); updateLeftContext() }
+        if (ready) { command("dismissSuggestions"); updateLeftContext(ownDeletion = true) }
     }
 
     /** The space bar held or a key swiped sideways: caret steps; vertical ones are lines. */
@@ -312,8 +328,25 @@ class KeyboardController(private val service: InputMethodService) {
         }
     fun insertLineBreak() { if (ready && composing) apply(NativeEngine.confirm()); commit("\n") }
     fun space() {
-        if (language == InputLanguage.Japanese && shifted) { shifted = false; command("spaceAlternate") }
-        else call { NativeEngine.space() } ?: commit(" ")
+        if (language == InputLanguage.Japanese && shifted) { shifted = false; command("spaceAlternate"); return }
+        if (state.english && !composing && prefs.englishDoubleSpacePeriod) {
+            val now = System.currentTimeMillis()
+            val connection = service.currentInputConnection
+            val before = connection?.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+            if (now - lastEnglishSpaceAt in 1..350 && before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
+                lastEnglishSpaceAt = 0L
+                connection?.deleteSurroundingText(1, 0)
+                commit(". ")
+                updateLeftContext(ownDeletion = false)
+                updateEnglishAutoShift()
+                return
+            }
+            lastEnglishSpaceAt = now
+        } else {
+            lastEnglishSpaceAt = 0L
+        }
+        call { NativeEngine.space() } ?: commit(" ")
+        updateEnglishAutoShift()
     }
     fun enter() = call { NativeEngine.enter() } ?: performReturn()
     fun kana(key: Int, flick: Int) { call { NativeEngine.kana(key, flick) } }
@@ -340,7 +373,7 @@ class KeyboardController(private val service: InputMethodService) {
         connection.endBatchEdit()
         deletedLine = line + selected
         deletedAt = caret() ?: -1
-        if (ready) { command("dismissSuggestions"); updateLeftContext() }
+        if (ready) { command("dismissSuggestions"); updateLeftContext(ownDeletion = true) }
     }
 
     /** ↶ in the toolbar: puts back what the last swipe removed. */
@@ -353,9 +386,11 @@ class KeyboardController(private val service: InputMethodService) {
 
     private fun discardLineUndo() { deletedLine = null; deletedAt = -1 }
 
-    /** The field moved the caret: an undo would land elsewhere. */
+    /** The field moved the caret: an undo would land elsewhere, and left context
+     *  (plus sent-message detection) must follow the new caret position. */
     fun selectionChanged(start: Int, end: Int) {
         if (deletedLine != null && (start != end || start != deletedAt)) discardLineUndo()
+        updateLeftContext(ownDeletion = false)
     }
 
     private fun caret(): Int? = service.currentInputConnection
@@ -465,11 +500,13 @@ class KeyboardController(private val service: InputMethodService) {
         panel = Panel.Keyboard
         if (ready && composing) apply(NativeEngine.confirm())
         commit(text)
-        if (ready) { command("dismissSuggestions"); updateLeftContext() }
+        if (ready) { command("dismissSuggestions"); updateLeftContext(ownDeletion = false) }
     }
 
-    fun openAppSettings() {
-        service.startActivity(Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun openAppSettings(page: String? = null) {
+        val intent = Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (page != null) intent.putExtra("open_page", page)
+        service.startActivity(intent)
     }
 
     fun hideKeyboard() { service.requestHideSelf(0) }
@@ -563,6 +600,7 @@ class KeyboardController(private val service: InputMethodService) {
         returnAction = actionTitle(service.currentInputEditorInfo)
         if (ready) apply(NativeEngine.startInput()) else state = EngineState.empty
         updateLeftContext()
+        updateEnglishAutoShift()
     }
 
     /** The keyboard hides: keep what is composed as typed. */
@@ -581,7 +619,9 @@ class KeyboardController(private val service: InputMethodService) {
     private fun refreshKeyInfo() {
         if (!ready) return
         val info = JSONObject(NativeEngine.call("keyInfo", 0, ""))
-        swipes = info.optJSONObject("swipes").stringMap()
+        val baseSwipes = info.optJSONObject("swipes").stringMap()
+        val overrides = prefs.customSwipeSymbols
+        swipes = if (overrides.isEmpty()) baseSwipes else baseSwipes + overrides
         holds = info.optJSONObject("holds").listMap()
     }
 
@@ -662,19 +702,43 @@ class KeyboardController(private val service: InputMethodService) {
         }
         // Typing clears the name at once, so it never sits over 变换 or 确认.
         if (next.composing && languageFlash != null) { main.removeCallbacks(endFlash); languageFlash = null }
-        if (next.edits.isNotEmpty()) updateLeftContext()
+        if (next.edits.isNotEmpty()) {
+            val ownDeletion = next.edits.any { it is Edit.Delete }
+            updateLeftContext(ownDeletion = ownDeletion)
+            updateEnglishAutoShift()
+        }
         // The grid follows candidates the engine publishes later (after 缩短, say).
         if (panel == Panel.Candidates) {
             if (next.composing) loadExpanded() else { NativeEngine.call("setExpanded", 0, ""); panel = Panel.Keyboard }
         }
     }
 
-    /** The text before the caret, outside the composition, for ranking and
-     *  next-word suggestions. */
-    private fun updateLeftContext() {
+    /** Auto-shifts at sentence start in English mode when enabled. */
+    private fun updateEnglishAutoShift() {
+        if (!state.english || !prefs.englishAutoCapitalize || capsLocked || composing) return
+        val before = service.currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty()
+        val atSentenceStart = before.isEmpty() ||
+            before.endsWith("\n") ||
+            before.endsWith(". ") || before.endsWith("! ") || before.endsWith("? ")
+        if (atSentenceStart) shifted = true
+    }
+
+    /** The text around the caret, outside the composition, for ranking,
+     *  next-word suggestions, and sent-message first-sentence context. */
+    private fun updateLeftContext(ownDeletion: Boolean = false) {
         if (!ready || composing) return
-        val before = service.currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: ""
-        NativeEngine.setLeftContext(before)
+        val connection = service.currentInputConnection
+        val before = connection?.getTextBeforeCursor(64, 0)?.toString() ?: ""
+        val after = connection?.getTextAfterCursor(64, 0)?.toString() ?: ""
+        val info = service.currentInputEditorInfo
+        val doc = "${info?.packageName.orEmpty()}:${info?.fieldId ?: 0}"
+        val payload = JSONObject()
+            .put("doc", doc)
+            .put("before", before)
+            .put("after", after)
+            .put("ownDeletion", ownDeletion)
+            .toString()
+        NativeEngine.call("observeDocument", 0, payload)
     }
 
     private fun performReturn() {

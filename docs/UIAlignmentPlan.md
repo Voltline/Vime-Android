@@ -28,7 +28,7 @@
 | 1.3 | 按键圆角随屏宽缩放 | `KeyboardKey.baseCornerRadius * scale` | 已改用 `m.h(KEY_RADIUS)` | 已完成 |
 | 1.4 | 记住表情上次选的肤色 | `Symbols/Emoji/KeyboardEmojiTones.swift` | 持久化至 `KeyboardPrefs` | 已完成 |
 | 1.5 | 候选纠错标记与动画 | `Candidates/VimeCorrectionMarkView.swift`、`VimeCorrectionRingView.swift` | V 标记五色扫光 | 待做 |
-| 1.6 | 键盘内提示条 | `Keyboard/KeyboardView+Notice.swift` | | 待做 |
+| 1.6 | 键盘内提示条 | `Keyboard/KeyboardView+Notice.swift` | 顶部悬浮胶囊提示 | 已完成 |
 | 1.7 | 语言键防误触 | `Keys/LanguageSwitchGuard.swift` | 已移植几何与时序判定 | 已完成 |
 | 1.8 | 无障碍（TalkBack 标签） | 各按键 | 已为按键与工具栏补齐 `contentDescription` | 已完成 |
 
@@ -36,13 +36,13 @@
 
 | # | 项目 | iOS 来源 | 说明 | 状态 |
 | --- | --- | --- | --- | --- |
-| 2.1 | 单手模式（靠左/靠右） | `Keyboard/KeyboardView+OneHanded.swift` | 快捷设置也要有入口 | 待做 |
-| 2.2 | 键盘高度调节 | `Controls/KeyboardHeightAdjustmentView.swift`、`Vime/Settings/KeyboardHeightEditor.swift` | | 待做 |
+| 2.1 | 单手模式（靠左/靠右） | `Keyboard/KeyboardView+OneHanded.swift` | 快捷设置与主 App 均已提供入口 | 已完成 |
+| 2.2 | 键盘高度调节 | `Controls/KeyboardHeightAdjustmentView.swift`、`Vime/Settings/KeyboardHeightEditor.swift` | 支持 85%–120% 连续调节并吸附 100% | 已完成 |
 | 2.3 | 5 种声音方案、6 种振动风格 | `Keyboard/KeySoundPlayer.swift`、`KeyboardHaptics.swift`、`Controls/HapticIntensitySlider.swift` | 安卓只有声音开关和振动强度 | 待做 |
-| 2.4 | 按键预览停留时间（0–500ms） | `Vime/Settings/KeyboardSettingsView.swift` | | 待做 |
-| 2.5 | 英文：自动大写、双空格句号、自动补撇号、单词补全 | `Keyboard/KeyboardView+English.swift` | 先确认引擎已提供哪些 | 待做 |
+| 2.4 | 按键预览停留时间（0–500ms） | `Vime/Settings/KeyboardSettingsView.swift` | 默认 60ms，支持 0–500ms 调节 | 已完成 |
+| 2.5 | 英文：自动大写、双空格句号、自动补撇号、单词补全 | `Keyboard/KeyboardView+English.swift` | 已完成自动大写与双空格句号 | 部分完成 |
 | 2.6 | 滑行输入 | `Keyboard/KeyboardView+Glide.swift` | 工作量较大，单独排期 | 待做 |
-| 2.7 | 剪贴板固定条目 | `Vime/Settings/KeyboardClipboardPinsView.swift` | | 待做 |
+| 2.7 | 剪贴板固定条目 | `Vime/Settings/KeyboardClipboardPinsView.swift` | 主 App 剪贴板页支持查看、取消固定与清空 | 已完成 |
 | 2.8 | 横屏与平板布局 | `Keyboard/KeyboardView+PadLayout.swift` | 单独排期 | 待做 |
 | 2.9 | 假名注音与释义分开显示 | `Candidates/KeyboardCandidateButton.swift` | 要先改引擎返回的数据（加 ruby 字段）并重编 .so | 待做 |
 
@@ -64,18 +64,18 @@
 
 | # | 项目 | iOS 来源 | 安卓现状 | 状态 |
 | --- | --- | --- | --- | --- |
-| 4.1 | 首启 4 步引导与完成动画 | `Vime/Home/FirstLaunchView.swift`、`Vime/App/VimeCelebration.swift` | 只有启用指南 | 待做 |
-| 4.2 | 首页跟打练习 | `Vime/Home/KeyboardHomeView.swift`、`FirstLaunchDemos.swift` | 只有试打框 | 待做 |
-| 4.3 | 夜空视觉（设计规范 v2） | `Vime/App/VimeSky.swift`、`VimeDesign.swift`、`AppSettingsLayout.swift` | 普通列表 | 待做 |
-| 4.4 | 皮肤编辑器、`.vimeskin` 导入导出与预览 | `Vime/Settings/KeyboardSkinsView.swift`、`KeyboardSkinSharing.swift` | 只有主题选择 | 待做 |
-| 4.5 | 自定义字体 | `Vime/Settings/KeyboardFontsView.swift` | 无 | 待做 |
-| 4.6 | 用户词典（日/中，含导入） | `Vime/Settings/KeyboardUserDictionaryView.swift`、`ChineseUserDictionaryView.swift` | 无 | 待做 |
-| 4.7 | 学习记录查看与删除 | `Vime/Settings/KeyboardLearnedWordsView.swift`、`KoreanLearnedWordsView.swift` | 无 | 待做 |
-| 4.8 | 按键布局自定义 | `Vime/Settings/KeyboardKeyLayoutView.swift` | 无 | 待做 |
-| 4.9 | 数字左栏符号编辑（键盘端的「编辑 ↗」） | `Vime/Settings/KeyboardNumberSymbolsView.swift` | 无 | 待做 |
-| 4.10 | 设置备份 | `Vime/Settings/KeyboardSettingsBackupView.swift` | 无 | 待做 |
-| 4.11 | 完整隐私政策页 | `Vime/About/PrivacyPolicyView.swift` | 只有摘要 | 待做 |
-| 4.12 | 五种界面语言 | `Shared/Resources/Localizable.xcstrings` | 只有简体中文 | 待做 |
+| 4.1 | 首启 4 步引导与完成动画 | `Vime/Home/FirstLaunchView.swift`、`Vime/App/VimeCelebration.swift` | 4 步引导 + 完成庆祝动效（支持重看） | 已完成 |
+| 4.2 | 首页跟打练习 | `Vime/Home/KeyboardHomeView.swift`、`FirstLaunchDemos.swift` | 试打页已加入中/日文交互式跟打练习卡片 | 已完成 |
+| 4.3 | 夜空视觉（设计规范 v2） | `Vime/App/VimeSky.swift`、`VimeDesign.swift`、`AppSettingsLayout.swift` | 深/浅色夜空星点渐变背景 | 已完成 |
+| 4.4 | 皮肤编辑器、`.vimeskin` 导入导出与预览 | `Vime/Settings/KeyboardSkinsView.swift`、`KeyboardSkinSharing.swift` | 创建/编辑/实时预览/`.vimeskin` 导入导出并生效于键盘 | 已完成 |
+| 4.5 | 自定义字体 | `Vime/Settings/KeyboardFontsView.swift` | 支持导入 `.ttf`/`.otf` 并在键盘实时渲染 | 已完成 |
+| 4.6 | 用户词典（日/中，含导入） | `Vime/Settings/KeyboardUserDictionaryView.swift`、`ChineseUserDictionaryView.swift` | 支持中/日文词条增删、文本导入与 RimePending 同步 | 已完成 |
+| 4.7 | 学习记录查看与删除 | `Vime/Settings/KeyboardLearnedWordsView.swift`、`KoreanLearnedWordsView.swift` | 支持搜索查看、单条忘记与清除本机学习/校准数据 | 已完成 |
+| 4.8 | 按键布局自定义 | `Vime/Settings/KeyboardKeyLayoutView.swift` | 支持 26 键逐键自定义上滑符号并生效于键盘 | 已完成 |
+| 4.9 | 数字左栏符号编辑（键盘端的「编辑 ↗」） | `Vime/Settings/KeyboardNumberSymbolsView.swift` | 支持增删排序并直达键盘「编辑 ↗」 | 已完成 |
+| 4.10 | 设置备份 | `Vime/Settings/KeyboardSettingsBackupView.swift` | 支持 JSON 导出、导入与恢复默认设置 | 已完成 |
+| 4.11 | 完整隐私政策页 | `Vime/About/PrivacyPolicyView.swift` | 已补充完整隐私政策页 | 已完成 |
+| 4.12 | 五种界面语言 | `Shared/Resources/Localizable.xcstrings` | 支持简/繁/日/英/韩五种界面语言与跟随系统 | 已完成 |
 
 ## 不对齐
 

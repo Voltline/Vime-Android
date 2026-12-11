@@ -1,0 +1,154 @@
+package com.voltline.vime.ime
+
+import android.content.Context
+import android.graphics.Typeface
+import android.net.Uri
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontFamily
+import com.voltline.vime.keyboard.Palette
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** A user-created or imported `.vimeskin` colour skin (aligned with iOS KeyboardSkin). */
+data class CustomSkin(
+    val id: String,
+    val name: String,
+    val dark: Boolean,
+    val board: Int,
+    val key: Int,
+    val utility: Int,
+    val pressed: Int,
+    val text: Int,
+    val accent: Int,
+) {
+    fun toPalette(): Palette = Palette(
+        board = Color(board),
+        key = Color(key),
+        utility = Color(utility),
+        pressed = Color(pressed),
+        text = Color(text),
+        accent = Color(accent),
+        divider = if (dark) Color(0xFF2D2D2D) else Color.Black.copy(alpha = 0.12f),
+        dark = dark,
+    )
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("format", "vime_skin_v1")
+        .put("id", id)
+        .put("name", name)
+        .put("dark", dark)
+        .put("board", hexColor(board))
+        .put("key", hexColor(key))
+        .put("utility", hexColor(utility))
+        .put("pressed", hexColor(pressed))
+        .put("text", hexColor(text))
+        .put("accent", hexColor(accent))
+
+    companion object {
+        fun hexColor(argb: Int): String = String.format("#%08X", argb)
+
+        fun parseColor(hex: String, fallback: Int): Int = runCatching {
+            android.graphics.Color.parseColor(hex.trim())
+        }.getOrDefault(fallback)
+
+        fun fromJson(obj: JSONObject): CustomSkin? {
+            val name = obj.optString("name").trim().ifEmpty { return null }
+            val id = obj.optString("id").trim().ifEmpty { "skin_${System.currentTimeMillis()}" }
+            val dark = obj.optBoolean("dark", false)
+            return CustomSkin(
+                id = id,
+                name = name,
+                dark = dark,
+                board = parseColor(obj.optString("board"), if (dark) 0xFF1A1D26.toInt() else 0xFFE8E9EC.toInt()),
+                key = parseColor(obj.optString("key"), if (dark) 0xFF2C3140.toInt() else 0xFFFFFFFF.toInt()),
+                utility = parseColor(obj.optString("utility"), if (dark) 0xFF222634.toInt() else 0xFFC4C8CE.toInt()),
+                pressed = parseColor(obj.optString("pressed"), if (dark) 0xFF42495E.toInt() else 0xFFD9D9D9.toInt()),
+                text = parseColor(obj.optString("text"), if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()),
+                accent = parseColor(obj.optString("accent"), 0xFF2474F5.toInt()),
+            )
+        }
+
+        fun defaultTemplate(dark: Boolean = false): CustomSkin = CustomSkin(
+            id = "skin_${System.currentTimeMillis()}",
+            name = if (dark) "夜空蓝" else "晴空蓝",
+            dark = dark,
+            board = if (dark) Color(0xFF141926).toArgb() else Color(0xFFE7EEF8).toArgb(),
+            key = if (dark) Color(0xFF263044).toArgb() else Color(0xFFFFFFFF).toArgb(),
+            utility = if (dark) Color(0xFF1D2436).toArgb() else Color(0xFFC5D4E8).toArgb(),
+            pressed = if (dark) Color(0xFF3A4866).toArgb() else Color(0xFFD6E2F2).toArgb(),
+            text = if (dark) Color(0xFFFFFFFF).toArgb() else Color(0xFF111827).toArgb(),
+            accent = Color(0xFF2474F5).toArgb(),
+        )
+    }
+}
+
+object CustomSkinStore {
+    private fun file(context: Context): File = File(context.filesDir, "custom_skins.json")
+
+    fun load(context: Context): List<CustomSkin> {
+        val f = file(context)
+        if (!f.isFile) return emptyList()
+        return runCatching {
+            val arr = JSONArray(f.readText())
+            (0 until arr.length()).mapNotNull { CustomSkin.fromJson(arr.getJSONObject(it)) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(context: Context, skins: List<CustomSkin>) {
+        val arr = JSONArray()
+        skins.forEach { arr.put(it.toJson()) }
+        file(context).writeText(arr.toString(2))
+    }
+
+    fun upsert(context: Context, skin: CustomSkin): List<CustomSkin> {
+        val list = load(context).filterNot { it.id == skin.id } + skin
+        save(context, list)
+        return list
+    }
+
+    fun delete(context: Context, id: String): List<CustomSkin> {
+        val list = load(context).filterNot { it.id == id }
+        save(context, list)
+        return list
+    }
+
+    fun find(context: Context, id: String?): CustomSkin? =
+        id?.takeIf { it.isNotEmpty() }?.let { target -> load(context).firstOrNull { it.id == target } }
+}
+
+/** Manages user-imported `.ttf` / `.otf` keyboard fonts (UIAlignmentPlan 4.5). */
+object CustomFontStore {
+    private fun dir(context: Context): File = File(context.filesDir, "custom_fonts").apply { mkdirs() }
+
+    fun list(context: Context): List<String> =
+        dir(context).listFiles()
+            ?.filter { it.isFile && (it.name.endsWith(".ttf", true) || it.name.endsWith(".otf", true)) }
+            ?.map { it.name }
+            ?.sorted()
+            .orEmpty()
+
+    fun importFont(context: Context, uri: Uri, displayName: String): String? = runCatching {
+        val cleanName = displayName.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_")
+            .let { if (it.endsWith(".ttf", true) || it.endsWith(".otf", true)) it else "$it.ttf" }
+        val target = File(dir(context), cleanName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        // Validate that Android can decode the typeface.
+        Typeface.createFromFile(target)
+        cleanName
+    }.getOrNull()
+
+    fun delete(context: Context, fileName: String) {
+        runCatching { File(dir(context), fileName).delete() }
+    }
+
+    fun loadFontFamily(context: Context, fileName: String?): FontFamily? {
+        if (fileName.isNullOrBlank()) return null
+        val file = File(dir(context), fileName)
+        if (!file.isFile) return null
+        return runCatching { FontFamily(Typeface.createFromFile(file)) }.getOrNull()
+    }
+}

@@ -11,7 +11,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import com.voltline.vime.ime.CustomFontStore
+import com.voltline.vime.ime.CustomSkinStore
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
@@ -34,6 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.Panel
@@ -42,15 +49,33 @@ import com.voltline.vime.ime.Panel
  *  keyboard's colour below it. */
 @Composable
 fun KeyboardScreen(c: KeyboardController) {
-    val colors = palette(c.prefs.theme)
+    val context = LocalContext.current
+    val customPalette = remember(c.prefs.customSkinId) {
+        CustomSkinStore.find(context, c.prefs.customSkinId)?.toPalette()
+    }
+    val colors = customPalette ?: palette(c.prefs.theme)
+    val customFont = remember(c.prefs.customFontFile) {
+        CustomFontStore.loadFontFamily(context, c.prefs.customFontFile)
+    }
+    val baseTextStyle = LocalTextStyle.current
+    val textStyle = remember(baseTextStyle, customFont) {
+        if (customFont != null) baseTextStyle.copy(fontFamily = customFont) else baseTextStyle
+    }
+    CompositionLocalProvider(LocalTextStyle provides textStyle) {
     val overlay = remember { KeyOverlay() }
     overlay.onCursor = c::moveCursor
     overlay.allowsSwipeCursor = { !c.composing }
     overlay.previews = c.prefs.previews
+    overlay.previewDwellMs = c.prefs.previewDwellMs
     overlay.resolveLetter = { letter, point, iki -> c.resolveLetter(overlay, letter, point, iki) }
     overlay.onLetterTap = c::letterTapDone
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val m = Metrics.of(maxWidth)
+        val isPortrait = maxWidth < 600.dp
+        val oneHanded = if (isPortrait && c.panel == Panel.Keyboard) c.prefs.oneHanded else 0
+        val gutter = if (oneHanded != 0) minOf(maxWidth * 0.18f, 72.dp) else 0.dp
+        val contentWidth = (maxWidth - gutter).coerceAtLeast(240.dp)
+        val m = Metrics.of(contentWidth, c.prefs.keyboardHeightScale)
+        val fullM = Metrics.of(maxWidth, c.prefs.keyboardHeightScale)
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(colors.board).padding(bottom = bottomSafeArea())
@@ -59,31 +84,71 @@ fun KeyboardScreen(c: KeyboardController) {
             Column(Modifier.fillMaxWidth()) {
                 val feedback = { sound: com.voltline.vime.ime.KeySound -> c.feedback(sound) }
                 when (c.panel) {
-                    Panel.Candidates -> ExpandedCandidates(c, m, colors)
-                    Panel.Symbols -> SymbolsPanel(c, m, colors)
-                    Panel.Emoji -> EmojiPanel(c, m, colors)
-                    Panel.Settings -> SettingsPanel(c, m, colors)
-                    Panel.Clipboard -> ClipboardPanel(c, m, colors)
-                    Panel.Edit -> EditPanel(c, m, colors, overlay)
+                    Panel.Candidates -> ExpandedCandidates(c, fullM, colors)
+                    Panel.Symbols -> SymbolsPanel(c, fullM, colors)
+                    Panel.Emoji -> EmojiPanel(c, fullM, colors)
+                    Panel.Settings -> SettingsPanel(c, fullM, colors)
+                    Panel.Clipboard -> ClipboardPanel(c, fullM, colors)
+                    Panel.Edit -> EditPanel(c, fullM, colors, overlay)
                     else -> {
-                        Strip(c, m, colors)
-                        when (c.panel) {
-                            Panel.Numbers -> if (c.prefs.nineKeyNumbers) Plane(numberPlane(c), m, colors, overlay, feedback) { OperatorRail(c, m, colors) }
-                                else Plane(fullNumberPlane(c), m, colors, overlay, feedback)
-                            Panel.EmojiSearch -> Plane(qwertyPlane(c, search = true), m, colors, overlay, feedback)
-                            else -> when {
-                                c.state.english -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
-                                c.usesNineKey -> Plane(nineKeyPlane(c), m, colors, overlay, feedback) { NineKeyRail(c, m, colors) }
-                                c.usesKana -> Plane(kanaPlane(c), m, colors, overlay, feedback)
-                                else -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
+                        Strip(c, fullM, colors)
+                        Row(Modifier.fillMaxWidth()) {
+                            if (oneHanded == 2) {
+                                OneHandedRestoreRail(c, gutter, m.planeHeight, colors, left = true)
+                            }
+                            Box(Modifier.size(m.width, m.planeHeight)) {
+                                when (c.panel) {
+                                    Panel.Numbers -> if (c.prefs.nineKeyNumbers) Plane(numberPlane(c), m, colors, overlay, feedback) { OperatorRail(c, m, colors) }
+                                        else Plane(fullNumberPlane(c), m, colors, overlay, feedback)
+                                    Panel.EmojiSearch -> Plane(qwertyPlane(c, search = true), m, colors, overlay, feedback)
+                                    else -> when {
+                                        c.state.english -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
+                                        c.usesNineKey -> Plane(nineKeyPlane(c), m, colors, overlay, feedback) { NineKeyRail(c, m, colors) }
+                                        c.usesKana -> Plane(kanaPlane(c), m, colors, overlay, feedback)
+                                        else -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
+                                    }
+                                }
+                            }
+                            if (oneHanded == 1) {
+                                OneHandedRestoreRail(c, gutter, m.planeHeight, colors, left = false)
                             }
                         }
                     }
                 }
             }
             OverlayLayer(overlay, m, colors)
-            c.forgetPrompt?.let { ForgetPromptLayer(c, it, m, colors) }
+            c.notice?.let { NoticeBanner(it, colors) }
+            c.forgetPrompt?.let { ForgetPromptLayer(c, it, fullM, colors) }
         }
+    }
+    }
+}
+
+/** One-handed mode restore rail (iOS KeyboardView+OneHanded). */
+@Composable
+private fun OneHandedRestoreRail(c: KeyboardController, width: Dp, height: Dp, colors: Palette, left: Boolean) {
+    Box(
+        Modifier.size(width, height)
+            .semantics { contentDescription = "恢复全宽键盘" }
+            .tap(c) { c.leaveOneHanded() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (left) KeyIcon.ChevronLeft else KeyIcon.ChevronRight, colors.text.copy(alpha = 0.6f), 26.dp)
+    }
+}
+
+/** Lightweight floating notice capsule inside the keyboard (iOS KeyboardView+Notice). */
+@Composable
+private fun BoxScope.NoticeBanner(text: String, colors: Palette) {
+    Box(
+        Modifier.align(Alignment.TopCenter).padding(top = 8.dp).zIndex(18f)
+            .shadow(4.dp, RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .background(if (colors.dark) Color(0xEE2C2C2E) else Color(0xEEFFFFFF))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = colors.text, fontSize = 13.sp, maxLines = 1)
     }
 }
 

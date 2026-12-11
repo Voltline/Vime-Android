@@ -81,9 +81,9 @@ data class Metrics(val width: Dp, val scale: Float, val vertical: Float) {
         /** Four rows of keys, in vertical units. */
         const val PLANE_HEIGHT = 56f * 4 + 1.5f
 
-        fun of(width: Dp): Metrics {
+        fun of(width: Dp, heightScale: Float = 1.0f): Metrics {
             val scale = width.value / 440f
-            return Metrics(width, scale, minOf(scale, 1.1f))
+            return Metrics(width, scale, minOf(scale, 1.1f) * heightScale.coerceIn(0.85f, 1.20f))
         }
 
         /** Letter rows: x positions on the 440 basis. */
