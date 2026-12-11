@@ -64,6 +64,8 @@ class KeySpec(
     val highlighted: Boolean = false,
     /** Label size in points on the 440 basis. */
     val fontSize: Float = 21f,
+    /** Medium weight, as the ABC keys back to the letters (KeyboardView.backKeyFont). */
+    val medium: Boolean = false,
     /** The bubble above the key while pressed, as letter keys show. */
     val preview: Boolean = false,
     val sound: KeySound = KeySound.Standard,
@@ -107,11 +109,13 @@ class Placed(val x: Float, val y: Float, val w: Float, val h: Float, val spec: K
 class KeyOverlay {
     var rect by mutableStateOf(Rect.Zero); private set
     var text by mutableStateOf<String?>(null); private set
+    /** A swipe-up symbol or flick kana rather than the key's own letter. */
+    var alternate by mutableStateOf(false); private set
     var options by mutableStateOf<List<String>>(emptyList()); private set
     var selected by mutableIntStateOf(0)
     var rootWidth = 0f
 
-    fun bubble(at: Rect, value: String) { rect = at; text = value; options = emptyList() }
+    fun bubble(at: Rect, value: String, alternate: Boolean = false) { rect = at; text = value; this.alternate = alternate; options = emptyList() }
     fun offer(at: Rect, values: List<String>) { rect = at; options = values; text = null; selected = 0 }
     /** ⌫'s pull track while swiping up; armed once a release would clear. */
     var deleteKey by mutableStateOf<Rect?>(null); private set
@@ -134,12 +138,19 @@ class KeyOverlay {
     var onLetterTap: (LetterHit, Offset) -> Unit = { _, _ -> }
     var lastLetterDown: Long? = null
 
-    /** The options strip's left edge: over the key, kept on screen. */
-    fun optionsLeft(cell: Float): Float {
-        val width = cell * options.size
-        val preferred = if (rect.center.x > rootWidth / 2) rect.right - width else rect.left
-        return preferred.coerceIn(4f, (rootWidth - width - 4f).coerceAtLeast(4f))
+    /** KeyHoldOptionsPopup's geometry, `pt` being one 440-basis point in pixels. */
+    fun holdCell(pt: Float) = rect.width.coerceIn(30 * pt, 44 * pt)
+    fun holdPadding(pt: Float) = 4 * pt
+    /** The left edge of the first option cell: centred over the key, the row kept on screen. */
+    fun optionsLeft(pt: Float): Float {
+        val cell = holdCell(pt)
+        val padding = holdPadding(pt)
+        val width = cell * options.size + padding * 2
+        val left = (rect.center.x - padding - cell / 2).coerceIn(2f, (rootWidth - width - 2f).coerceAtLeast(2f))
+        return left + padding
     }
+    fun optionIndex(x: Float, pt: Float): Int =
+        ((x - optionsLeft(pt)) / holdCell(pt)).toInt().coerceIn(0, (options.size - 1).coerceAtLeast(0))
 }
 
 /** Draws a plane of placed keys. */
@@ -167,9 +178,10 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
     val density = LocalDensity.current
     val radius = with(density) { spec.radius.dp.toPx() }
     val shadow = with(density) { 0.8.dp.toPx() }
+    // KeyboardKey.updateAppearance: any held key takes the pressed fill.
     val background = when {
+        pressed -> colors.pressed
         spec.accent -> colors.accent
-        pressed && spec.flicks == null -> if (spec.utility) colors.key else colors.pressed
         spec.utility -> colors.utility
         else -> colors.key
     }
@@ -252,8 +264,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                                     offering = true
                                     overlay.offer(keyRect, current.holds)
                                     // Start on the option under the finger.
-                                    val cell = keyRect.width.coerceAtLeast(1f)
-                                    overlay.selected = ((keyRect.center.x - overlay.optionsLeft(cell)) / cell).toInt().coerceIn(0, current.holds.lastIndex)
+                                    overlay.selected = overlay.optionIndex(keyRect.center.x, unit)
                                 }
                                 current.onLongPress != null -> { held = true; current.onLongPress.invoke(); feedback(current.sound) }
                             }
@@ -278,9 +289,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             continue
                         }
                         if (offering) {
-                            val cell = keyRect.width.coerceAtLeast(1f)
-                            val x = bounds.left + change.position.x - overlay.optionsLeft(cell)
-                            overlay.selected = (x / cell).toInt().coerceIn(0, current.holds.lastIndex)
+                            overlay.selected = overlay.optionIndex(bounds.left + change.position.x, unit)
                             continue
                         }
                         if (held) continue
@@ -288,7 +297,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         if (current.flicks != null) {
                             flick = flickDirection(delta, threshold)
                             val shown = current.flicks.getOrNull(flick)?.takeIf { it.isNotBlank() }
-                            if (flick > 0 && shown != null) overlay.bubble(keyRect, shown) else overlay.clear()
+                            if (flick > 0 && shown != null) overlay.bubble(keyRect, shown, alternate = true) else overlay.clear()
                             continue
                         }
                         // A sideways swipe on any other key moves the caret, as on iOS.
@@ -303,7 +312,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             val up = delta.y < -threshold && abs(delta.y) > abs(delta.x)
                             if (up != swiped) {
                                 swiped = up
-                                if ((current.preview && overlay.previews) || up) overlay.bubble(keyRect, if (up) current.hint ?: current.label else current.label)
+                                if ((current.preview && overlay.previews) || up) overlay.bubble(keyRect, if (up) current.hint ?: current.label else current.label, alternate = up)
                                 if (!up && !(current.preview && overlay.previews)) overlay.clear()
                             }
                         }
@@ -327,12 +336,12 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
             },
         contentAlignment = Alignment.Center,
     ) {
-        KeyFace(spec, metrics, colors, flick)
+        KeyFace(spec, metrics, colors, flick, placed.h)
     }
 }
 
 @Composable
-private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int) {
+private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int, height: Float) {
     val textColor = when {
         spec.accent -> colors.onAccent
         spec.highlighted -> colors.accent
@@ -340,16 +349,26 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
     }
     val flicks = spec.flicks
     if (flicks != null) {
-        // The centre kana with its four flick kana around it.
+        // The centre kana with its four flick kana around it
+        // (KeyboardKey.layoutFlickLabels): hints of 8–11 pt, each in a box
+        // 3 pt in from the side edges and 2 pt from the top and bottom.
         Box(Modifier.fillMaxSize()) {
-            val small = metrics.sp(9f)
-            val hint = colors.secondary
+            val points = (height * 0.24f).coerceIn(8f, 11f)
+            val small = metrics.sp(points)
+            val boxW = metrics.h(points + 4f)
+            val boxH = metrics.v(points + 2f)
+            val hint = colors.flickHint
             Text(if (flick == 0) spec.label else flicks.getOrElse(flick) { "" }.ifBlank { spec.label }, Modifier.align(Alignment.Center), color = textColor, fontSize = metrics.sp(spec.fontSize))
             if (flick == 0 && spec.flickHints) {
-                Text(flicks.getOrElse(1) { "" }, Modifier.align(Alignment.CenterStart).padding(start = metrics.h(7f)), color = hint, fontSize = small)
-                Text(flicks.getOrElse(2) { "" }, Modifier.align(Alignment.TopCenter).padding(top = metrics.v(2f)), color = hint, fontSize = small)
-                Text(flicks.getOrElse(3) { "" }, Modifier.align(Alignment.CenterEnd).padding(end = metrics.h(7f)), color = hint, fontSize = small)
-                Text(flicks.getOrElse(4) { "" }, Modifier.align(Alignment.BottomCenter).padding(bottom = metrics.v(1f)), color = hint, fontSize = small)
+                val cell = @Composable { text: String, modifier: Modifier ->
+                    Box(modifier.size(boxW, boxH), contentAlignment = Alignment.Center) {
+                        Text(text, color = hint, fontSize = small, maxLines = 1, softWrap = false)
+                    }
+                }
+                cell(flicks.getOrElse(1) { "" }, Modifier.align(Alignment.CenterStart).padding(start = metrics.h(3f)))
+                cell(flicks.getOrElse(2) { "" }, Modifier.align(Alignment.TopCenter).padding(top = metrics.v(2f)))
+                cell(flicks.getOrElse(3) { "" }, Modifier.align(Alignment.CenterEnd).padding(end = metrics.h(3f)))
+                cell(flicks.getOrElse(4) { "" }, Modifier.align(Alignment.BottomCenter).padding(bottom = metrics.v(2f)))
             }
         }
         return
@@ -362,7 +381,7 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
             toggle != null -> LanguageCapsule(toggle.first, toggle.second, metrics, colors, Modifier.align(Alignment.Center).then(nudge))
             spec.icon != null && spec.label.isNotEmpty() -> {
                 // KeyboardEditPanel: the symbol over its title on a narrow key.
-                val title = @Composable { Text(spec.label, color = textColor, fontSize = metrics.sp(spec.fontSize), maxLines = 1) }
+                val title = @Composable { FitText(spec.label, textColor, metrics.sp(spec.fontSize), 0.6f) }
                 if (spec.stacked) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(spec.icon, textColor, metrics.v(20f)); Spacer(Modifier.height(2.dp)); title()
                 } else Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
@@ -370,14 +389,14 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
                 }
             }
             spec.icon != null -> Icon(spec.icon, textColor, metrics.v(24f), Modifier.align(Alignment.Center))
-            else -> Text(
-                spec.label, Modifier.align(Alignment.Center).then(nudge).padding(horizontal = 2.dp), color = textColor,
-                fontSize = metrics.sp(spec.fontSize), maxLines = 1, textAlign = TextAlign.Center,
+            else -> FitText(
+                spec.label, textColor, metrics.sp(spec.fontSize), 0.6f, Modifier.align(Alignment.Center).then(nudge).padding(horizontal = 2.dp),
+                fontWeight = if (spec.medium) FontWeight.Medium else FontWeight.Normal,
             )
         }
         if (spec.hint != null) Text(
             spec.hint, Modifier.align(Alignment.TopCenter).padding(top = metrics.v(2f)),
-            color = colors.secondary, fontSize = metrics.sp(9f), maxLines = 1,
+            color = colors.hint, fontSize = metrics.sp(9f), maxLines = 1,
         )
     }
 }
@@ -409,40 +428,64 @@ fun OverlayLayer(overlay: KeyOverlay, metrics: Metrics, colors: Palette) {
     val text = overlay.text
     val options = overlay.options
     if (text == null && options.isEmpty()) return
-    val bubbleColor = if (colors.dark) colors.pressed else Color.White
+    // Previews and option rows are opaque cards in the key colour.
+    val card = colors.key.copy(alpha = 1f)
     with(density) {
+        val pt = metrics.h(1f).toPx()
+        val ptV = metrics.v(1f).toPx()
         if (options.isNotEmpty()) {
-            val cell = rect.width
-            val left = overlay.optionsLeft(cell)
-            val height = rect.height
+            // KeyHoldOptionsPopup: cells 30–44 pt wide in a 4 pt padded card,
+            // at least 44 pt tall, 6 pt above the key, the first cell over it.
+            val padding = overlay.holdPadding(pt)
+            val cell = overlay.holdCell(pt)
+            val width = cell * options.size + padding * 2
+            val height = maxOf(44 * ptV, rect.height + 8 * ptV)
+            val left = overlay.optionsLeft(pt) - padding
+            val top = (rect.top - height - 6 * ptV).coerceAtLeast(2f)
             Row(
-                Modifier.zIndex(10f).offset { IntOffset(left.roundToInt(), (rect.top - height - 6.dp.toPx()).roundToInt().coerceAtLeast(0)) }
-                    .clip(RoundedCornerShape(KEY_RADIUS.dp * 1.4f)).background(bubbleColor).padding(2.dp),
+                Modifier.zIndex(10f).offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                    .size(width.toDp(), height.toDp())
+                    .drawBehind {
+                        val r = CornerRadius(10 * pt)
+                        drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(0f, 3 * ptV), size, r)
+                        drawRoundRect(card, Offset.Zero, size, r)
+                    }
+                    .padding(padding.toDp()),
             ) {
                 options.forEachIndexed { index, option ->
                     val chosen = index == overlay.selected
                     Box(
-                        Modifier.size((cell / density.density).dp - 1.dp, (height / density.density).dp)
-                            .clip(RoundedCornerShape(KEY_RADIUS.dp)).background(if (chosen) colors.accent else Color.Transparent),
+                        Modifier.size(cell.toDp(), (height - padding * 2).toDp())
+                            .clip(RoundedCornerShape((7 * pt).toDp())).background(if (chosen) colors.accent else Color.Transparent),
                         contentAlignment = Alignment.Center,
-                    ) { Text(option, color = if (chosen) colors.onAccent else colors.text, fontSize = metrics.sp(22f), maxLines = 1) }
+                    ) { FitText(option, if (chosen) colors.onAccent else colors.text, metrics.sp(24f), 0.6f) }
                 }
             }
         } else if (text != null) {
-            val prompt = text.length > 2
-            val width = if (prompt) rect.width * 2.4f else rect.width * 1.45f
-            val height = if (prompt) rect.height * 0.8f else rect.height * 1.15f
-            val x = (rect.center.x - width / 2).coerceIn(2f, (overlay.rootWidth - width - 2f).coerceAtLeast(2f))
-            val y = (rect.top - height - 4.dp.toPx()).coerceAtLeast(0f)
+            // KeyboardKey.showPreview: 8 pt wider than the key on each side,
+            // 44 pt tall, 4 pt above it; a swipe-up symbol or flick kana in
+            // the accent, a little smaller and heavier.
+            val width = rect.width + 16 * pt
+            val height = 44 * ptV
+            val x = (rect.left - 8 * pt).coerceIn(0f, (overlay.rootWidth - width).coerceAtLeast(0f))
+            val y = (rect.top - 48 * ptV).coerceAtLeast(0f)
+            val alternate = overlay.alternate
             Box(
                 Modifier.zIndex(10f).offset { IntOffset(x.roundToInt(), y.roundToInt()) }
-                    .size((width / density.density).dp, (height / density.density).dp)
+                    .size(width.toDp(), height.toDp())
                     .drawBehind {
-                        drawRoundRect(Color.Black.copy(alpha = 0.25f), Offset(0f, 1.dp.toPx()), size, CornerRadius(KEY_RADIUS.dp.toPx() * 1.4f))
-                        drawRoundRect(bubbleColor, Offset.Zero, size, CornerRadius(KEY_RADIUS.dp.toPx() * 1.4f))
+                        val r = CornerRadius(8 * pt)
+                        drawRoundRect(Color.Black.copy(alpha = 0.15f), Offset(0f, 2 * ptV), size, r)
+                        drawRoundRect(card, Offset.Zero, size, r)
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text(text, color = if (prompt) colors.accent else colors.text, fontSize = metrics.sp(if (prompt) 15f else 32f), maxLines = 1, fontWeight = FontWeight.Normal) }
+            ) {
+                Text(
+                    text, color = if (alternate) colors.accent else colors.text, maxLines = 1,
+                    fontSize = metrics.sp(if (text.length > 2) 20f else if (alternate) 27f else 30f),
+                    fontWeight = if (alternate) FontWeight.Medium else FontWeight.Normal,
+                )
+            }
         }
     }
 }
@@ -499,5 +542,18 @@ fun flickDirection(delta: Offset, threshold: Float): Int = when {
 
 /** Text sizes follow the keyboard's width like iOS points, ignoring the
  *  system font scale so labels fit their keys. */
+/** One line that shrinks to fit its width, down to [minScale] of its size:
+ *  UILabel's adjustsFontSizeToFitWidth with minimumScaleFactor. */
+@Composable
+fun FitText(
+    text: String, color: Color, fontSize: TextUnit, minScale: Float, modifier: Modifier = Modifier,
+    fontWeight: FontWeight? = null, textAlign: TextAlign = TextAlign.Center,
+) = androidx.compose.foundation.text.BasicText(
+    text, modifier, style = androidx.compose.ui.text.TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, textAlign = textAlign),
+    maxLines = 1, softWrap = false,
+    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+        minFontSize = fontSize * minScale, maxFontSize = fontSize, stepSize = (fontSize.value / 40f).coerceAtLeast(0.25f).let { androidx.compose.ui.unit.TextUnit(it, fontSize.type) }),
+)
+
 @Composable
 fun Metrics.sp(points: Float): TextUnit = with(LocalDensity.current) { (points * minOf(scale, 1.1f)).dp.toSp() }

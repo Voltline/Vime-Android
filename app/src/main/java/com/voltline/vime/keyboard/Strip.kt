@@ -65,7 +65,7 @@ fun Strip(c: KeyboardController, m: Metrics, colors: Palette) {
                 CandidateRow(c, m, colors, state.candidates, composing = true, trailing = KeyIcon.ChevronDown) { c.open(Panel.Candidates) }
             !state.composing && state.candidates.isNotEmpty() ->
                 CandidateRow(c, m, colors, state.candidates, composing = false, trailing = KeyIcon.Close) { c.dismissSuggestions() }
-            c.panel == Panel.Numbers && c.prefs.nineKeyNumbers && !state.composing -> PunctuationRow(c, m, colors)
+            c.panel == Panel.Numbers && !state.composing -> PunctuationRow(c, m, colors)
             else -> Toolbar(c, m, colors)
         }
     }
@@ -106,11 +106,11 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
         }
         val mode = c.state.mode
         if (mode != null) {
-            ToolbarButton(c, m, colors) { Text(mode, color = colors.text, fontSize = m.sp(17f)) }
+            ToolbarButton(c, m, colors) { Text(mode, color = colors.secondary, fontSize = m.sp(17f), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
             Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
         }
         Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.hideKeyboard() }, contentAlignment = Alignment.Center) {
-            Icon(KeyIcon.ChevronDown, colors.text, m.toolbarButton * 0.7f)
+            Icon(KeyIcon.ChevronDown, colors.secondary, m.toolbarButton * 0.7f)
         }
     }
 }
@@ -138,17 +138,23 @@ private fun ToolbarButton(c: KeyboardController, m: Metrics, colors: Palette, co
         contentAlignment = Alignment.Center) { content() }
 }
 
+/** The reconversion button: ↶ and the reading in the accent, no backing. */
 @Composable
 private fun ReconvertChip(c: KeyboardController, m: Metrics, colors: Palette, reading: String) {
-    Box(
-        Modifier.height(m.v(30f)).clip(RoundedCornerShape(m.v(15f))).background(colors.accent.copy(alpha = 0.14f))
-            .tap(c) { c.reconvert() }.padding(horizontal = m.h(10f)),
-        contentAlignment = Alignment.Center,
-    ) { Text("↶ $reading", color = colors.accent, fontSize = m.sp(15f), maxLines = 1) }
+    Row(
+        Modifier.fillMaxHeight().tap(c) { c.reconvert() }.padding(horizontal = m.h(10f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(KeyIcon.Undo, colors.accent, m.v(15f))
+        Spacer(Modifier.width(m.h(4f)))
+        Text(reading, color = colors.accent, fontSize = m.sp(17f), maxLines = 1)
+    }
 }
 
-/** Candidates while composing (the first in a pill), or next-word
- *  suggestions after a commit, with the button pinned on the right. */
+/** Candidates while composing (the first highlighted), or next-word
+ *  suggestions after a commit, with the button pinned on the right.
+ *  KeyboardView.layoutSubviews: the strip runs from 4 pt to 22 pt short of
+ *  the trailing button's centre, 3 pt below the top and above the bottom. */
 @Composable
 private fun CandidateRow(
     c: KeyboardController, m: Metrics, colors: Palette, candidates: List<Candidate>, composing: Boolean,
@@ -157,102 +163,180 @@ private fun CandidateRow(
     val list = rememberLazyListState()
     LaunchedEffect(candidates.firstOrNull()?.text, composing) { list.scrollToItem(0) }
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        LazyRow(Modifier.weight(1f).fillMaxHeight(), state = list, verticalAlignment = Alignment.CenterVertically,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = m.h(6f))) {
+        LazyRow(Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp), state = list, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = m.h(4f))) {
             val reading = c.state.reconvert
-            if (!composing && reading != null) item {
-                Box(Modifier.padding(end = m.h(6f))) { ReconvertChip(c, m, colors, reading) }
-            }
+            if (!composing && reading != null) item { ReconvertChip(c, m, colors, reading) }
             itemsIndexed(candidates) { index, candidate ->
-                val lead = composing && index == 0
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (index > 0 && !composing) Divider(m, colors)
-                    CandidateCell(c, m, colors, candidate, lead, minWidth = m.h(if (composing) 52f else 66f),
+                Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    // KeyboardCandidateButton.separator: between suggestions only.
+                    if (index > 0 && !composing) Box(Modifier.width(0.5.dp).height(m.v(18f)).background(colors.text.copy(alpha = 0.18f)))
+                    CandidateCell(c, m, colors, candidate, highlighted = composing && index == 0, first = composing && index == 0,
+                        minWidth = if (composing) 0.dp else m.h(56f), modifier = Modifier.fillMaxHeight(),
                         onLongPress = { c.promptForget(index, expanded = false, it) }) { c.select(index) }
                 }
             }
         }
-        Divider(m, colors)
-        Box(Modifier.width(m.h(44f)).fillMaxHeight().tap(c, action = onTrailing), contentAlignment = Alignment.Center) {
-            Icon(trailing, colors.text, m.v(26f))
+        // The divider, 22 pt left of the trailing button's centre.
+        Box(Modifier.width(0.5.dp).height(m.v(24f)).background(colors.separator))
+        Spacer(Modifier.width(m.h(22f) - m.toolbarButton / 2))
+        // No backing while composing or offering suggestions; the ⌄ and ✕ in secondary ink.
+        Box(Modifier.size(m.toolbarButton).clip(CircleShape).tap(c, action = onTrailing), contentAlignment = Alignment.Center) {
+            Icon(trailing, colors.secondary, if (trailing == KeyIcon.Close) m.v(13f) else m.toolbarButton * 0.7f)
         }
+        Spacer(Modifier.width(m.toolbarInset))
     }
 }
 
-@Composable
-private fun Divider(m: Metrics, colors: Palette) {
-    Box(Modifier.width(1.dp).height(m.header / 3).background(colors.divider))
-}
-
+/** KeyboardCandidateButton: 18 pt text (the first candidate medium) with
+ *  12 pt either side; the highlight hugs the text, 7 pt wider and 5 pt
+ *  taller on each side, rounded up to 10 pt. */
 @Composable
 private fun CandidateCell(
-    c: KeyboardController, m: Metrics, colors: Palette, candidate: Candidate, lead: Boolean, minWidth: Dp,
-    height: Dp = m.v(36f), start: Boolean = false, onLongPress: (androidx.compose.ui.geometry.Rect) -> Unit = {}, onTap: () -> Unit,
+    c: KeyboardController, m: Metrics, colors: Palette, candidate: Candidate, highlighted: Boolean, first: Boolean,
+    minWidth: Dp, modifier: Modifier = Modifier, start: Boolean = false, lines: Int = 1,
+    onLongPress: (androidx.compose.ui.geometry.Rect) -> Unit = {}, onTap: () -> Unit,
 ) {
     var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     Box(
-        Modifier.defaultMinSize(minWidth = minWidth).height(height)
+        modifier.defaultMinSize(minWidth = minWidth)
             .onGloballyPositioned { bounds = it.boundsInRoot() }
-            .clip(RoundedCornerShape(KEY_RADIUS.dp)).background(if (lead) colors.key else Color.Transparent)
-            .tap(c, onLongPress = { onLongPress(bounds) }, action = onTap).padding(horizontal = m.h(10f)),
-        contentAlignment = Alignment.Center,
+            .tap(c, onLongPress = { onLongPress(bounds) }, action = onTap).padding(horizontal = m.h(5f)),
+        contentAlignment = if (start) Alignment.CenterStart else Alignment.Center,
     ) {
-        Column(horizontalAlignment = if (start) Alignment.Start else Alignment.CenterHorizontally) {
-            Text(candidate.text, color = colors.text, fontSize = m.sp(17f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            Modifier.clip(RoundedCornerShape(m.v(10f))).background(if (highlighted) colors.key else Color.Transparent)
+                .padding(horizontal = m.h(7f), vertical = m.v(5f)),
+            horizontalAlignment = if (start) Alignment.Start else Alignment.CenterHorizontally,
+        ) {
+            Text(candidate.text, color = colors.text, fontSize = m.sp(18f), maxLines = lines, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (first) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal)
             if (candidate.note != null) Text(candidate.note, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1)
         }
     }
 }
 
-/** Punctuation over the number pad. */
+/** KeyboardCalculation.symbols: the number page's shortcut symbols. */
+private fun numberSymbols(nineKey: Boolean, language: String): List<String> = when {
+    nineKey && language == "chinese" -> listOf("。", "？", "！", "…", "-", "&", ".", "%", "：", "=", "@", "¥", "€", "$", "〜", "#", "（", "）", "「", "」", "[", "]")
+    nineKey && language == "japanese" -> listOf("。", "？", "！", "…", "「", "」", "-", "：", "%", "&", ".", "=", "@", "¥", "€", "$", "〜", "#", "（", "）", "[", "]")
+    nineKey -> listOf(".", "?", "!", "…", "-", "&", ",", "%", ":", "=", "@", "¥", "€", "$", "~", "#", "(", ")", "[", "]")
+    language == "chinese" || language == "japanese" -> listOf("+", "−", "×", "÷", "%", "=", "@", "¥", "€", "$", "…", "〜", "#", "（", "）", "「", "」", "[", "]")
+    else -> listOf("+", "−", "×", "÷", "%", "=", "@", "¥", "€", "$", "…", "~", "#", "(", ")", "[", "]")
+}
+
+/** The number page's quick candidates (KeyboardQuickCandidateStrip): its
+ *  symbols in the candidate strip's place, at least 44 pt each, then the
+ *  divider and ⌄ on its key backing. */
 @Composable
 private fun PunctuationRow(c: KeyboardController, m: Metrics, colors: Palette) {
+    val symbols = numberSymbols(c.prefs.nineKeyNumbers, if (c.state.english) "english" else c.state.language)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            for (mark in numberPunctuation) {
-                Box(Modifier.width(m.h(48f)).fillMaxHeight().tap(c) { c.literal(mark) }, contentAlignment = Alignment.Center) {
-                    Text(mark, color = colors.text, fontSize = m.sp(19f))
+        LazyRow(Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = m.h(4f))) {
+            itemsIndexed(symbols) { index, mark ->
+                Box(Modifier.defaultMinSize(minWidth = m.h(44f)).fillMaxHeight().tap(c) { c.literal(mark) }.padding(horizontal = m.h(12f)),
+                    contentAlignment = Alignment.Center) {
+                    Text(mark, color = colors.text, fontSize = m.sp(18f), maxLines = 1,
+                        fontWeight = if (index == 0) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal)
                 }
             }
         }
-        Box(
-            Modifier.padding(horizontal = m.toolbarInset).size(m.v(34f)).clip(CircleShape).background(colors.key).tap(c) { c.hideKeyboard() },
-            contentAlignment = Alignment.Center,
-        ) { Icon(KeyIcon.ChevronDown, colors.text, m.v(24f)) }
+        Box(Modifier.width(0.5.dp).height(m.v(24f)).background(colors.separator))
+        Spacer(Modifier.width(m.h(22f) - m.toolbarButton / 2))
+        Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.hideKeyboard() },
+            contentAlignment = Alignment.Center) { Icon(KeyIcon.ChevronDown, colors.secondary, m.toolbarButton * 0.7f) }
+        Spacer(Modifier.width(m.toolbarInset))
     }
 }
 
-/** The expanded candidate panel: the reading, 缩短/延长/整句, ⌃, and every
- *  candidate in columns sized to the longest one, the first highlighted. */
+/** The expanded candidate panel (KeyboardView.layoutSubviews, panel ==
+ *  .candidates): the range or 候选词, the 缩短/延长/整句 capsules and ⌃ in
+ *  the toolbar; below, candidates flowing over three columns. */
 @Composable
 fun ExpandedCandidates(c: KeyboardController, m: Metrics, colors: Palette) {
     val state = c.state
     Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight)) {
         Row(Modifier.fillMaxWidth().height(m.header).padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
-            Text(state.range ?: state.preedit, color = colors.text, fontSize = m.sp(17f), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(state.range ?: "候选词", color = colors.text, fontSize = m.sp(16f), maxLines = 1,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f).padding(end = m.h(8f)))
             if (state.range != null) {
-                for ((title, delta) in listOf("⇤ 缩短" to -1, "延长 ⇥" to 1, "整句" to 0)) {
-                    Box(
-                        Modifier.padding(end = m.h(6f)).height(m.v(34f)).clip(RoundedCornerShape(m.v(17f)))
-                            .background(colors.key).tap(c) { c.adjustRange(delta) }.padding(horizontal = m.h(12f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(title, color = colors.accent, fontSize = m.sp(16f), maxLines = 1) }
+                for ((title, delta) in listOf("缩短" to -1, "延长" to 1, "整句" to 0)) {
+                    Row(
+                        Modifier.padding(end = m.h(8f)).height(m.toolbarButton).defaultMinSize(minWidth = m.h(44f))
+                            .clip(RoundedCornerShape(50)).background(colors.key).tap(c) { c.adjustRange(delta) }
+                            .padding(horizontal = m.h(10f)),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                    ) {
+                        if (delta < 0) { Icon(KeyIcon.LineStart, colors.accent, m.v(13f)); Spacer(Modifier.width(m.h(3f))) }
+                        Text(title, color = colors.accent, fontSize = m.sp(15f), maxLines = 1,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                        if (delta > 0) { Spacer(Modifier.width(m.h(3f))); Icon(KeyIcon.LineEnd, colors.accent, m.v(13f)) }
+                    }
                 }
             }
             Box(
-                Modifier.size(m.v(34f)).clip(CircleShape).background(colors.key).tap(c) { c.close() },
+                Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.close() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(KeyIcon.ChevronUp, colors.text, m.v(24f)) }
+            ) { Icon(KeyIcon.ChevronUp, colors.secondary, m.toolbarButton * 0.7f) }
         }
-        val longest = c.expanded.take(40).maxOfOrNull { it.text.length } ?: 1
-        val columns = when { longest <= 2 -> 6; longest <= 4 -> 4; else -> 3 }
-        LazyVerticalGrid(
-            GridCells.Fixed(columns), Modifier.fillMaxWidth().weight(1f).padding(horizontal = m.h(6f)),
-        ) {
-            gridItemsIndexed(c.expanded) { index, candidate ->
-                Box(Modifier.padding(vertical = m.v(4f)), contentAlignment = if (columns == 6) Alignment.Center else Alignment.CenterStart) {
-                    CandidateCell(c, m, colors, candidate, lead = index == 0, minWidth = m.h(44f), height = m.v(48f), start = columns != 6,
+        CandidateFlow(c, m, colors, Modifier.fillMaxWidth().weight(1f))
+    }
+}
+
+/** KeyboardCandidatePanelLayout: each candidate spans the columns its
+ *  width needs, a row's last candidate stretches to the row's end, and one
+ *  wider than the whole row wraps to two lines. */
+@Composable
+private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, modifier: Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val font = m.sp(18f)
+    val candidates = c.expanded
+    // Portrait phone: 8 pt in from the left, 12 pt from the right, 3 columns 5 pt apart.
+    val columns = 3
+    val panelWidth = m.width - m.h(20f)
+    val cell = panelWidth / columns
+    val gap = m.h(5f)
+    val rowWidth = cell * columns - gap
+    val rows = remember(candidates, m) {
+        val spans = candidates.mapIndexed { index, candidate ->
+            val weight = if (index == 0) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal
+            val text = with(density) {
+                measurer.measure(candidate.text, androidx.compose.ui.text.TextStyle(fontSize = font, fontWeight = weight), maxLines = 1)
+                    .size.width.toDp()
+            }
+            val width = text + m.h(24f)
+            val span = kotlin.math.ceil(((width + gap) / cell).toDouble()).toInt().coerceIn(1, columns)
+            Triple(index, span, if (span == columns && width > rowWidth) 2 else 1)
+        }
+        buildList {
+            var row = mutableListOf<Triple<Int, Int, Int>>()
+            var used = 0
+            for (item in spans) {
+                if (used > 0 && used + item.second > columns) { add(row); row = mutableListOf(); used = 0 }
+                row += item; used += item.second
+                if (used == columns) { add(row); row = mutableListOf(); used = 0 }
+            }
+            if (row.isNotEmpty()) add(row)
+        }
+    }
+    androidx.compose.foundation.lazy.LazyColumn(modifier.padding(start = m.h(8f))) {
+        itemsIndexed(rows) { rowIndex, row ->
+            val lines = row.maxOf { it.third }
+            val extra = if (lines > 1) m.v(22f) else 0.dp
+            val full = rowIndex < rows.lastIndex || row.sumOf { it.second } == columns
+            Row(Modifier.padding(bottom = m.v(46f - 41f)), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                row.forEachIndexed { position, (index, span, itemLines) ->
+                    // A full row's last candidate takes whatever columns are left.
+                    val width = if (position == row.lastIndex && full)
+                        rowWidth - cell * row.dropLast(1).sumOf { it.second }
+                    else cell * span - gap
+                    CandidateCell(c, m, colors, candidates[index], highlighted = index == 0, first = index == 0, minWidth = 0.dp,
+                        modifier = Modifier.width(width).height(m.v(41f) + extra), lines = itemLines,
                         onLongPress = { c.promptForget(index, expanded = true, it) }) { c.selectExpanded(index) }
                 }
             }

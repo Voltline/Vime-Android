@@ -280,11 +280,20 @@ class KeyboardController(private val service: InputMethodService) {
         if (ready && composing) apply(NativeEngine.confirm())
         // Sideways steps set the caret directly: key events sent in a burst can be dropped.
         val extracted = if (x != 0) service.currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) else null
-        if (extracted?.text != null) {
+        // The extracted text can lag the field (a commit still on its way), so
+        // its selection may sit outside it; the caret is clamped, and an
+        // unknown selection falls back to arrow keys.
+        val known = extracted?.text != null && maxOf(extracted.selectionStart, extracted.selectionEnd) >= 0
+        if (extracted != null && known) {
             val text = extracted.text.toString()
-            var caret = maxOf(extracted.selectionStart, extracted.selectionEnd)
-            repeat(kotlin.math.abs(x)) { caret = if (x < 0) maxOf(0, text.offsetByCodePoints(caret, -1).takeIf { caret > 0 } ?: 0)
-                else if (caret < text.length) text.offsetByCodePoints(caret, 1) else caret }
+            var caret = maxOf(extracted.selectionStart, extracted.selectionEnd).coerceIn(0, text.length)
+            repeat(kotlin.math.abs(x)) {
+                caret = when {
+                    x < 0 && caret > 0 -> runCatching { text.offsetByCodePoints(caret, -1) }.getOrDefault(caret - 1)
+                    x > 0 && caret < text.length -> runCatching { text.offsetByCodePoints(caret, 1) }.getOrDefault(caret + 1)
+                    else -> caret
+                }
+            }
             caret += extracted.startOffset
             service.currentInputConnection?.setSelection(caret, caret)
         } else repeat(kotlin.math.abs(x)) { service.sendDownUpKeyEvents(if (x < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }

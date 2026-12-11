@@ -54,6 +54,8 @@ import com.voltline.vime.engine.KeyboardLayout
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.EditStep
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.font.FontWeight
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -61,185 +63,6 @@ import com.voltline.vime.ime.KeyboardTheme
 import com.voltline.vime.ime.Panel
 import com.voltline.vime.ime.SymbolGroup
 import kotlinx.coroutines.launch
-
-private val glyphs = Paint()
-private val glyphCache = HashMap<String, Boolean>()
-
-/** Emoji this device's font draws (KeyboardEmojiAvailability on iOS). */
-private fun drawable(text: String) = glyphCache.getOrPut(text) { glyphs.hasGlyph(text) }
-
-@Composable
-private fun BarKey(
-    c: KeyboardController, m: Metrics, colors: Palette, label: String?, icon: KeyIcon? = null,
-    accent: Boolean = false, width: Float = 63f, onTap: () -> Unit,
-) {
-    Box(
-        Modifier.width(m.h(width)).height(m.v(KEY_H)).clip(RoundedCornerShape(KEY_RADIUS.dp))
-            .background(if (accent) colors.accent else colors.utility).tap(c, action = onTap),
-        contentAlignment = Alignment.Center,
-    ) {
-        val tint = if (accent) colors.onAccent else colors.text
-        if (icon != null) Icon(icon, tint, m.v(24f)) else Text(label.orEmpty(), color = tint, fontSize = m.sp(17f))
-    }
-}
-
-private const val KEY_H = 46.5f
-
-@Composable
-private fun Tabs(c: KeyboardController, m: Metrics, colors: Palette, titles: List<String>, selected: Int, modifier: Modifier, onSelect: (Int) -> Unit) {
-    LazyRow(modifier, verticalAlignment = Alignment.CenterVertically) {
-        items(titles.size) { index ->
-            Box(
-                Modifier.padding(horizontal = m.h(2f)).height(m.v(32f)).clip(RoundedCornerShape(m.v(16f)))
-                    .background(if (index == selected) colors.key else Color.Transparent)
-                    .tap(c) { onSelect(index) }.padding(horizontal = m.h(10f)),
-                contentAlignment = Alignment.Center,
-            ) { Text(titles[index], color = if (index == selected) colors.accent else colors.text, fontSize = m.sp(16f), maxLines = 1) }
-        }
-    }
-}
-
-/** 符号: groups of KeyboardSymbolCatalog, 常用 first, seven to a row. */
-@Composable
-fun SymbolsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
-    val groups = c.catalogs?.symbols.orEmpty()
-    var selected by remember { mutableIntStateOf(0) }
-    val group = groups.getOrNull(selected)
-    Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight)) {
-        Tabs(c, m, colors, groups.map(SymbolGroup::name), selected, Modifier.fillMaxWidth().height(m.header).padding(horizontal = m.h(6f))) { selected = it }
-        // Five rows of seven; ABC and ⌫ hold the last row's corners, and the
-        // grid scrolls beneath them.
-        val row = m.v(225.5f / 5)
-        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = m.h(2.5f))) {
-            LazyVerticalGrid(GridCells.Fixed(7), Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = row)) {
-                items(group?.items.orEmpty()) { symbol ->
-                    SymbolCell(c, m, colors, symbol, c.catalogs?.symbolVariants?.get(symbol).orEmpty(), row)
-                }
-            }
-            val cell = m.width / 7 - m.h(5f)
-            Box(Modifier.align(Alignment.BottomStart).padding(m.h(2.5f)).size(cell, row - m.h(5f)).clip(RoundedCornerShape(KEY_RADIUS.dp))
-                .background(colors.accent).tap(c) { c.close() }, contentAlignment = Alignment.Center) {
-                Text("ABC", color = colors.onAccent, fontSize = m.sp(16f))
-            }
-            Box(Modifier.align(Alignment.BottomEnd).padding(m.h(2.5f)).size(cell, row - m.h(5f)).clip(RoundedCornerShape(KEY_RADIUS.dp))
-                .background(colors.utility).tap(c) { c.backspace() }, contentAlignment = Alignment.Center) {
-                Icon(KeyIcon.Backspace, colors.text, m.v(22f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SymbolCell(c: KeyboardController, m: Metrics, colors: Palette, symbol: String, variants: List<String>, row: androidx.compose.ui.unit.Dp) {
-    var showing by remember { mutableStateOf(false) }
-    Box(
-        Modifier.padding(m.h(2.5f)).height(row - m.h(5f)).clip(RoundedCornerShape(KEY_RADIUS.dp)).background(colors.key)
-            .pointerInput(symbol) {
-                detectTapGestures(
-                    onPress = { c.feedback() },
-                    onLongPress = { if (variants.isNotEmpty()) showing = true },
-                    onTap = { c.literal(symbol) },
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(symbol, color = colors.text, fontSize = m.sp(if (symbol.length > 2) 14f else 20f), maxLines = 1)
-    }
-    if (showing) VariantsRow(c, m, colors, listOf(symbol) + variants) { showing = false }
-}
-
-/** A held symbol's or emoji's other forms, chosen with a tap. */
-@Composable
-private fun VariantsRow(c: KeyboardController, m: Metrics, colors: Palette, values: List<String>, dismiss: () -> Unit) {
-    androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, -140), onDismissRequest = dismiss) {
-        Row(Modifier.clip(RoundedCornerShape(10.dp)).background(if (colors.dark) colors.pressed else Color.White).padding(4.dp)) {
-            for (value in values) Box(
-                Modifier.size(m.h(44f)).tap(c) { c.literal(value); dismiss() },
-                contentAlignment = Alignment.Center,
-            ) { Text(value, color = colors.text, fontSize = m.sp(26f)) }
-        }
-    }
-}
-
-/** 表情 and 颜文字: group tabs, a grid that scrolls sideways, and
- *  ABC · 表情/颜文字 · search · ⌫ below, as on iOS. */
-@Composable
-fun EmojiPanel(c: KeyboardController, m: Metrics, colors: Palette) {
-    val catalogs = c.catalogs
-    var kaomoji by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    val groups = remember(catalogs) {
-        catalogs?.emoji.orEmpty().map { SymbolGroup(it.name, it.items.filter(::drawable)) }.filter { it.items.isNotEmpty() }
-    }
-    val shown = if (kaomoji) catalogs?.kaomoji.orEmpty() else groups
-    val rows = if (kaomoji) 4 else 5
-    // Each group starts a new column, so its first item is where its tab scrolls.
-    val padded = remember(shown, rows) {
-        val items = mutableListOf<String?>()
-        val starts = mutableListOf<Int>()
-        for (group in shown) {
-            starts += items.size
-            items += group.items
-            while (items.size % rows != 0) items += null
-        }
-        items to starts
-    }
-    val (items, starts) = padded
-    val current by remember(starts) { androidx.compose.runtime.derivedStateOf { starts.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0) } }
-    var toned by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight)) {
-        Tabs(c, m, colors, shown.map { it.name }, current, Modifier.fillMaxWidth().height(m.header).padding(horizontal = m.h(6f))) { index ->
-            scope.launch { grid.scrollToItem(starts[index]) }
-        }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            androidx.compose.foundation.lazy.grid.LazyHorizontalGrid(
-                androidx.compose.foundation.lazy.grid.GridCells.Fixed(rows), Modifier.fillMaxSize().padding(horizontal = m.h(4f)), state = grid,
-            ) {
-                items(items.size) { index ->
-                    val item = items[index]
-                    val tones = if (kaomoji || item == null) emptyList() else catalogs?.tones?.get(item).orEmpty()
-                    Box(
-                        Modifier.width(m.h(if (kaomoji) 108f else 47.5f)).fillMaxHeight().pointerInput(item) {
-                            if (item != null) detectTapGestures(
-                                onPress = { c.feedback() },
-                                onLongPress = { if (tones.isNotEmpty()) toned = item },
-                                onTap = { c.literal(item) },
-                            )
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (item != null) Text(item, color = colors.text, fontSize = m.sp(if (kaomoji) 14f else 27f), maxLines = 1, overflow = TextOverflow.Clip)
-                    }
-                }
-            }
-            val base = toned
-            if (base != null) Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = m.v(6f)).clip(RoundedCornerShape(10.dp))
-                    .background(if (colors.dark) colors.pressed else Color.White).padding(4.dp),
-            ) {
-                for (form in catalogs?.tones?.get(base).orEmpty()) Box(
-                    Modifier.size(m.h(46f)).tap(c) { c.literal(form); toned = null }, contentAlignment = Alignment.Center,
-                ) { Text(form, fontSize = m.sp(28f)) }
-                Box(Modifier.size(m.h(46f)).tap(c) { toned = null }, contentAlignment = Alignment.Center) { Icon(KeyIcon.Close, colors.text, m.v(20f)) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().height(m.v(56f)).padding(horizontal = m.h(5f)), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(m.h(7f))) {
-            BarKey(c, m, colors, "ABC", accent = true) { c.close() }
-            Row(Modifier.weight(1f).height(m.v(KEY_H)).clip(RoundedCornerShape(m.v(KEY_H / 2))).background(colors.utility).padding(m.v(3f))) {
-                for ((title, value) in listOf("表情" to false, "颜文字" to true)) Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(m.v(KEY_H / 2))).background(if (kaomoji == value) colors.key else Color.Transparent)
-                        .tap(c) { if (kaomoji != value) { kaomoji = value; toned = null; scope.launch { grid.scrollToItem(0) } } },
-                    contentAlignment = Alignment.Center,
-                ) { Text(title, color = colors.text, fontSize = m.sp(15f)) }
-            }
-            BarKey(c, m, colors, null, KeyIcon.Search, width = 52f) { c.open(Panel.EmojiSearch) }
-            BarKey(c, m, colors, null, KeyIcon.Backspace, width = 52f) { c.backspace() }
-        }
-    }
-}
 
 /** The emoji search's query and its results, above the letter keys. */
 @Composable
@@ -264,78 +87,125 @@ fun EmojiSearchStrip(c: KeyboardController, m: Metrics, colors: Palette) {
     }
 }
 
-/** The header of the logo's panels: the logo, a title, actions, and ⌃. */
+/** The header of the logo's panels: the logo, the title 12 pt after it
+ *  (16 pt medium), actions, and ⌃ on its key backing. */
 @Composable
 private fun PanelHeader(c: KeyboardController, m: Metrics, colors: Palette, title: String, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(m.header).padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(m.toolbarButton).clip(androidx.compose.foundation.shape.CircleShape).tap(c) { c.toggleSettings() },
             contentAlignment = Alignment.Center) { VimeLogo(colors.accent, m.toolbarButton * 0.82f) }
-        Spacer(Modifier.width(m.h(10f)))
-        Text(title, color = colors.text, fontSize = m.sp(18f), modifier = Modifier.weight(1f), maxLines = 1)
+        Spacer(Modifier.width(m.h(12f)))
+        Text(title, color = colors.text, fontSize = m.sp(16f), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
         actions()
-        Box(Modifier.size(m.v(34f)).clip(androidx.compose.foundation.shape.CircleShape).background(colors.key).tap(c) { c.close() },
-            contentAlignment = Alignment.Center) { Icon(KeyIcon.ChevronUp, colors.text, m.v(24f)) }
+        Spacer(Modifier.width(m.h(12f)))
+        Box(Modifier.size(m.toolbarButton).clip(androidx.compose.foundation.shape.CircleShape).background(colors.key).tap(c) { c.close() },
+            contentAlignment = Alignment.Center) { Icon(KeyIcon.ChevronUp, colors.secondary, m.toolbarButton * 0.7f) }
     }
 }
 
-/** The logo's panel: iOS's quick settings. */
+/** The logo's panel (KeyboardSettingsPanel): rounded groups 8 pt apart,
+ *  12 pt from the sides; each row an icon, its title and its control.
+ *  The theme lives in the App, as on iOS. */
 @Composable
 fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
     val prefs = c.prefs
     Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight)) {
         PanelHeader(c, m, colors, "快捷设置")
         Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = m.h(12f)).padding(bottom = m.v(8f)),
-            verticalArrangement = Arrangement.spacedBy(m.v(8f)),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(m.h(8f))) {
-                Tile(c, m, colors, "剪贴板历史", Modifier.weight(1f)) { c.open(Panel.Clipboard) }
-                Tile(c, m, colors, "App 设置", Modifier.weight(1f)) { c.openAppSettings() }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(m.h(8f))) {
-                Card(m, colors, Modifier.weight(1f)) {
-                    SettingRow(m, colors, "按键声音") { Switch(prefs.keySound, { prefs.keySound = it }, colors = switchColors(colors)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Group(colors, Modifier.weight(1f), onTap = { c.feedback(); c.open(Panel.Clipboard) }) {
+                    SettingRow(colors, KeyIcon.Clipboard, 44f) { RowLabel("剪贴板历史", colors, FontWeight.Medium) }
                 }
-                if (c.language == InputLanguage.Japanese) Card(m, colors, Modifier.weight(1f)) {
-                    SettingRow(m, colors, "实时转换") { Switch(prefs.liveConversion, { c.setLiveConversion(it) }, colors = switchColors(colors)) }
+                Group(colors, Modifier.weight(1f), onTap = { c.feedback(); c.openAppSettings() }) {
+                    SettingRow(colors, KeyIcon.Sliders, 44f) { RowLabel("App 设置", colors) }
                 }
             }
-            Card(m, colors) {
-                SettingRow(m, colors, "振动") {
-                    ThinSlider(prefs.haptic, { prefs.haptic = snappedHaptic(it) }, colors, Modifier.weight(1f).padding(horizontal = m.h(10f)).height(m.v(32f)))
-                    Text(hapticDescription(prefs.haptic), color = colors.secondary, fontSize = m.sp(13f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Group(colors, Modifier.weight(1f)) {
+                    SettingRow(colors, KeyIcon.Speaker, 44f, compact = true) {
+                        RowLabel("按键声音", colors, modifier = Modifier.weight(1f))
+                        Switch(prefs.keySound, { prefs.keySound = it }, colors = switchColors(colors))
+                    }
+                }
+                if (c.language == InputLanguage.Japanese) Group(colors, Modifier.weight(1f)) {
+                    SettingRow(colors, KeyIcon.TextBox, 44f, compact = true) {
+                        RowLabel("实时转换", colors, modifier = Modifier.weight(1f))
+                        Switch(prefs.liveConversion, { c.setLiveConversion(it) }, colors = switchColors(colors))
+                    }
                 }
             }
-            Card(m, colors, onTap = { c.open(Panel.Edit) }) {
-                SettingRow(m, colors, "文本编辑") { Icon(KeyIcon.Right, colors.secondary, m.v(18f)) }
+            Group(colors) {
+                SettingRow(colors, KeyIcon.Vibration, 46f) {
+                    RowLabel("振动", colors)
+                    ThinSlider(prefs.haptic, { prefs.haptic = snappedHaptic(it) }, colors, Modifier.weight(1f).height(32.dp))
+                    Text(hapticDescription(prefs.haptic), color = colors.text.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(56.dp))
+                }
             }
-            Card(m, colors) {
-                Text("键盘布局", color = colors.secondary, fontSize = m.sp(13f), modifier = Modifier.padding(top = m.v(10f)))
-                SettingRow(m, colors, "输入语言") {
-                    Segments(c, m, colors, listOf("中文", "日语"), if (c.language == InputLanguage.Chinese) 0 else 1) {
+            Group(colors, onTap = { c.feedback(); c.open(Panel.Edit) }) {
+                SettingRow(colors, KeyIcon.Cursor, 44f) {
+                    RowLabel("文本编辑", colors, FontWeight.Medium, Modifier.weight(1f))
+                    Icon(KeyIcon.ChevronRight, colors.text, 14.dp)
+                }
+            }
+            // 键盘布局: the layout in use, a menu of the language's layouts.
+            val choices = if (c.language == InputLanguage.Chinese)
+                listOf("全拼" to (c.layout == KeyboardLayout.Qwerty), "九键" to (c.layout == KeyboardLayout.NineKey))
+            else listOf("罗马字" to !prefs.kanaLayout, "假名九宫格" to prefs.kanaLayout)
+            // A popup does not work in the keyboard's window, so the menu opens in place.
+            var layoutMenu by remember { mutableStateOf(false) }
+            Group(colors) {
+                Column {
+                    Tile(colors, KeyIcon.Keyboard, "键盘布局", stacked = false) {
+                        Row(Modifier.tap(c) { layoutMenu = !layoutMenu }.padding(vertical = 4.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(choices.firstOrNull { it.second }?.first ?: choices[0].first, color = colors.accent, fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium, maxLines = 1)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(KeyIcon.UpDown, colors.accent, 12.dp)
+                        }
+                    }
+                    if (layoutMenu) choices.forEachIndexed { index, (title, chosen) ->
+                        Box(Modifier.fillMaxWidth().padding(start = 12.dp).height(0.5.dp).background(colors.separator))
+                        Row(
+                            Modifier.fillMaxWidth().height(44.dp).tap(c) {
+                                layoutMenu = false
+                                if (c.language == InputLanguage.Chinese) c.setChineseLayout(if (index == 0) KeyboardLayout.Qwerty else KeyboardLayout.NineKey)
+                                else c.setKanaLayout(index == 1)
+                            }.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.width(24.dp)) { if (chosen) Icon(KeyIcon.Check, colors.accent, 16.dp) }
+                            RowLabel(title, colors)
+                        }
+                    }
+                }
+            }
+            // 数字布局 alone in its pair (no one-handed mode on Android) spreads into a row.
+            Group(colors) {
+                Tile(colors, KeyIcon.Grid, "数字布局", stacked = false) {
+                    Segments(c, colors, listOf("九宫格", "全键盘"), if (prefs.nineKeyNumbers) 0 else 1, Modifier.widthIn(min = 110.dp)) {
+                        prefs.nineKeyNumbers = it == 0
+                    }
+                }
+            }
+            Group(colors) {
+                SettingRow(colors, KeyIcon.Globe, 48f) {
+                    RowLabel("输入语言", colors, modifier = Modifier.weight(1f))
+                    Segments(c, colors, listOf("中文", "日语"), if (c.language == InputLanguage.Chinese) 0 else 1) {
                         c.chooseLanguage(if (it == 0) InputLanguage.Chinese else InputLanguage.Japanese)
                     }
-                }
-                if (c.language == InputLanguage.Chinese) SettingRow(m, colors, "布局") {
-                    Segments(c, m, colors, listOf("全拼", "九键"), if (c.layout == KeyboardLayout.Qwerty) 0 else 1) {
-                        c.setChineseLayout(if (it == 0) KeyboardLayout.Qwerty else KeyboardLayout.NineKey)
-                    }
-                } else SettingRow(m, colors, "布局") {
-                    Segments(c, m, colors, listOf("罗马字", "假名九宫格"), if (prefs.kanaLayout) 1 else 0) { c.setKanaLayout(it == 1) }
-                }
-            }
-            Card(m, colors) {
-                SettingRow(m, colors, "数字布局") {
-                    Segments(c, m, colors, listOf("九宫格", "全键盘"), if (prefs.nineKeyNumbers) 0 else 1) { prefs.nineKeyNumbers = it == 0 }
-                }
-            }
-            Card(m, colors) {
-                SettingRow(m, colors, "主题") {
-                    Segments(c, m, colors, KeyboardTheme.entries.map { it.title }, prefs.theme.ordinal) { prefs.theme = KeyboardTheme.entries[it] }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun RowLabel(text: String, colors: Palette, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier) {
+    Text(text, color = colors.text, fontSize = 15.sp, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier)
 }
 
 /** HapticIntensity: 关闭, 中 · 60%, 强 · 100%, or a bare percentage. */
@@ -389,38 +259,61 @@ private fun switchColors(colors: Palette) = SwitchDefaults.colors(
     uncheckedTrackColor = colors.utility, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
 )
 
+/** A rounded group on the key colour (KeyboardSettingsPanel.group). */
 @Composable
-private fun Tile(c: KeyboardController, m: Metrics, colors: Palette, title: String, modifier: Modifier, onTap: () -> Unit) {
-    Box(
-        modifier.height(m.v(54f)).clip(RoundedCornerShape(12.dp)).background(colors.key).tap(c, action = onTap).padding(horizontal = m.h(16f)),
-        contentAlignment = Alignment.CenterStart,
-    ) { Text(title, color = colors.text, fontSize = m.sp(17f), maxLines = 1) }
+private fun Group(colors: Palette, modifier: Modifier = Modifier.fillMaxWidth(), onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val base = modifier.clip(RoundedCornerShape(14.dp)).background(colors.key)
+    Box(if (onTap != null) base.pointerInput(onTap) { detectTapGestures { onTap() } } else base) { content() }
 }
 
+/** An icon (21 pt in a 24 pt column) then the row's content, 8 pt top and
+ *  bottom and 14 pt (12 when compact) at the sides. */
 @Composable
-private fun Card(m: Metrics, colors: Palette, modifier: Modifier = Modifier.fillMaxWidth(), onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val base = modifier.clip(RoundedCornerShape(12.dp)).background(colors.key)
-    Column((if (onTap != null) base.pointerInput(onTap) { detectTapGestures { onTap() } } else base).padding(horizontal = m.h(16f))) { content() }
-}
-
-@Composable
-private fun SettingRow(m: Metrics, colors: Palette, title: String, control: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().height(m.v(54f)), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = colors.text, fontSize = m.sp(17f), modifier = Modifier.padding(end = m.h(8f)))
-        Spacer(Modifier.weight(0.001f))
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { control() }
+private fun SettingRow(
+    colors: Palette, icon: KeyIcon, minHeight: Float, compact: Boolean = false,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    val side = if (compact) 12.dp else 14.dp
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = minHeight.dp).padding(horizontal = side, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { Icon(icon, colors.text, 21.dp) }
+        Spacer(Modifier.width(if (compact) 8.dp else 10.dp))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) { content() }
     }
 }
 
+/** An icon and title over (or, alone in its row, beside) a control. */
 @Composable
-private fun Segments(c: KeyboardController, m: Metrics, colors: Palette, titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.height(m.v(32f)).clip(RoundedCornerShape(8.dp)).background(colors.utility).padding(2.dp)) {
+private fun Tile(colors: Palette, icon: KeyIcon, title: String, stacked: Boolean, control: @Composable () -> Unit) {
+    val heading = @Composable {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, colors.text, 17.dp)
+            Spacer(Modifier.width(8.dp))
+            RowLabel(title, colors)
+        }
+    }
+    val padding = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp)
+    if (stacked) Column(padding, verticalArrangement = Arrangement.spacedBy(8.dp)) { heading(); control() }
+    else Row(padding, verticalAlignment = Alignment.CenterVertically) { heading(); Spacer(Modifier.weight(1f)); control() }
+}
+
+/** A segmented control: the chosen segment tinted with the accent and its title in it. */
+@Composable
+private fun Segments(c: KeyboardController, colors: Palette, titles: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    Row(modifier.height(32.dp).clip(RoundedCornerShape(9.dp)).background(colors.text.copy(alpha = 0.06f)).padding(2.dp)) {
         titles.forEachIndexed { index, title ->
+            val chosen = index == selected
             Box(
-                Modifier.fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(if (index == selected) colors.board else Color.Transparent)
-                    .tap(c) { onSelect(index) }.padding(horizontal = m.h(9f)),
+                Modifier.fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(if (chosen) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
+                    .tap(c) { onSelect(index) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(title, color = colors.text, fontSize = m.sp(14f), maxLines = 1) }
+            ) {
+                Text(title, color = if (chosen) colors.accent else colors.text, fontSize = 13.sp, maxLines = 1,
+                    fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal)
+            }
         }
     }
 }
@@ -434,7 +327,7 @@ fun ClipboardPanel(c: KeyboardController, m: Metrics, colors: Palette) {
     val pinned = entries.filter { it.pinned }
     val recent = entries.filter { !it.pinned }
     val faded = colors.text.copy(alpha = 0.55f)
-    Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight).padding(horizontal = m.h(8f))) {
+    Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(m.header), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(minOf(36.dp, m.header - 8.dp)).clip(androidx.compose.foundation.shape.CircleShape).background(colors.key)
                 .tap(c) { c.open(Panel.Settings) }, contentAlignment = Alignment.Center) { Icon(KeyIcon.ChevronLeft, colors.text, 18.dp) }
@@ -445,11 +338,11 @@ fun ClipboardPanel(c: KeyboardController, m: Metrics, colors: Palette) {
             }
         }
         Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-            Text(c.clipboardNotice ?: "最近 24 小时 · 固定的条目不过期 · 仅本机保存", color = faded, fontSize = 12.sp, maxLines = 1)
+            FitText(c.clipboardNotice ?: "最近 24 小时 · 固定的条目不过期 · 仅本机保存", faded, 12.sp, 0.8f, textAlign = TextAlign.Start)
         }
         if (entries.isEmpty()) Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
-            Icon(KeyIcon.Clipboard, faded, 32.dp)
+            Icon(KeyIcon.Clipboard, colors.text.copy(alpha = 0.35f), 32.dp)
             Spacer(Modifier.height(8.dp))
             Text(if (c.prefs.clipboardHistory) "暂无剪贴板历史\n近期复制的文字会保留在这里" else "请先在 Vime App 开启剪贴板功能", color = faded, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -528,42 +421,49 @@ fun editPlane(c: KeyboardController): List<Placed> {
     )
 }
 
-/** The nine-key rail: punctuation, or the syllables while composing with
- *  the chosen one in the accent colour; one panel with lines between rows. */
+/** KeyboardNumberSymbolRail: a scrolling column on the utility colour,
+ *  about 4¼ items in view, hairlines between them, the highlighted item
+ *  (the syllable Rime reads) in the accent. */
 @Composable
-fun BoxScope.NineKeyRail(c: KeyboardController, m: Metrics, colors: Palette) {
-    val syllables = if (c.composing) c.state.syllables else emptyList()
-    val entries = syllables.ifEmpty { listOf("，", "。", "？", "！") }
-    val chosen = c.state.syllable
+private fun BoxScope.Rail(
+    c: KeyboardController, m: Metrics, colors: Palette, entries: List<String>, x: Float, width: Float,
+    highlighted: String?, onSelect: (String) -> Unit,
+) {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(entries) { list.scrollToItem(0) }
+    val item = maxOf(30f, RAIL_HEIGHT / 4.25f)
     LazyColumn(
-        Modifier.offset(m.h(Metrics.gridX[0]), m.v(railTop)).width(m.h(Metrics.gridW[0])).height(m.v(RAIL_HEIGHT))
-            .clip(RoundedCornerShape(KEY_RADIUS.dp)).background(colors.utility).padding(horizontal = m.h(8f)),
+        Modifier.offset(m.h(x), m.v(railTop)).width(m.h(width)).height(m.v(RAIL_HEIGHT))
+            .clip(RoundedCornerShape(KEY_RADIUS.dp)).background(colors.utility),
+        state = list,
     ) {
         items(entries.size) { index ->
             val entry = entries[index]
-            if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
-            val highlighted = syllables.isNotEmpty() && (entry == chosen || (chosen == null && index == 0))
-            Box(
-                Modifier.fillMaxWidth().height(m.v(RAIL_HEIGHT / 4) - 1.dp)
-                    .tap(c) { if (syllables.isEmpty()) c.literal(entry) else c.chooseSyllable(entry) },
-                contentAlignment = Alignment.Center,
-            ) { Text(entry, color = if (highlighted) colors.accent else colors.text, fontSize = m.sp(17f), maxLines = 1) }
-        }
-    }
-}
-
-/** The number pad's operators: one rail with lines between them. */
-@Composable
-fun BoxScope.OperatorRail(c: KeyboardController, m: Metrics, colors: Palette) {
-    Column(
-        Modifier.offset(m.h(Metrics.gridX[0]), m.v(railTop)).width(m.h(Metrics.gridW[0])).height(m.v(RAIL_HEIGHT))
-            .clip(RoundedCornerShape(KEY_RADIUS.dp)).background(colors.utility).padding(horizontal = m.h(8f)),
-    ) {
-        numberOperators.forEachIndexed { index, op ->
-            if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
-            Box(Modifier.fillMaxWidth().weight(1f).tap(c) { c.literal(op) }, contentAlignment = Alignment.Center) {
-                Text(op, color = colors.text, fontSize = m.sp(20f))
+            Box(Modifier.fillMaxWidth().height(m.v(item)).tap(c) { onSelect(entry) }, contentAlignment = Alignment.Center) {
+                FitText(entry, if (entry == highlighted) colors.accent else colors.text, m.sp(minOf(19f, 17f * m.scale) / minOf(m.scale, 1.1f)), 0.5f,
+                    Modifier.padding(horizontal = 4.dp))
+                Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp).fillMaxWidth().height(0.5.dp)
+                    .background(colors.text.copy(alpha = 0.12f)))
             }
         }
     }
 }
+
+/** The nine-key rail: the syllables the digits can start with while typing,
+ *  punctuation otherwise. */
+@Composable
+fun BoxScope.NineKeyRail(c: KeyboardController, m: Metrics, colors: Palette) {
+    val syllables = if (c.composing) c.state.syllables else emptyList()
+    val entries = if (c.composing) syllables else nineKeyPunctuation
+    Rail(c, m, colors, entries, Metrics.gridX[0], Metrics.gridW[0], if (c.composing) c.state.syllable else null) { entry ->
+        if (syllables.isEmpty()) c.literal(entry) else c.chooseSyllable(entry)
+    }
+}
+
+/** The number pad's rail: the symbols of KeyboardNumberSymbols.defaults. */
+@Composable
+fun BoxScope.OperatorRail(c: KeyboardController, m: Metrics, colors: Palette) {
+    Rail(c, m, colors, numberRailSymbols, Metrics.numberX[0], Metrics.numberW[0], null) { c.literal(it) }
+}
+
+private val nineKeyPunctuation = listOf("，", "。", "？", "！", "、", "：", "；", "…", "～", "“", "”")

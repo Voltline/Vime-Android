@@ -19,7 +19,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
 /** Key and toolbar symbols, drawn so they look the same on every device. */
-enum class KeyIcon { ArrowLeft, ArrowUp, ArrowDown, LineStart, LineEnd, WordLeft, WordRight, Paste, Clipboard, ChevronLeft, ChevronRight, Eraser, ArrowRight, Backspace, Shift, ShiftOn, CapsLock, Emoji, ChevronDown, ChevronUp, Close, Return, Left, Right, Up, Down, Undo, Search, Pin, PinOn, Trash }
+enum class KeyIcon { ArrowLeft, ArrowUp, ArrowDown, LineStart, LineEnd, WordLeft, WordRight, Paste, Clipboard, ChevronLeft, ChevronRight, Eraser, ArrowRight, Backspace, Shift, ShiftOn, CapsLock, Emoji, ChevronDown, ChevronUp, Close, Return, Left, Right, Up, Down, Undo, Search, Pin, PinOn, Trash,
+    Sliders, Speaker, TextBox, Vibration, Cursor, Keyboard, Grid, Globe, UpDown, Check }
 
 @Composable
 fun Icon(icon: KeyIcon, color: Color, size: Dp, modifier: Modifier = Modifier) {
@@ -49,11 +50,11 @@ fun DrawScope.drawIcon(icon: KeyIcon, color: Color) {
             if (icon == KeyIcon.CapsLock) drawLine(color, p(0.32f, 0.88f), p(0.68f, 0.88f), stroke.width, StrokeCap.Round)
         }
         KeyIcon.Emoji -> {
-            // A filled face with its features cut out, as iOS's key shows.
-            drawCircle(color, w * 0.4f, center)
-            drawCircle(Color.Black, w * 0.055f, p(0.38f, 0.4f), blendMode = BlendMode.Clear)
-            drawCircle(Color.Black, w * 0.055f, p(0.62f, 0.4f), blendMode = BlendMode.Clear)
-            drawArc(Color.Black, 25f, 130f, false, p(0.31f, 0.32f), Size(w * 0.38f, w * 0.36f), style = stroke, blendMode = BlendMode.Clear)
+            // face.smiling: an outlined face, as iOS's key shows.
+            drawCircle(color, w * 0.4f, center, style = stroke)
+            drawCircle(color, w * 0.055f, p(0.38f, 0.4f))
+            drawCircle(color, w * 0.055f, p(0.62f, 0.4f))
+            drawArc(color, 25f, 130f, false, p(0.31f, 0.32f), Size(w * 0.38f, w * 0.36f), style = stroke)
         }
         KeyIcon.ChevronDown -> drawPath(path(0.22f to 0.38f, 0.5f to 0.64f, 0.78f to 0.38f), color, style = stroke)
         KeyIcon.ChevronUp -> drawPath(path(0.22f to 0.62f, 0.5f to 0.36f, 0.78f to 0.62f), color, style = stroke)
@@ -137,6 +138,60 @@ fun DrawScope.drawIcon(icon: KeyIcon, color: Color) {
             drawPath(head, color, style = if (icon == KeyIcon.PinOn) Fill else stroke)
             drawPath(head, color, style = stroke)
             drawLine(color, p(0.5f, 0.6f), p(0.5f, 0.86f), stroke.width, StrokeCap.Round)
+        }
+        KeyIcon.Sliders -> {
+            // slider.horizontal.3
+            for ((y, knob) in listOf(0.26f to 0.66f, 0.5f to 0.34f, 0.74f to 0.56f)) {
+                drawLine(color, p(0.14f, y), p(0.86f, y), stroke.width, StrokeCap.Round)
+                drawCircle(color, w * 0.075f, p(knob, y))
+            }
+        }
+        KeyIcon.Speaker -> {
+            // speaker.wave.2
+            drawPath(path(0.12f to 0.4f, 0.26f to 0.4f, 0.44f to 0.22f, 0.44f to 0.78f, 0.26f to 0.6f, 0.12f to 0.6f, close = true), color)
+            drawArc(color, -45f, 90f, false, p(0.42f, 0.36f), Size(w * 0.18f, w * 0.28f), style = stroke)
+            drawArc(color, -50f, 100f, false, p(0.44f, 0.22f), Size(w * 0.36f, w * 0.56f), style = stroke)
+        }
+        KeyIcon.TextBox -> {
+            // character.textbox
+            drawRoundRect(color, p(0.12f, 0.2f), Size(w * 0.76f, w * 0.6f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = stroke)
+            drawPath(path(0.34f to 0.66f, 0.5f to 0.32f, 0.66f to 0.66f), color, style = stroke)
+            drawLine(color, p(0.4f, 0.54f), p(0.6f, 0.54f), stroke.width, StrokeCap.Round)
+        }
+        KeyIcon.Vibration -> {
+            // iphone.radiowaves.left.and.right
+            drawRoundRect(color, p(0.36f, 0.16f), Size(w * 0.28f, w * 0.68f), androidx.compose.ui.geometry.CornerRadius(w * 0.06f), style = stroke)
+            drawArc(color, 120f, 120f, false, p(0.16f, 0.34f), Size(w * 0.16f, w * 0.32f), style = stroke)
+            drawArc(color, -60f, 120f, false, p(0.68f, 0.34f), Size(w * 0.16f, w * 0.32f), style = stroke)
+        }
+        KeyIcon.Cursor -> {
+            // character.cursor.ibeam
+            drawPath(path(0.16f to 0.74f, 0.32f to 0.3f, 0.48f to 0.74f), color, style = stroke)
+            drawLine(color, p(0.22f, 0.58f), p(0.42f, 0.58f), stroke.width, StrokeCap.Round)
+            drawLine(color, p(0.7f, 0.2f), p(0.7f, 0.82f), stroke.width, StrokeCap.Round)
+            drawLine(color, p(0.62f, 0.2f), p(0.78f, 0.2f), stroke.width, StrokeCap.Round)
+            drawLine(color, p(0.62f, 0.82f), p(0.78f, 0.82f), stroke.width, StrokeCap.Round)
+        }
+        KeyIcon.Keyboard -> {
+            drawRoundRect(color, p(0.1f, 0.24f), Size(w * 0.8f, w * 0.52f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = stroke)
+            for (row in 0..1) for (col in 0..4) drawCircle(color, w * 0.03f, p(0.24f + col * 0.13f, 0.38f + row * 0.12f))
+            drawLine(color, p(0.32f, 0.63f), p(0.68f, 0.63f), stroke.width, StrokeCap.Round)
+        }
+        KeyIcon.Grid -> {
+            // square.grid.2x2
+            for (row in 0..1) for (col in 0..1) drawRoundRect(color, p(0.16f + col * 0.38f, 0.16f + row * 0.38f), Size(w * 0.3f, w * 0.3f),
+                androidx.compose.ui.geometry.CornerRadius(w * 0.06f), style = stroke)
+        }
+        KeyIcon.Globe -> {
+            drawCircle(color, w * 0.36f, center, style = stroke)
+            drawOval(color, p(0.34f, 0.14f), Size(w * 0.32f, w * 0.72f), style = stroke)
+            drawLine(color, p(0.14f, 0.5f), p(0.86f, 0.5f), stroke.width, StrokeCap.Round)
+        }
+        KeyIcon.Check -> drawPath(path(0.2f to 0.52f, 0.42f to 0.74f, 0.82f to 0.28f), color, style = stroke)
+        KeyIcon.UpDown -> {
+            // chevron.up.chevron.down
+            drawPath(path(0.3f to 0.4f, 0.5f to 0.2f, 0.7f to 0.4f), color, style = stroke)
+            drawPath(path(0.3f to 0.6f, 0.5f to 0.8f, 0.7f to 0.6f), color, style = stroke)
         }
         KeyIcon.Trash -> {
             drawPath(path(0.26f to 0.3f, 0.32f to 0.84f, 0.68f to 0.84f, 0.74f to 0.3f), color, style = stroke)
