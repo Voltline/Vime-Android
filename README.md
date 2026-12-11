@@ -21,6 +21,7 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 
 ### 转换与候选
 
+- **端侧语言模型**：已接入 VimeML 中文 v2 与日文 v6 模型，通过轻量级自研 C++17 + ARM64 NEON 运行时（block-32 对称 INT8）完全离线运行，支持结合上文的候选智能重排、中文整句生成与纠错、下词联想以及日文假名约束束搜索。
 - **整句与分段转换**：展开候选后用「缩短 / 延长 / 整句」调整前段范围，确认前段后继续转换后段。
 - **实时转换**（ライブ変換，默认关闭）和**日语中用拼音查词**（中日混输），行为与 iOS 版一致。
 - **纠错与模糊音**：邻键误触、字母顺序打反、漏打或多打一个字母都能找到想要的词；平翘舌、前后鼻音和 n/l 等模糊音可分别开启。
@@ -40,13 +41,13 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 
 ## 尚未支持
 
-- **端侧语言模型**：iOS 版用 Core ML 模型结合上文重排候选；安卓版正在接入，目前候选按词典排序。
 - 双拼、五笔、注音、仓颉、速成、粤拼和韩语输入。
 - 自定义皮肤、字体，以及用户词典的导入导出。
+- 单手模式、键盘高度调节、滑行输入与横屏/平板专用布局（详见 [docs/UIAlignmentPlan.md](docs/UIAlignmentPlan.md)）。
 
 ## 安装与启用
 
-目前没有发布安装包，需要从源码构建（见「开发」）。需要 Android 9（API 28）或更高版本。
+测试版安装包可在 Releases 或本地构建获取（见「开发」），需要 Android 9（API 28）或更高版本（arm64-v8a）。
 
 1. 安装 APK 后打开 Vime，按「试打」页的引导在系统设置中启用 Vime 键盘。
 2. 在任意输入框切换输入法，选择「Vime」。
@@ -77,9 +78,10 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 | `app/` | 安卓 App 与键盘（InputMethodService + Jetpack Compose）：按键交给引擎，再把引擎返回的编辑应用到输入框 |
 | `engine/` | `libVimeEngine.so`：Vime 的输入会话，经 C 接口和 JNI 提供给安卓 |
 | `engine/Sources/VimeCore` | 从 Vime 的 `Shared/` 复制而来（不入库，见「开发」） |
+| `engine/Sources/VimeMLRuntime` | 轻量 C++17 + ARM64 NEON 端侧推理运行时，驱动 VimeML 中文 v2 与日文 v6 模型 |
 | `engine/Platform` | `EngineHost.swift` 为安卓驱动输入会话；`AndroidFoundation.swift` 补齐安卓上缺少的 Foundation 接口 |
-| `engine/Sources/AndroidShims` | 代替 VimeCore 引用的 Apple 框架 |
-| `scripts/` | 同步 Vime 源码与资源、构建引擎、安装到模拟器 |
+| `engine/Sources/AndroidShims` | 代替 VimeCore 引用的 Apple 框架（含基于 `VimeMLRuntime` 的 `CoreML` shim 与接入 `logcat` 的 `os.Logger`） |
+| `scripts/` | 同步 Vime 源码与资源、转换 VimeML 模型（`convert_vimeml.py`）、构建引擎、安装到模拟器 |
 | `spike/` | 最初的交叉编译验证 |
 
 `jni.c` 把 Swift 的主队列接到安卓主线程的 Looper 上，输入会话和 iOS 一样在主线程运行。
@@ -92,11 +94,33 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 scripts/sync_vime_rime.sh   # 从 ../Vime 同步 vendor/VimeRime，并打上安卓补丁
 scripts/sync_vime_shared.sh # 从 Vime 的 Shared/ 同步 engine/Sources/VimeCore
 scripts/build_engine.sh     # 构建 libVimeEngine.so，输出到 app/src/main/jniLibs
-scripts/sync_assets.sh      # Rime 数据、azooKey 词典和词表 → App 资源
+scripts/sync_assets.sh      # Rime 数据、azooKey 词典、词表与 VimeML 模型 → App 资源
 scripts/install.sh          # 安装到正在运行的模拟器并选中 Vime
 ```
 
 `../Vime-port` 存在时，`sync_vime_shared.sh` 从它读取（一个 Vime worktree，放着安卓需要、Vime 尚未合并的改动），否则读 `../Vime`。
+
+`sync_assets.sh` 会在本地 `vendor/vimeml-models/` 缓存转换后的 `.vimeml` 权重；若缓存不存在且 `../VimeML-kvbatch4`（或 `VIMEML_ROOT` 指定的目录）存在源权重，会自动调用 `scripts/convert_vimeml.py` 转换中文 v2 与日文 v6 模型并打包进 App 资源。
+
+### 签名构建
+
+本地开发可直接构建，未配置正式签名时自动回退为本机 `debug` 密钥。正式签名通过 git-ignored 的根目录 `keystore.properties`（或环境变量 `VIME_KEYSTORE_PATH`、`VIME_KEYSTORE_PASSWORD`、`VIME_KEY_ALIAS`、`VIME_KEY_PASSWORD`）提供：
+
+```properties
+storeFile=/path/to/vime-android-release.jks
+storePassword=...
+keyAlias=vime-release
+keyPassword=...
+```
+
+### 分支规则
+
+分支与合并规则与 [Voltline/Vime](https://github.com/Voltline/Vime) 保持一致，由 `.github/workflows/branch-policy.yml` 和 GitHub Rulesets 强制校验：
+
+- `dev`（默认分支）：日常开发主线，接收 `feat/`、`fix/`、`perf/`、`docs/`、`chore/`、`build/` 的 PR（merge 方式）。
+- `release/*`：版本稳定分支，接收 `fix/`、`docs/`、`chore/`、`build/` 的 PR。
+- `beta`：测试版发布分支，仅接收 `build/` 的 PR。
+- `main`：正式发布主线，受保护，仅由发布流程推进。
 
 librime 交叉编译需要两处修补，`sync_vime_rime.sh` 会自动打上：Boost 补上 `boost/config/platform/linux.hpp`；LevelDB 的 `HAVE_FULLFSYNC` 只在 Apple 平台开启，其他平台改用 `fdatasync`。
 
