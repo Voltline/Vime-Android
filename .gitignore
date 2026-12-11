@@ -10,3 +10,6 @@ app/src/main/jniLibs/
 app/src/main/assets/engine/
 .kotlin/
 engine/Sources/VimeCore/
+keystore.properties
+*.jks
+*.keystore

@@ -1,7 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.inputStream().use(::load)
+}
+
+fun signingProp(propKey: String, envKey: String): String? =
+    keystoreProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.voltline.vime"
@@ -15,10 +26,25 @@ android {
         versionName = "0.1 beta 1"
         ndk { abiFilters += "arm64-v8a" }
     }
+    signingConfigs {
+        val storePath = signingProp("storeFile", "VIME_KEYSTORE_PATH")
+        val storePass = signingProp("storePassword", "VIME_KEYSTORE_PASSWORD")
+        val alias = signingProp("keyAlias", "VIME_KEY_ALIAS")
+        val keyPass = signingProp("keyPassword", "VIME_KEY_PASSWORD")
+        if (storePath != null && storePass != null && alias != null && keyPass != null) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
     buildTypes {
-        // Test builds for friends: signed with the local debug key until a
-        // release key exists. A build signed with another key needs an uninstall first.
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     androidResources { noCompress += listOf("bin", "louds", "binary", "txt", "yaml", "vimeml", "model") }
