@@ -16,7 +16,9 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        // Test builds for friends: signed with the local debug key until a
+        // release key exists. A build signed with another key needs an uninstall first.
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
     }
     buildFeatures { compose = true; buildConfig = true }
     androidResources { noCompress += listOf("bin", "louds", "binary", "txt", "yaml") }
