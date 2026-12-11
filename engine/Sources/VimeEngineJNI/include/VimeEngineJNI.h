@@ -21,5 +21,6 @@ char *vime_engine_choose_syllable(const char *syllable);
 char *vime_engine_kana(int32_t key, int32_t flick);
 char *vime_engine_kana_modifier(void);
 char *vime_engine_kana_punctuation(int32_t flick);
+char *vime_engine_call(const char *name, int32_t value, const char *text);
 void vime_engine_free(char *text);
 #endif

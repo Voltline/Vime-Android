@@ -15,7 +15,7 @@ rsync -a --delete --include '*/' --include '*.swift' --exclude '*' \
 rm -rf "$dest/UI" "$dest/Resources"
 # UI files with no UIKit that the sessions use.
 mkdir -p "$dest/UI"
-for f in Keys/KeyHitCorrection.swift Symbols/Emoji/KeyboardEmojiAvailability.swift Keyboard/KeyboardKanaLayout.swift; do cp "$vime/Shared/UI/$f" "$dest/UI/"; done
+for f in Keys/KeyHitCorrection.swift Symbols/Emoji/KeyboardEmojiAvailability.swift Symbols/Emoji/KeyboardEmojiTones.swift Symbols/KeyboardSymbolCatalog.swift Symbols/KeyboardEmojiSearch.swift Keyboard/KeyboardKanaLayout.swift; do cp "$vime/Shared/UI/$f" "$dest/UI/"; done
 # The engine host and Android's Foundation additions, compiled into VimeCore
 # so they can reach its internal types.
 mkdir -p "$dest/Platform"

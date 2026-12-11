@@ -30,4 +30,6 @@ object NativeEngine {
     @JvmStatic external fun kana(key: Int, flick: Int): String
     @JvmStatic external fun kanaModifier(): String
     @JvmStatic external fun kanaPunctuation(flick: Int): String
+    /** The other controls by name (EngineHost+Keyboard.swift, CInterface.swift). */
+    @JvmStatic external fun call(name: String, value: Int, text: String): String
 }

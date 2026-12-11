@@ -27,7 +27,20 @@ data class EngineState(
     val syllable: String?,
     val spaceTitle: String?,
     val enterTitle: String?,
+    /** "chinese", "japanese" or "english": English is a mode inside either session. */
+    val language: String = "chinese",
+    val traditional: Boolean = false,
+    /** The toolbar's script button (简/繁, あ/カ); null where there is none. */
+    val mode: String? = null,
+    val comma: String = "，",
+    val period: String = "。",
+    /** The reading of the last conversion, which ↶ reopens. */
+    val reconvert: String? = null,
+    /** Japanese: the part of the reading being converted, for 缩短/延长. */
+    val range: String? = null,
 ) {
+    val english: Boolean get() = language == "english"
+
     companion object {
         val empty = EngineState(emptyList(), false, "", emptyList(), emptyList(), null, null, null)
 
@@ -54,6 +67,10 @@ data class EngineState(
                 edits, obj.optBoolean("composing"), obj.optString("preedit"), candidates, syllables,
                 obj.optString("syllable").ifEmpty { null },
                 obj.optString("space").ifEmpty { null }, obj.optString("enter").ifEmpty { null },
+                obj.optString("language").ifEmpty { "chinese" }, obj.optBoolean("traditional"),
+                obj.optString("mode").ifEmpty { null }, obj.optString("comma").ifEmpty { "，" },
+                obj.optString("period").ifEmpty { "。" }, obj.optString("reconvert").ifEmpty { null },
+                obj.optString("range").ifEmpty { null },
             )
         }
     }

@@ -1,0 +1,180 @@
+package com.voltline.vime.keyboard
+
+import com.voltline.vime.engine.InputLanguage
+import com.voltline.vime.ime.KeySound
+import com.voltline.vime.ime.KeyboardController
+import com.voltline.vime.ime.Panel
+
+// The key planes of KeyboardView+Keys.swift and KeyboardView+PadLayout.swift,
+// on iOS's 440-point basis: rows are `Metrics.rowStep` apart.
+
+private const val ROW_STEP = 56f
+private const val KEY_HEIGHT = 46.5f
+private const val GAP = ROW_STEP - KEY_HEIGHT
+private fun top(row: Int) = GAP / 2 + row * ROW_STEP
+
+/** The 26-key plane. `search` types into the emoji search instead. */
+fun qwertyPlane(c: KeyboardController, search: Boolean = false): List<Placed> {
+    val state = c.state
+    val japanese = c.language == InputLanguage.Japanese && !state.english
+    val keys = mutableListOf<Placed>()
+    fun letter(ch: Char, x: Float, row: Int) {
+        val value = ch.toString()
+        val upper = c.shifted && !japanese
+        val hint = if (search) null else c.swipes[value]
+        val holds = if (search) emptyList() else c.holds[value].orEmpty().map { if (upper) it.uppercase() else it }
+        keys += Placed(x, top(row), Metrics.LETTER_WIDTH, KEY_HEIGHT, KeySpec(
+            label = if (upper || !state.english) value.uppercase() else value,
+            hint = hint, preview = true, holds = holds, onHold = { c.literal(it) },
+            onSwipeUp = hint?.let { { c.literal(it) } },
+            onTap = { if (search) c.emojiType(value) else c.letter(value) },
+        ))
+    }
+    "qwertyuiop".forEachIndexed { i, ch -> letter(ch, Metrics.letterX(i), 0) }
+    if (japanese && !search) {
+        "asdfghjkl".forEachIndexed { i, ch -> letter(ch, Metrics.letterX(i), 1) }
+        keys += Placed(Metrics.letterX(9), top(1), Metrics.LETTER_WIDTH, KEY_HEIGHT,
+            KeySpec(label = "ー", preview = true, onTap = { c.type("-") }))
+    } else "asdfghjkl".forEachIndexed { i, ch -> letter(ch, 27.5f + i * 43.75f, 1) }
+    keys += Placed(5f, top(2), 49.6f, KEY_HEIGHT, KeySpec(
+        icon = when { c.capsLocked -> KeyIcon.CapsLock; c.shifted -> KeyIcon.ShiftOn; else -> KeyIcon.Shift },
+        utility = true, onTap = { if (!search) c.shift() },
+    ))
+    "zxcvbnm".forEachIndexed { i, ch -> letter(ch, 70.7f + i * 43.8f, 2) }
+    keys += if (search) Placed(385.4f, top(2), 49.6f, KEY_HEIGHT, KeySpec(
+        icon = KeyIcon.Backspace, utility = true, repeats = true, sound = KeySound.Delete, onTap = { c.emojiBackspace() },
+    )) else backspace(c, 385.4f, top(2), 49.6f, KEY_HEIGHT)
+    val bottom = top(3)
+    if (search) {
+        keys += Placed(5f, bottom, 103.3f, KEY_HEIGHT, KeySpec(label = "返回", utility = true, fontSize = 16f) { c.open(Panel.Emoji) })
+        keys += Placed(114.5f, bottom, 227.8f, KEY_HEIGHT, KeySpec(label = "", sound = KeySound.Space) { c.emojiType(" ") })
+        keys += Placed(348.6f, bottom, 86.4f, KEY_HEIGHT, KeySpec(label = "完成", utility = true, fontSize = 16f) { c.open(Panel.Emoji) })
+        return keys
+    }
+    keys += Placed(5f, bottom, 59.8f, KEY_HEIGHT, KeySpec(label = "123", utility = true, fontSize = 17f) { c.open(Panel.Numbers) })
+    keys += Placed(70.7f, bottom, 36.8f, KEY_HEIGHT, KeySpec(icon = KeyIcon.Emoji, utility = true) { c.open(Panel.Emoji) })
+    val (comma, period) = if (japanese) "、" to "。" else "," to "."
+    keys += Placed(114.5f, bottom, 36.8f, KEY_HEIGHT, KeySpec(
+        label = state.comma, hint = state.period, preview = true,
+        onSwipeUp = { c.type(period) }, onTap = { c.type(comma) },
+    ))
+    keys += Placed(158.3f, bottom, 136.5f, KEY_HEIGHT, KeySpec(
+        label = if (c.composing) state.spaceTitle.orEmpty() else "", fontSize = 16f, sound = KeySound.Space, onTap = { c.space() },
+    ))
+    keys += languageKey(c, 301.1f, bottom, 41.2f, KEY_HEIGHT)
+    keys += returnKey(c, 348.6f, bottom, 86.4f, KEY_HEIGHT)
+    return keys
+}
+
+/** 中/A: English and back; a swipe up switches language. */
+private fun languageKey(c: KeyboardController, x: Float, y: Float, w: Float, h: Float, label: String? = null): Placed {
+    val chinese = c.language == InputLanguage.Chinese
+    val own = if (chinese) "中" else "あ"
+    return Placed(x, y, w, h, KeySpec(
+        label = label ?: "", toggle = if (label == null) own to c.state.english else null, hint = if (chinese) "あ" else "中",
+        utility = true, fontSize = 17f, onSwipeUp = { c.switchLanguage() }, onTap = { c.toggleEnglish() },
+    ))
+}
+
+private fun returnKey(c: KeyboardController, x: Float, y: Float, w: Float, h: Float): Placed {
+    val action = c.returnAction
+    val label = if (c.composing) c.state.enterTitle ?: "确认" else action ?: "换行"
+    return Placed(x, y, w, h, KeySpec(
+        label = label, utility = true, accent = !c.composing && action != null, fontSize = 16f,
+        sound = KeySound.Return, onTap = { c.enter() },
+    ))
+}
+
+/** ⌫: repeats while held; a swipe up clears the line (or what is being typed), as on iOS. */
+private fun backspace(c: KeyboardController, x: Float, y: Float, w: Float, h: Float) = Placed(x, y, w, h,
+    KeySpec(icon = KeyIcon.Backspace, utility = true, repeats = true, sound = KeySound.Delete,
+        hint = null, onSwipeUp = { c.deleteLine() }) { c.backspace() })
+
+private val gx = Metrics.gridX
+private val gw = Metrics.gridW
+
+/** The rail's height: three grid rows. */
+const val RAIL_HEIGHT = 2 * ROW_STEP + KEY_HEIGHT
+val railTop = top(0)
+
+/** Chinese nine-key. The left rail is drawn separately ([NineKeyRail]). */
+fun nineKeyPlane(c: KeyboardController): List<Placed> {
+    val keys = mutableListOf<Placed>()
+    val composing = c.composing
+    val letters = listOf("", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ")
+    for (index in 0 until 9) {
+        val row = index / 3
+        val column = index % 3 + 1
+        val spec = if (index == 0) {
+            if (composing) KeySpec(label = "分词", fontSize = 17f) { c.type("'") }
+            else KeySpec(label = "，。?!", fontSize = 17f, hint = null, onSwipeUp = { c.literal(c.state.period) }) { c.literal(c.state.comma) }
+        } else KeySpec(label = letters[index], fontSize = 19f) { c.type((index + 1).toString()) }
+        keys += Placed(gx[column], top(row), gw[column], KEY_HEIGHT, spec)
+    }
+    keys += backspace(c, gx[4], top(0), gw[4], KEY_HEIGHT)
+    keys += Placed(gx[4], top(1), gw[4], KEY_HEIGHT, KeySpec(label = "重输", utility = true, fontSize = 16f) { c.clearComposition() })
+    keys += Placed(gx[4], top(2), gw[4], KEY_HEIGHT, KeySpec(icon = KeyIcon.Emoji, utility = true) { c.open(Panel.Emoji) })
+    keys += Placed(gx[0], top(3), gw[0], KEY_HEIGHT, KeySpec(label = "123", utility = true, fontSize = 17f) { c.open(Panel.Numbers) })
+    keys += Placed(gx[1], top(3), gw[1], KEY_HEIGHT, KeySpec(label = "符号", fontSize = 16f) { c.open(Panel.Symbols) })
+    keys += Placed(gx[2], top(3), gw[2], KEY_HEIGHT, KeySpec(
+        label = if (composing) c.state.spaceTitle ?: "空格" else "空格", fontSize = 16f, sound = KeySound.Space) { c.space() })
+    keys += languageKey(c, gx[3], top(3), gw[3], KEY_HEIGHT)
+    keys += returnKey(c, gx[4], top(3), gw[4], KEY_HEIGHT)
+    return keys
+}
+
+/** Labels of KeyboardKanaLayout.keys: centre, left, up, right, down. */
+private val kanaFlicks = listOf("あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの", "はひふへほ",
+    "まみむめも", "や「ゆ」よ", "らりるれろ", "わをんー〜").map { word -> word.map(Char::toString) }
+
+/** Japanese kana flick pad. */
+fun kanaPlane(c: KeyboardController): List<Placed> {
+    val keys = mutableListOf<Placed>()
+    keys += Placed(gx[0], top(0), gw[0], KEY_HEIGHT, KeySpec(icon = KeyIcon.ArrowRight, utility = true) { c.kanaAdvance() })
+    keys += Placed(gx[0], top(1), gw[0], KEY_HEIGHT, KeySpec(icon = KeyIcon.Undo, utility = true) { c.kanaUndo() })
+    keys += languageKey(c, gx[0], top(2), gw[0], KEY_HEIGHT, label = "ABC")
+    keys += Placed(gx[0], top(3), gw[0], KEY_HEIGHT, KeySpec(label = "123", utility = true, fontSize = 17f) { c.open(Panel.Numbers) })
+    for (index in 0 until 9) {
+        val flicks = kanaFlicks[index]
+        keys += Placed(gx[index % 3 + 1], top(index / 3), gw[1], KEY_HEIGHT,
+            KeySpec(label = flicks[0], fontSize = 22f, flicks = flicks, onFlick = { c.kana(index, it) }))
+    }
+    keys += Placed(gx[1], top(3), gw[1], KEY_HEIGHT, KeySpec(label = "゛゜小", fontSize = 16f) { c.kanaModifier() })
+    keys += Placed(gx[2], top(3), gw[2], KEY_HEIGHT,
+        KeySpec(label = "わ", fontSize = 22f, flicks = kanaFlicks[9], onFlick = { c.kana(9, it) }))
+    keys += Placed(gx[3], top(3), gw[3], KEY_HEIGHT, KeySpec(
+        label = "、。?!", fontSize = 17f, flicks = listOf("、", "。", "？", "！", "…"), flickHints = false, onFlick = { c.kanaPunctuation(it) }))
+    keys += backspace(c, gx[4], top(0), gw[4], KEY_HEIGHT)
+    keys += Placed(gx[4], top(1), gw[4], KEY_HEIGHT, KeySpec(
+        label = if (c.composing) c.state.spaceTitle ?: "空格" else "空格", utility = true, fontSize = 15f, sound = KeySound.Space) { c.space() })
+    keys += returnKey(c, gx[4], top(2), gw[4], ROW_STEP + KEY_HEIGHT)
+    return keys
+}
+
+/** The number pad. Its left rail holds the operators. */
+fun numberPlane(c: KeyboardController): List<Placed> {
+    val keys = mutableListOf<Placed>()
+    val variants = c.catalogs?.symbolVariants.orEmpty()
+    fun symbol(value: String, x: Float, y: Float, w: Float, h: Float, size: Float = 24f, utility: Boolean = false) =
+        Placed(x, y, w, h, KeySpec(label = value, fontSize = size, utility = utility, holds = variants[value].orEmpty().let { if (it.isEmpty()) it else listOf(value) + it },
+            onHold = { c.literal(it) }) { c.literal(value) })
+    // The operators are drawn as one rail ([OperatorRail]).
+    for (digit in 1..9) {
+        val index = digit - 1
+        keys += symbol(digit.toString(), gx[index % 3 + 1], top(index / 3), gw[1], KEY_HEIGHT)
+    }
+    keys += backspace(c, gx[4], top(0), gw[4], KEY_HEIGHT)
+    keys += Placed(gx[4], top(1), gw[4], KEY_HEIGHT, KeySpec(label = "空格", utility = true, fontSize = 15f, sound = KeySound.Space) { c.space() })
+    keys += Placed(gx[4], top(2), gw[4], KEY_HEIGHT, KeySpec(icon = KeyIcon.Emoji, utility = true) { c.open(Panel.Emoji) })
+    keys += Placed(gx[0], top(3), gw[0], KEY_HEIGHT, KeySpec(label = "ABC", accent = true, fontSize = 17f) { c.close() })
+    keys += Placed(gx[1], top(3), gw[1], KEY_HEIGHT, KeySpec(label = "符号", utility = true, fontSize = 16f) { c.open(Panel.Symbols) })
+    keys += symbol("0", gx[2], top(3), gw[2], KEY_HEIGHT)
+    keys += symbol(".", gx[3], top(3), gw[3], KEY_HEIGHT, utility = true)
+    keys += returnKey(c, gx[4], top(3), gw[4], KEY_HEIGHT)
+    return keys
+}
+
+val numberOperators = listOf("+", "-", "×", "/")
+
+/** Common punctuation above the number pad. */
+val numberPunctuation = listOf("。", "？", "！", "…", "「", "」", "-", ":", "，", "、", "%", "@")

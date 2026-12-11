@@ -99,4 +99,12 @@ JNIEXPORT jstring JNICALL JNI(kanaModifier)(JNIEnv *env, jclass cls) { return ta
 JNIEXPORT jstring JNICALL JNI(kanaPunctuation)(JNIEnv *env, jclass cls, jint flick) {
     return take(env, vime_engine_kana_punctuation(flick));
 }
+JNIEXPORT jstring JNICALL JNI(call)(JNIEnv *env, jclass cls, jstring name, jint value, jstring text) {
+    const char *n = (*env)->GetStringUTFChars(env, name, NULL);
+    const char *t = (*env)->GetStringUTFChars(env, text, NULL);
+    char *state = vime_engine_call(n, value, t);
+    (*env)->ReleaseStringUTFChars(env, name, n);
+    (*env)->ReleaseStringUTFChars(env, text, t);
+    return take(env, state);
+}
 #endif

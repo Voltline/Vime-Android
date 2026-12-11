@@ -100,3 +100,32 @@ public func vime_engine_kana_punctuation(_ flick: Int32) -> UnsafeMutablePointer
 
 @_cdecl("vime_engine_free")
 public func vime_engine_free(_ text: UnsafeMutablePointer<CChar>?) { free(text) }
+
+/// The keyboard's other controls by name, with an optional number and text,
+/// so new controls need no new JNI function.
+@_cdecl("vime_engine_call")
+public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ text: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let command = string(name), argument = string(text), number = Int(value)
+    return host { host in
+        switch command {
+        case "toggleEnglish": host.toggleEnglish()
+        case "togglePrimaryVariant": host.togglePrimaryVariant()
+        case "dismissSuggestions": host.dismissSuggestions()
+        case "reconvertCommit": host.reconvertCommit()
+        case "setLiveConversion": host.setLiveConversion(number != 0)
+        case "setExpanded": host.setExpanded(number != 0)
+        case "expandedCandidates": host.expandedCandidates(limit: number)
+        case "selectExpanded": host.selectExpanded(number)
+        case "adjustRange": host.adjustRange(number)
+        case "keyInfo": host.keyInfo()
+        case "catalogs": host.catalogs()
+        case "emojiSearch": host.emojiSearch(argument)
+        case "state": host.hostChanged()
+        case "spaceAlternate": host.spaceAlternate()
+        case "clearComposition": host.clearComposition()
+        case "kanaAdvance": host.kanaAdvance()
+        case "kanaUndo": host.kanaUndo()
+        default: "{}"
+        }
+    }
+}
