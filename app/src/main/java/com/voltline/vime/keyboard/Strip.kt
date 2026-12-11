@@ -59,7 +59,7 @@ fun Strip(c: KeyboardController, m: Metrics, colors: Palette) {
                 CandidateRow(c, m, colors, state.candidates, composing = true, trailing = KeyIcon.ChevronDown) { c.open(Panel.Candidates) }
             !state.composing && state.candidates.isNotEmpty() ->
                 CandidateRow(c, m, colors, state.candidates, composing = false, trailing = KeyIcon.Close) { c.dismissSuggestions() }
-            c.panel == Panel.Numbers && !state.composing -> PunctuationRow(c, m, colors)
+            c.panel == Panel.Numbers && c.prefs.nineKeyNumbers && !state.composing -> PunctuationRow(c, m, colors)
             else -> Toolbar(c, m, colors)
         }
     }

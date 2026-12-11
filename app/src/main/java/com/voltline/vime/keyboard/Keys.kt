@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -87,8 +88,16 @@ class KeySpec(
     val radius: Float = KEY_RADIUS,
     /** An icon with a title: stacked on a narrow key, side by side on a wide one. */
     val stacked: Boolean = false,
+    /** A letter key's letter, for hit correction and touch calibration. */
+    val letter: Char? = null,
     val onTap: () -> Unit = {},
 )
+
+/** Where a letter tap went after calibration and hit correction (EngineHost+HitCorrection). */
+class LetterHit(val letter: Char, val raw: Char, val calibrated: Boolean, val corrected: Boolean, val body: Rect)
+
+/** A letter key on screen, for the neighbours a tap may move to. */
+class LetterSlot(var rect: Rect, var spec: KeySpec)
 
 /** A key at x, y with a width and height, in 440-basis units. */
 class Placed(val x: Float, val y: Float, val w: Float, val h: Float, val spec: KeySpec)
@@ -115,6 +124,15 @@ class KeyOverlay {
     var onCursor: (Int, Int) -> Unit = { _, _ -> }
     /** Sideways swipes move the caret only while nothing is being composed. */
     var allowsSwipeCursor: () -> Boolean = { true }
+    /** 按键预览 in the app: letter bubbles while pressed. */
+    var previews = true
+
+    /** The letter keys showing, in root pixels. */
+    val letters = HashMap<Char, LetterSlot>()
+    /** Resolves a letter touch: the touched letter, the point, the time since the last letter went down. */
+    var resolveLetter: (Char, Offset, Long?) -> LetterHit? = { _, _, _ -> null }
+    var onLetterTap: (LetterHit, Offset) -> Unit = { _, _ -> }
+    var lastLetterDown: Long? = null
 
     /** The options strip's left edge: over the key, kept on screen. */
     fun optionsLeft(cell: Float): Float {
@@ -139,6 +157,10 @@ fun Plane(
 @Composable
 fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: KeyOverlay, feedback: (KeySound) -> Unit) {
     val spec by rememberUpdatedState(placed.spec)
+    val letterKey = placed.spec.letter
+    DisposableEffect(letterKey) {
+        onDispose { if (letterKey != null) overlay.letters.remove(letterKey) }
+    }
     var pressed by remember { mutableStateOf(false) }
     var flick by remember { mutableIntStateOf(0) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
@@ -155,7 +177,10 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
         Modifier
             .offset(metrics.h(placed.x), metrics.v(placed.y))
             .size(metrics.h(placed.w), metrics.v(placed.h))
-            .onGloballyPositioned { bounds = it.boundsInRoot() }
+            .onGloballyPositioned {
+                bounds = it.boundsInRoot()
+                spec.letter?.let { letter -> overlay.letters.getOrPut(letter) { LetterSlot(bounds, spec) }.apply { rect = bounds; this.spec = spec } }
+            }
             .drawBehind {
                 drawRoundRect(Color.Black.copy(alpha = 0.30f), Offset(0f, shadow), size, CornerRadius(radius))
                 drawRoundRect(background, Offset.Zero, size, CornerRadius(radius))
@@ -167,10 +192,22 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    val current = spec
+                    val touched = spec
+                    val point = bounds.topLeft + down.position
+                    // iOS's KeyboardTouchSurface.beginPress: the calibrated, corrected letter.
+                    val hit = touched.letter?.let { letter ->
+                        val time = System.currentTimeMillis()
+                        val iki = overlay.lastLetterDown?.let { time - it }?.takeIf { it in 1..1000 }
+                        overlay.lastLetterDown = time
+                        overlay.resolveLetter(letter, point, iki)
+                    }
+                    if (touched.letter == null) overlay.lastLetterDown = null
+                    val slot = hit?.let { overlay.letters[it.letter] }
+                    val current = slot?.spec ?: touched
+                    val keyRect = slot?.rect ?: bounds
                     pressed = true
                     feedback(current.sound)
-                    if (current.preview) overlay.bubble(bounds, current.label)
+                    if ((current.preview && overlay.previews)) overlay.bubble(keyRect, current.label)
                     val start = down.position
                     val downAt = System.currentTimeMillis()
                     // KeyboardKey: repeats after 0.42 s every 65 ms; from 1.2 s, words every 110 ms.
@@ -213,10 +250,10 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                                 isSpace && !cursor && !moved && time >= spaceAt -> { cursor = true; anchor = start; overlay.clear() }
                                 current.holds.isNotEmpty() -> {
                                     offering = true
-                                    overlay.offer(bounds, current.holds)
+                                    overlay.offer(keyRect, current.holds)
                                     // Start on the option under the finger.
-                                    val cell = bounds.width.coerceAtLeast(1f)
-                                    overlay.selected = ((bounds.center.x - overlay.optionsLeft(cell)) / cell).toInt().coerceIn(0, current.holds.lastIndex)
+                                    val cell = keyRect.width.coerceAtLeast(1f)
+                                    overlay.selected = ((keyRect.center.x - overlay.optionsLeft(cell)) / cell).toInt().coerceIn(0, current.holds.lastIndex)
                                 }
                                 current.onLongPress != null -> { held = true; current.onLongPress.invoke(); feedback(current.sound) }
                             }
@@ -236,12 +273,12 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             continue
                         }
                         if (current.repeats && current.onSwipeUp != null) {
-                            if (!pulling && delta.y <= -30 * unit && abs(delta.x) < 30 * unit) { pulling = true; overlay.pullDelete(bounds) }
+                            if (!pulling && delta.y <= -30 * unit && abs(delta.x) < 30 * unit) { pulling = true; overlay.pullDelete(keyRect) }
                             if (pulling) overlay.deleteArmed = delta.y <= -18 * unit && abs(delta.x) < 80 * unit
                             continue
                         }
                         if (offering) {
-                            val cell = bounds.width.coerceAtLeast(1f)
+                            val cell = keyRect.width.coerceAtLeast(1f)
                             val x = bounds.left + change.position.x - overlay.optionsLeft(cell)
                             overlay.selected = (x / cell).toInt().coerceIn(0, current.holds.lastIndex)
                             continue
@@ -251,7 +288,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         if (current.flicks != null) {
                             flick = flickDirection(delta, threshold)
                             val shown = current.flicks.getOrNull(flick)?.takeIf { it.isNotBlank() }
-                            if (flick > 0 && shown != null) overlay.bubble(bounds, shown) else overlay.clear()
+                            if (flick > 0 && shown != null) overlay.bubble(keyRect, shown) else overlay.clear()
                             continue
                         }
                         // A sideways swipe on any other key moves the caret, as on iOS.
@@ -266,8 +303,8 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             val up = delta.y < -threshold && abs(delta.y) > abs(delta.x)
                             if (up != swiped) {
                                 swiped = up
-                                if (current.preview || up) overlay.bubble(bounds, if (up) current.hint ?: current.label else current.label)
-                                if (!up && !current.preview) overlay.clear()
+                                if ((current.preview && overlay.previews) || up) overlay.bubble(keyRect, if (up) current.hint ?: current.label else current.label)
+                                if (!up && !(current.preview && overlay.previews)) overlay.clear()
                             }
                         }
                     }
@@ -284,7 +321,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
                         swiped -> current.onSwipeUp?.invoke()
                         repeated -> {}
-                        else -> current.onTap()
+                        else -> { current.onTap(); hit?.let { overlay.onLetterTap(it, point) } }
                     }
                 }
             },

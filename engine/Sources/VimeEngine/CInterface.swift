@@ -113,6 +113,7 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "dismissSuggestions": host.dismissSuggestions()
         case "reconvertCommit": host.reconvertCommit()
         case "setLiveConversion": host.setLiveConversion(number != 0)
+        case "setPreferences": host.setPreferences(argument)
         case "setExpanded": host.setExpanded(number != 0)
         case "expandedCandidates": host.expandedCandidates(limit: number)
         case "selectExpanded": host.selectExpanded(number)
@@ -125,6 +126,10 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "clearComposition": host.clearComposition()
         case "kanaAdvance": host.kanaAdvance()
         case "kanaUndo": host.kanaUndo()
+        case "resolveLetterTap": host.resolveLetterTap(argument)
+        case "letterTapDone": { host.letterTapDone(argument); return "{}" }()
+        case "calibrationBackspace": { host.calibrationBackspace(bulk: number != 0); return "{}" }()
+        case "flushCalibration": { host.flushCalibration(); return "{}" }()
         default: "{}"
         }
     }

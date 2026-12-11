@@ -28,6 +28,9 @@ fun KeyboardScreen(c: KeyboardController) {
     val overlay = remember { KeyOverlay() }
     overlay.onCursor = c::moveCursor
     overlay.allowsSwipeCursor = { !c.composing }
+    overlay.previews = c.prefs.previews
+    overlay.resolveLetter = { letter, point, iki -> c.resolveLetter(overlay, letter, point, iki) }
+    overlay.onLetterTap = c::letterTapDone
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val m = Metrics.of(maxWidth)
         Box(
@@ -47,7 +50,8 @@ fun KeyboardScreen(c: KeyboardController) {
                     else -> {
                         Strip(c, m, colors)
                         when (c.panel) {
-                            Panel.Numbers -> Plane(numberPlane(c), m, colors, overlay, feedback) { OperatorRail(c, m, colors) }
+                            Panel.Numbers -> if (c.prefs.nineKeyNumbers) Plane(numberPlane(c), m, colors, overlay, feedback) { OperatorRail(c, m, colors) }
+                                else Plane(fullNumberPlane(c), m, colors, overlay, feedback)
                             Panel.EmojiSearch -> Plane(qwertyPlane(c, search = true), m, colors, overlay, feedback)
                             else -> when {
                                 c.state.english -> Plane(qwertyPlane(c), m, colors, overlay, feedback)

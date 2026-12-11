@@ -18,7 +18,7 @@ android {
     buildTypes {
         release { isMinifyEnabled = false }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     androidResources { noCompress += listOf("bin", "louds", "binary", "txt", "yaml") }
     packaging { jniLibs { useLegacyPackaging = false } }
 }

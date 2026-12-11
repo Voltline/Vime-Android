@@ -325,6 +325,11 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                 }
             }
             Card(m, colors) {
+                SettingRow(m, colors, "数字布局") {
+                    Segments(c, m, colors, listOf("九宫格", "全键盘"), if (prefs.nineKeyNumbers) 0 else 1) { prefs.nineKeyNumbers = it == 0 }
+                }
+            }
+            Card(m, colors) {
                 SettingRow(m, colors, "主题") {
                     Segments(c, m, colors, KeyboardTheme.entries.map { it.title }, prefs.theme.ordinal) { prefs.theme = KeyboardTheme.entries[it] }
                 }
@@ -446,7 +451,7 @@ fun ClipboardPanel(c: KeyboardController, m: Metrics, colors: Palette) {
             verticalArrangement = Arrangement.Center) {
             Icon(KeyIcon.Clipboard, faded, 32.dp)
             Spacer(Modifier.height(8.dp))
-            Text("暂无剪贴板历史\n近期复制的文字会保留在这里", color = faded, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(if (c.prefs.clipboardHistory) "暂无剪贴板历史\n近期复制的文字会保留在这里" else "请先在 Vime App 开启剪贴板功能", color = faded, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             fun section(title: String, list: List<com.voltline.vime.ime.ClipboardEntry>) {
                 if (pinned.isNotEmpty() && list.isNotEmpty()) item(key = title) {

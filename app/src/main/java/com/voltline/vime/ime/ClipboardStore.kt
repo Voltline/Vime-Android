@@ -42,6 +42,9 @@ class ClipboardStore(context: Context) : SQLiteOpenHelper(context, "clipboard.db
         return true
     }
 
+    /** Everything, pinned entries too: the history was turned off. */
+    fun clearAll() { writableDatabase.delete("entries", null, null) }
+
     /** Clears everything except pinned entries. */
     fun clear() { writableDatabase.delete("entries", "pinned = 0", null) }
 

@@ -1,0 +1,56 @@
+
+
+VimeML Japanese language model (GPL-3.0-or-later with additional permission)
+Source: https://github.com/Voltline/VimeML
+Model: https://huggingface.co/Voltline/vimeml-ja-v6
+Bundled in the keyboard extension: ja-v6-20m TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc,
+VimeJapaneseTokenizerV6.model, VimeJapaneseKanaIndexV6.json and
+VimeLMManifestJaKVBatchV4-fp32kv.json.
+Modified: Core ML conversion of the published weights with INT8 block-32
+weight compression. The published weights, tokenizer and the conversion
+code in the VimeML repository are their corresponding source.
+
+Copyright (C) 2026 Voltline
+
+The models and tokenizers are licensed under the GNU General Public License
+version 3 or (at your option) any later version, with the VimeML additional
+permission under section 7 for conveyance through application distribution
+services. The full License text is shown with the Vime notice in this app;
+the additional permission is in LICENSE-EXCEPTION of the VimeML repository.
+
+Training data attribution. The terms of each corpus are independent of the
+model license. This app contains no training text.
+
+- FineWeb2-Edu Japanese, Yuichi Tateno (hotchpotch), derived from FineWeb2
+  and Common Crawl. ODC-By 1.0, also subject to the Common Crawl Terms of
+  Use. https://huggingface.co/datasets/hotchpotch/fineweb-2-edu-japanese
+  Used by V2.1, V4.2 and V6 (V6 uses more shards).
+- Tatoeba Japanese sentences, Tatoeba contributors. CC BY 2.0 FR unless a
+  sentence is marked CC0. https://tatoeba.org/  Used by V2.1, V4.2 and V6.
+- RealPersonaChat, nu-dialogue. CC BY-SA 4.0.
+  https://github.com/nu-dialogue/real-persona-chat  Used by V4.2 and V6.
+- Multi-Relational Multi-Party Chat Corpus, nu-dialogue. CC BY-SA 4.0.
+  https://github.com/nu-dialogue/multi-relational-multi-party-chat-corpus
+  Used by V4.2 and V6.
+
+VimeML Chinese language model (GPL-3.0-or-later with additional permission)
+Source: https://github.com/Voltline/VimeML
+Model: https://huggingface.co/Voltline/vimeml-zh-v2
+Bundled in the keyboard extension: zh-v2-20m TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc,
+VimeLMManifestZhV2KVBatchV4-fp32kv.json and VimeChineseTokenizerV1.model.
+Modified: Core ML conversion of the vimeml-zh-v2-20m weights with INT8 block-32
+weight compression. The weights, tokenizer and the conversion code in the VimeML
+repository are their corresponding source.
+
+Copyright (C) 2026 Voltline
+
+Licensed under the same terms as the Japanese models above.
+
+Training data attribution. The terms of each corpus are independent of the
+model license. This app contains no training text.
+
+- FineWeb2 (cmn_Hani), Hugging Face, derived from Common Crawl. ODC-By 1.0,
+  also subject to the Common Crawl Terms of Use.
+  https://huggingface.co/datasets/HuggingFaceFW/fineweb-2
+- LCCC-base (Large-scale Cleaned Chinese Conversation), thu-coai. MIT License.
+  https://github.com/thu-coai/CDial-GPT

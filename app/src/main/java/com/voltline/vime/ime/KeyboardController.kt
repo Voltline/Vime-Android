@@ -24,6 +24,8 @@ import com.voltline.vime.engine.EngineState
 import com.voltline.vime.engine.InputLanguage
 import com.voltline.vime.engine.KeyboardLayout
 import com.voltline.vime.engine.NativeEngine
+import com.voltline.vime.keyboard.KeyOverlay
+import com.voltline.vime.keyboard.LetterHit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -109,15 +111,14 @@ class Catalogs(
 /** Sends keys to Vime's input session and applies the edits it returns to
  *  the focused field. Also holds the keyboard's panel and Shift state. */
 class KeyboardController(private val service: InputMethodService) {
-    private val store = service.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     val prefs = KeyboardPrefs(service)
     val clipboard = ClipboardStore(service)
 
     var ready by mutableStateOf(false); private set
     var failed by mutableStateOf(false); private set
-    var language by mutableStateOf(InputLanguage.entries[store.getInt("language", 0)]); private set
-    var layout by mutableStateOf(KeyboardLayout.entries[store.getInt("layout", 0)]); private set
+    var language by mutableStateOf(InputLanguage.entries.getOrElse(prefs.language) { InputLanguage.Chinese }); private set
+    var layout by mutableStateOf(KeyboardLayout.entries.getOrElse(prefs.layout) { KeyboardLayout.Qwerty }); private set
     var state by mutableStateOf(EngineState.empty); private set
     var panel by mutableStateOf(Panel.Keyboard); private set
     var shifted by mutableStateOf(false); private set
@@ -163,7 +164,7 @@ class KeyboardController(private val service: InputMethodService) {
                 ready = ok; failed = !ok
                 if (ok) {
                     apply(NativeEngine.setMode(language.code, layout.code))
-                    NativeEngine.call("setLiveConversion", if (prefs.liveConversion) 1 else 0, "")
+                    pushPreferences()
                     apply(NativeEngine.startInput())
                     refreshKeyInfo()
                 }
@@ -187,6 +188,41 @@ class KeyboardController(private val service: InputMethodService) {
 
     fun type(text: String) = call { NativeEngine.type(text) } ?: commit(text)
     fun literal(text: String) = call { NativeEngine.insertLiteral(text) } ?: commit(text)
+
+    // Hit correction and touch calibration (iOS's KeyboardView+HitCorrection).
+
+    private fun letterRect(rect: androidx.compose.ui.geometry.Rect) = org.json.JSONObject()
+        .put("x", rect.left.toDouble()).put("y", rect.top.toDouble()).put("w", rect.width.toDouble()).put("h", rect.height.toDouble())
+
+    private val landscape get() = service.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    private val prolongedRow get() = language == InputLanguage.Japanese && !state.english
+
+    fun resolveLetter(overlay: KeyOverlay, letter: Char, point: androidx.compose.ui.geometry.Offset, iki: Long?): LetterHit? {
+        if (!ready || panel != Panel.Keyboard) return null
+        val keys = org.json.JSONArray()
+        for ((key, slot) in overlay.letters) keys.put(letterRect(slot.rect).put("l", key.toString()))
+        val input = org.json.JSONObject()
+            .put("x", point.x.toDouble()).put("y", point.y.toDouble()).put("touched", letter.toString())
+            .put("iki", iki ?: -1).put("prior", !capsLocked && !shifted)
+            .put("landscape", landscape).put("prolonged", prolongedRow).put("keys", keys)
+        val out = runCatching { org.json.JSONObject(NativeEngine.call("resolveLetterTap", 0, input.toString())) }.getOrNull() ?: return null
+        val resolved = out.optString("letter").firstOrNull() ?: return null
+        val body = out.optJSONArray("body") ?: return null
+        val left = body.optDouble(0).toFloat(); val top = body.optDouble(1).toFloat()
+        return LetterHit(resolved, out.optString("raw").firstOrNull() ?: letter, out.optBoolean("calibrated"), out.optBoolean("corrected"),
+            androidx.compose.ui.geometry.Rect(left, top, left + body.optDouble(2).toFloat(), top + body.optDouble(3).toFloat()))
+    }
+
+    fun letterTapDone(hit: LetterHit, point: androidx.compose.ui.geometry.Offset) {
+        if (!ready) return
+        val input = org.json.JSONObject()
+            .put("letter", hit.letter.toString()).put("raw", hit.raw.toString())
+            .put("x", point.x.toDouble()).put("y", point.y.toDouble())
+            .put("body", org.json.JSONArray().put(hit.body.left.toDouble()).put(hit.body.top.toDouble()).put(hit.body.width.toDouble()).put(hit.body.height.toDouble()))
+            .put("calibrated", hit.calibrated).put("corrected", hit.corrected)
+            .put("landscape", landscape).put("prolonged", prolongedRow)
+        NativeEngine.call("letterTapDone", 0, input.toString())
+    }
 
     /** The logo: quick settings, and back; from 文本编辑 it opens settings. */
     fun toggleSettings() = open(if (panel == Panel.Settings) Panel.Keyboard else Panel.Settings)
@@ -243,6 +279,7 @@ class KeyboardController(private val service: InputMethodService) {
     /** ⌫ swiped up: clears what is being typed, or else the text from the
      *  line's start to the caret, and the suggestions with it. */
     fun deleteLine() {
+        if (ready) NativeEngine.call("calibrationBackspace", 1, "")
         // With a composition the swipe takes only the composition, as on iOS.
         if (composing) { command("clearComposition"); command("dismissSuggestions"); return }
         val connection = service.currentInputConnection ?: return
@@ -301,7 +338,17 @@ class KeyboardController(private val service: InputMethodService) {
     fun chooseLanguage(value: InputLanguage) { if (language != value) { language = value; modeChanged() } }
     fun setChineseLayout(value: KeyboardLayout) { if (layout != value) { layout = value; modeChanged() } }
     fun setKanaLayout(value: Boolean) { prefs.kanaLayout = value }
-    fun setLiveConversion(value: Boolean) { prefs.liveConversion = value; command("setLiveConversion", if (value) 1 else 0) }
+    fun setLiveConversion(value: Boolean) { prefs.liveConversion = value; pushPreferences() }
+
+    /** The app's settings, applied to the sessions as iOS's reloadPreferences does. */
+    private var pushedPreferences: String? = null
+    private fun pushPreferences() {
+        if (!ready) return
+        val json = prefs.engineJSON()
+        if (json == pushedPreferences) return
+        pushedPreferences = json
+        apply(NativeEngine.call("setPreferences", 0, json))
+    }
 
     // Panels
 
@@ -318,10 +365,19 @@ class KeyboardController(private val service: InputMethodService) {
             else -> {}
         }
         if (next == Panel.EmojiSearch) { emojiQuery = ""; emojiResults = emptyList() }
+        if (next == Panel.Numbers && panel != Panel.Numbers) numberSymbols = false
         panel = next
     }
 
     fun close() = open(Panel.Keyboard)
+
+    /** The full number layout's #+= / 123 page. */
+    var numberSymbols by mutableStateOf(false); private set
+    fun toggleNumberSymbols() { numberSymbols = !numberSymbols }
+
+    /** A number-page key: digits join a composition (a pinyin number, a
+     *  romaji numeral); anything else goes in as typed. */
+    fun numberKey(value: String) = if (composing && value.all { it.isDigit() }) type(value) else literal(value)
 
     fun selectExpanded(index: Int) { call { NativeEngine.call("selectExpanded", index, "") } }
 
@@ -447,6 +503,12 @@ class KeyboardController(private val service: InputMethodService) {
     /** A new field, or the keyboard shown again. */
     fun startInput() {
         service.currentInputConnection?.finishComposingText()
+        // What the app changed since the keyboard last showed.
+        prefs.reload()
+        val wantedLanguage = InputLanguage.entries.getOrElse(prefs.language) { language }
+        val wantedLayout = KeyboardLayout.entries.getOrElse(prefs.layout) { layout }
+        if (wantedLanguage != language || wantedLayout != layout) { language = wantedLanguage; layout = wantedLayout; modeChanged() }
+        pushPreferences()
         panel = Panel.Keyboard
         shifted = false; capsLocked = false
         discardLineUndo()
@@ -459,10 +521,11 @@ class KeyboardController(private val service: InputMethodService) {
     fun finishInput() {
         if (ready && composing) apply(NativeEngine.confirm())
         service.currentInputConnection?.finishComposingText()
+        if (ready) NativeEngine.call("flushCalibration", 0, "")
     }
 
     private fun modeChanged() {
-        store.edit().putInt("language", language.ordinal).putInt("layout", layout.ordinal).apply()
+        prefs.language = language.ordinal; prefs.layout = layout.ordinal
         catalogs = null
         if (ready) { apply(NativeEngine.setMode(language.code, layout.code)); refreshKeyInfo() }
     }
@@ -495,6 +558,7 @@ class KeyboardController(private val service: InputMethodService) {
     private fun commit(text: String) { discardLineUndo(); service.currentInputConnection?.commitText(text, 1) }
 
     private fun recordClip(offer: Boolean = false) {
+        if (!prefs.clipboardHistory) return
         val manager = service.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         // Copies a password manager marks sensitive are neither offered nor
         // kept, as iOS skips concealed pasteboard types.

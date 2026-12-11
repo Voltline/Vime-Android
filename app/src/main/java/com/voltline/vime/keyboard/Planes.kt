@@ -27,6 +27,7 @@ fun qwertyPlane(c: KeyboardController, search: Boolean = false): List<Placed> {
             label = if (upper || !state.english) value.uppercase() else value,
             hint = hint, preview = true, holds = holds, onHold = { c.literal(it) },
             onSwipeUp = hint?.let { { c.literal(it) } },
+            letter = if (search) null else ch,
             onTap = { if (search) c.emojiType(value) else c.letter(value) },
         ))
     }
@@ -173,6 +174,50 @@ fun numberPlane(c: KeyboardController): List<Placed> {
     keys += symbol("0", gx[2], top(3), gw[2], KEY_HEIGHT)
     keys += symbol(".", gx[3], top(3), gw[3], KEY_HEIGHT, utility = true)
     keys += returnKey(c, gx[4], top(3), gw[4], KEY_HEIGHT)
+    return keys
+}
+
+/** 数字布局 = 全键盘: iOS's number and symbol pages like the system's
+ *  Chinese keyboard (KeyboardView.rebuildKeys). Digits and symbols on two
+ *  rows of ten, seven punctuation keys between #+= and ⌫, then ABC, emoji,
+ *  a wide space, the punctuation key and return. */
+fun fullNumberPlane(c: KeyboardController): List<Placed> {
+    val keys = mutableListOf<Placed>()
+    val variants = c.catalogs?.symbolVariants.orEmpty()
+    val state = c.state
+    val punctuation = when (c.state.language) {
+        "chinese" -> listOf("。", "，", "、", "？", "！", ".", "'")
+        "japanese" -> listOf(state.period, state.comma, "？", "！", "'", "ー", "・")
+        else -> listOf(".", ",", "?", "!", "'", "-", "~")
+    }
+    val rows = if (!c.numberSymbols) listOf(
+        "1234567890".map { it.toString() }, listOf("-", "/", ":", "~", "(", ")", "…", "@", "“", "”"), punctuation,
+    ) else listOf(
+        listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "="), listOf("_", "\\", "|", ";", "<", ">", "¥", "$", "€", "£"),
+        listOf("「", "」", "『", "』", "&", "'", "\""),
+    )
+    fun symbol(value: String, x: Float, y: Float, w: Float) = Placed(x, y, w, KEY_HEIGHT, KeySpec(
+        label = value, fontSize = 21f, preview = true,
+        holds = variants[value].orEmpty().let { if (it.isEmpty()) it else listOf(value) + it }, onHold = { c.literal(it) },
+    ) { c.numberKey(value) })
+    for (row in 0..1) rows[row].forEachIndexed { i, value -> keys += symbol(value, 5f + i * 43.8f, top(row), 36.8f) }
+    val third = listOf(70.7f, 114.5f, 158.3f, 202.1f, 245.9f, 289.7f, 333.5f)
+    rows[2].forEachIndexed { i, value -> keys += symbol(value, third[i], top(2), 36.8f) }
+    keys += Placed(5f, top(2), 49.6f, KEY_HEIGHT, KeySpec(label = if (c.numberSymbols) "123" else "#+=", utility = true, fontSize = 16f) {
+        c.toggleNumberSymbols()
+    })
+    keys += backspace(c, 385.4f, top(2), 49.6f, KEY_HEIGHT)
+    val bottom = top(3)
+    keys += Placed(5f, bottom, 59.8f, KEY_HEIGHT, KeySpec(label = if (c.usesKana) "かな" else "ABC", utility = true, fontSize = 17f) { c.close() })
+    keys += Placed(70.7f, bottom, 36.8f, KEY_HEIGHT, KeySpec(icon = KeyIcon.Emoji, utility = true) { c.open(Panel.Emoji) })
+    keys += Placed(114.5f, bottom, 301.1f - 6.3f - 114.5f, KEY_HEIGHT, KeySpec(
+        label = if (c.composing) state.spaceTitle.orEmpty() else "", fontSize = 16f, sound = KeySound.Space, onTap = { c.space() },
+    ))
+    keys += Placed(301.1f, bottom, 41.2f, KEY_HEIGHT, KeySpec(
+        label = state.comma, hint = state.period, preview = true,
+        onSwipeUp = { c.type(state.period) }, onTap = { c.type(state.comma) },
+    ))
+    keys += returnKey(c, 348.6f, bottom, 86.4f, KEY_HEIGHT)
     return keys
 }
 
