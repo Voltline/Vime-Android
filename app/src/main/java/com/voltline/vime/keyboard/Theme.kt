@@ -14,7 +14,14 @@ data class Palette(
     val board: Color, val key: Color, val utility: Color, val pressed: Color,
     val text: Color, val accent: Color, val divider: Color, val dark: Boolean,
 ) {
-    val secondary: Color get() = text.copy(alpha = 0.55f)
+    /** UIKit's secondaryLabel (KeyboardPalette.secondaryText). */
+    val secondary: Color get() = if (dark) Color(235, 235, 245).copy(alpha = 0.6f) else Color(60, 60, 67).copy(alpha = 0.6f)
+    /** UIKit's separator (KeyboardPalette.separator). */
+    val separator: Color get() = if (dark) Color(84, 84, 88).copy(alpha = 0.6f) else Color(60, 60, 67).copy(alpha = 0.29f)
+    /** The swipe-up symbol in a letter key's corner (KeyboardKey.hintLabel). */
+    val hint: Color get() = Color(0.63f, 0.63f, 0.63f)
+    /** The kana pad's four flick hints (KeyboardKey.layoutFlickLabels). */
+    val flickHint: Color get() = text.copy(alpha = 0.45f)
     val onAccent: Color get() = Color.White
 }
 
@@ -84,6 +91,9 @@ data class Metrics(val width: Dp, val scale: Float, val vertical: Float) {
         const val LETTER_WIDTH = 36.8f
         val gridX = floatArrayOf(5f, 74f, 173.3f, 272.7f, 372f)
         val gridW = floatArrayOf(63f, 93.3f, 93.3f, 93.3f, 63f)
+        /** The number pad's columns: the side ones 10% narrower than a fifth. */
+        val numberX = floatArrayOf(5f, 84.08f, 176.69f, 269.3f, 361.92f)
+        val numberW = floatArrayOf(73.08f, 86.61f, 86.61f, 86.61f, 73.08f)
     }
 }
 
