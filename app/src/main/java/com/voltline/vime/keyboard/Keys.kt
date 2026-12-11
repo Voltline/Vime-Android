@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -78,6 +79,14 @@ class KeySpec(
     val flickHints: Boolean = true,
     /** The 中/A capsule: the language glyph, and whether English is on. */
     val toggle: Pair<String, Boolean>? = null,
+    /** Held 0.45 s: the Send key's line break. */
+    val onLongPress: (() -> Unit)? = null,
+    /** A repeat held past 1.2 s takes words instead (⌫). */
+    val onWordRepeat: (() -> Unit)? = null,
+    /** Corner radius in points; the edit panel's keys are rounder. */
+    val radius: Float = KEY_RADIUS,
+    /** An icon with a title: stacked on a narrow key, side by side on a wide one. */
+    val stacked: Boolean = false,
     val onTap: () -> Unit = {},
 )
 
@@ -101,6 +110,11 @@ class KeyOverlay {
     fun pullDelete(at: Rect) { deleteKey = at; deleteArmed = true; text = null; options = emptyList() }
 
     fun clear() { text = null; options = emptyList(); deleteKey = null; deleteArmed = false }
+
+    /** Caret steps from the space bar held, or a sideways swipe on a key. */
+    var onCursor: (Int, Int) -> Unit = { _, _ -> }
+    /** Sideways swipes move the caret only while nothing is being composed. */
+    var allowsSwipeCursor: () -> Boolean = { true }
 
     /** The options strip's left edge: over the key, kept on screen. */
     fun optionsLeft(cell: Float): Float {
@@ -129,7 +143,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
     var flick by remember { mutableIntStateOf(0) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val density = LocalDensity.current
-    val radius = with(density) { KEY_RADIUS.dp.toPx() }
+    val radius = with(density) { spec.radius.dp.toPx() }
     val shadow = with(density) { 0.8.dp.toPx() }
     val background = when {
         spec.accent -> colors.accent
@@ -148,6 +162,8 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
             }
             .pointerInput(Unit) {
                 val threshold = 22.dp.toPx()
+                // iOS's gesture distances are in points of the 440 basis.
+                val unit = metrics.h(1f).toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
@@ -157,31 +173,52 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     if (current.preview) overlay.bubble(bounds, current.label)
                     val start = down.position
                     val downAt = System.currentTimeMillis()
-                    var nextRepeat = downAt + 450
+                    // KeyboardKey: repeats after 0.42 s every 65 ms; from 1.2 s, words every 110 ms.
+                    var nextRepeat = downAt + 420
+                    val wordsFrom = downAt + 420 + 780
+                    val holdAt = downAt + 450
+                    val spaceAt = downAt + 350
+                    val isSpace = current.sound == com.voltline.vime.ime.KeySound.Space
                     var repeated = false
                     var offering = false
+                    var held = false
                     var swiped = false
+                    var moved = false
                     // ⌫ pulled up: iOS's line-clearing gesture.
                     var pulling = false
+                    // The caret follows the finger: space held, or a sideways swipe.
+                    var cursor = false
+                    var anchor = start
                     flick = 0
                     while (true) {
                         val now = System.currentTimeMillis()
-                        val wait = when {
-                            current.repeats && !pulling -> (nextRepeat - now).coerceAtLeast(1)
-                            current.holds.isNotEmpty() && !offering && !swiped && flick == 0 -> (downAt + 380 - now).coerceAtLeast(1)
-                            else -> 0L
+                        val deadlines = buildList {
+                            if (current.repeats && !pulling) add(nextRepeat)
+                            val holdable = current.holds.isNotEmpty() || current.onLongPress != null
+                            if (holdable && !offering && !held && !swiped && !moved && flick == 0) add(holdAt)
+                            if (isSpace && !cursor && !moved) add(spaceAt)
                         }
+                        val wait = deadlines.minOrNull()?.let { (it - now).coerceAtLeast(1) } ?: 0L
                         val event = if (wait > 0) withTimeoutOrNull(wait) { awaitPointerEvent() } else awaitPointerEvent()
                         if (event == null) {
-                            if (current.repeats) {
-                                current.onTap(); feedback(current.sound)
-                                repeated = true; nextRepeat = System.currentTimeMillis() + 70
-                            } else {
-                                offering = true
-                                overlay.offer(bounds, current.holds)
-                                // Start on the option under the finger.
-                                val cell = bounds.width.coerceAtLeast(1f)
-                                overlay.selected = ((bounds.center.x - overlay.optionsLeft(cell)) / cell).toInt().coerceIn(0, current.holds.lastIndex)
+                            val time = System.currentTimeMillis()
+                            when {
+                                current.repeats && !pulling && time >= nextRepeat -> {
+                                    val words = time >= wordsFrom && current.onWordRepeat != null
+                                    if (words) current.onWordRepeat?.invoke() else current.onTap()
+                                    feedback(current.sound)
+                                    repeated = true
+                                    nextRepeat = time + when { time < wordsFrom -> 65; words -> 110; else -> 35 }
+                                }
+                                isSpace && !cursor && !moved && time >= spaceAt -> { cursor = true; anchor = start; overlay.clear() }
+                                current.holds.isNotEmpty() -> {
+                                    offering = true
+                                    overlay.offer(bounds, current.holds)
+                                    // Start on the option under the finger.
+                                    val cell = bounds.width.coerceAtLeast(1f)
+                                    overlay.selected = ((bounds.center.x - overlay.optionsLeft(cell)) / cell).toInt().coerceIn(0, current.holds.lastIndex)
+                                }
+                                current.onLongPress != null -> { held = true; current.onLongPress.invoke(); feedback(current.sound) }
                             }
                             continue
                         }
@@ -189,29 +226,48 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         change.consume()
                         if (!change.pressed) break
                         val delta = change.position - start
-                        if (current.repeats && current.onSwipeUp != null) {
-                            if (!pulling && delta.y < -threshold / 2 && abs(delta.y) > abs(delta.x)) { pulling = true; overlay.pullDelete(bounds) }
-                            if (pulling) overlay.deleteArmed = delta.y <= -18.dp.toPx() && abs(delta.x) < 80.dp.toPx()
+                        if (cursor) {
+                            val x = ((change.position.x - anchor.x) / (8 * unit)).toInt()
+                            val y = if (isSpace) ((change.position.y - anchor.y) / (24 * unit)).toInt() else 0
+                            if (x != 0 || y != 0) {
+                                anchor = Offset(anchor.x + x * 8 * unit, anchor.y + y * 24 * unit)
+                                overlay.onCursor(x, y)
+                            }
                             continue
                         }
-                        when {
-                            offering -> {
-                                val cell = bounds.width.coerceAtLeast(1f)
-                                val x = bounds.left + change.position.x - overlay.optionsLeft(cell)
-                                overlay.selected = (x / cell).toInt().coerceIn(0, current.holds.lastIndex)
-                            }
-                            current.flicks != null -> {
-                                flick = flickDirection(delta, threshold)
-                                val shown = current.flicks.getOrNull(flick)?.takeIf { it.isNotBlank() }
-                                if (flick > 0 && shown != null) overlay.bubble(bounds, shown) else overlay.clear()
-                            }
-                            current.onSwipeUp != null -> {
-                                val up = delta.y < -threshold && abs(delta.y) > abs(delta.x)
-                                if (up != swiped) {
-                                    swiped = up
-                                    if (current.preview || up) overlay.bubble(bounds, if (up) current.hint ?: current.label else current.label)
-                                    if (!up && !current.preview) overlay.clear()
-                                }
+                        if (current.repeats && current.onSwipeUp != null) {
+                            if (!pulling && delta.y <= -30 * unit && abs(delta.x) < 30 * unit) { pulling = true; overlay.pullDelete(bounds) }
+                            if (pulling) overlay.deleteArmed = delta.y <= -18 * unit && abs(delta.x) < 80 * unit
+                            continue
+                        }
+                        if (offering) {
+                            val cell = bounds.width.coerceAtLeast(1f)
+                            val x = bounds.left + change.position.x - overlay.optionsLeft(cell)
+                            overlay.selected = (x / cell).toInt().coerceIn(0, current.holds.lastIndex)
+                            continue
+                        }
+                        if (held) continue
+                        if (kotlin.math.hypot(delta.x, delta.y) > 12 * unit) moved = true
+                        if (current.flicks != null) {
+                            flick = flickDirection(delta, threshold)
+                            val shown = current.flicks.getOrNull(flick)?.takeIf { it.isNotBlank() }
+                            if (flick > 0 && shown != null) overlay.bubble(bounds, shown) else overlay.clear()
+                            continue
+                        }
+                        // A sideways swipe on any other key moves the caret, as on iOS.
+                        if (!current.repeats && !swiped && abs(delta.x) >= 60 * unit && abs(delta.x) > abs(delta.y) * 1.6f
+                            && overlay.allowsSwipeCursor()) {
+                            cursor = true; anchor = change.position
+                            overlay.clear()
+                            overlay.onCursor(if (delta.x > 0) 1 else -1, 0)
+                            continue
+                        }
+                        if (current.onSwipeUp != null) {
+                            val up = delta.y < -threshold && abs(delta.y) > abs(delta.x)
+                            if (up != swiped) {
+                                swiped = up
+                                if (current.preview || up) overlay.bubble(bounds, if (up) current.hint ?: current.label else current.label)
+                                if (!up && !current.preview) overlay.clear()
                             }
                         }
                     }
@@ -223,10 +279,10 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     overlay.clear()
                     if (pulling) { if (clearLine) current.onSwipeUp?.invoke(); return@awaitEachGesture }
                     when {
+                        cursor || held -> {}
                         offering -> option?.let { current.onHold?.invoke(it) }
                         current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
                         swiped -> current.onSwipeUp?.invoke()
-                        repeated && current.onSwipeUp == null -> {}
                         repeated -> {}
                         else -> current.onTap()
                     }
@@ -267,6 +323,15 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
         val toggle = spec.toggle
         when {
             toggle != null -> LanguageCapsule(toggle.first, toggle.second, metrics, colors, Modifier.align(Alignment.Center).then(nudge))
+            spec.icon != null && spec.label.isNotEmpty() -> {
+                // KeyboardEditPanel: the symbol over its title on a narrow key.
+                val title = @Composable { Text(spec.label, color = textColor, fontSize = metrics.sp(spec.fontSize), maxLines = 1) }
+                if (spec.stacked) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(spec.icon, textColor, metrics.v(20f)); Spacer(Modifier.height(2.dp)); title()
+                } else Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(spec.icon, textColor, metrics.v(20f)); Spacer(Modifier.width(6.dp)); title()
+                }
+            }
             spec.icon != null -> Icon(spec.icon, textColor, metrics.v(24f), Modifier.align(Alignment.Center))
             else -> Text(
                 spec.label, Modifier.align(Alignment.Center).then(nudge).padding(horizontal = 2.dp), color = textColor,

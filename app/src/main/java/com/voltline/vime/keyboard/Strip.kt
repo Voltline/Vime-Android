@@ -72,20 +72,32 @@ private fun StripNote(text: String, colors: Palette, m: Metrics) {
     }
 }
 
-/** Logo (quick settings), the script button and ⌄, as on iOS. */
+/** iOS's idle toolbar: the logo (quick settings, and back), then either a
+ *  fresh copy offered for pasting, or the script button, ↶ after a line
+ *  deletion and ⌄. */
 @Composable
 private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
+    val offer = c.clipboardOffer
     Row(Modifier.fillMaxSize().padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(m.toolbarButton).clip(CircleShape).tap(c) { c.open(Panel.Settings) },
+            Modifier.size(m.toolbarButton).clip(CircleShape).tap(c) { c.toggleSettings() },
             contentAlignment = Alignment.Center,
         ) { VimeLogo(if (colors.dark && c.prefs.theme == com.voltline.vime.ime.KeyboardTheme.System) VimeBlue else colors.accent, m.toolbarButton * 0.82f) }
+        if (offer != null) {
+            ClipboardOffer(c, m, colors, offer)
+            return@Row
+        }
         val reading = c.state.reconvert
         if (reading != null) {
             Spacer(Modifier.width(m.h(8f)))
             ReconvertChip(c, m, colors, reading)
         }
         Spacer(Modifier.weight(1f))
+        if (c.deletedLine != null) {
+            Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.undoLineDeletion() },
+                contentAlignment = Alignment.Center) { Icon(KeyIcon.Undo, colors.accent, m.toolbarButton * 0.6f) }
+            Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
+        }
         val mode = c.state.mode
         if (mode != null) {
             ToolbarButton(c, m, colors) { Text(mode, color = colors.text, fontSize = m.sp(17f)) }
@@ -94,6 +106,23 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
         Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.hideKeyboard() }, contentAlignment = Alignment.Center) {
             Icon(KeyIcon.ChevronDown, colors.text, m.toolbarButton * 0.7f)
         }
+    }
+}
+
+/** ClipboardSuggestionView: the copy on one line (line breaks as ↵), a tap
+ *  pastes it, ✕ puts it away (it stays in the history). */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ClipboardOffer(c: KeyboardController, m: Metrics, colors: Palette, text: String) {
+    val preview = text.take(160).replace("\r", "").replace("\n", " ↵ ").replace("\t", " ")
+    Spacer(Modifier.width(m.h(8f)))
+    Row(Modifier.weight(1f).fillMaxHeight().tap(c) { c.pasteOffer() }.padding(start = m.h(4f), end = m.h(6f)),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(KeyIcon.Clipboard, colors.secondary, m.v(18f))
+        Spacer(Modifier.width(m.h(8f)))
+        Text(preview, color = colors.text, fontSize = m.sp(18f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+    Box(Modifier.width(m.h(44f)).fillMaxHeight().tap(c) { c.consumeOffer() }, contentAlignment = Alignment.Center) {
+        Icon(KeyIcon.Close, colors.secondary, m.v(14f))
     }
 }
 

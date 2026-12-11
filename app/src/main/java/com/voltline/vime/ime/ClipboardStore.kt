@@ -18,30 +18,38 @@ class ClipboardStore(context: Context) : SQLiteOpenHelper(context, "clipboard.db
 
     /** Records a copy; copying the same text again moves it to the top. */
     fun add(text: String) {
-        val value = text.trim().takeIf { it.isNotEmpty() && it.length <= MAX_LENGTH } ?: return
+        val value = text.takeIf { accepts(it) } ?: return
         val db = writableDatabase
         val row = ContentValues().apply { put("text", value); put("time", System.currentTimeMillis()) }
         if (db.update("entries", row, "text = ?", arrayOf(value)) == 0) db.insert("entries", null, row)
         db.execSQL("DELETE FROM entries WHERE pinned = 0 AND id NOT IN (SELECT id FROM entries WHERE pinned = 0 ORDER BY time DESC LIMIT $LIMIT)")
     }
 
-    fun entries(): List<ClipboardEntry> = readableDatabase.rawQuery(
+    /** Pinned first; unpinned copies older than a day are dropped, as on iOS. */
+    fun entries(): List<ClipboardEntry> = writableDatabase.also {
+        it.delete("entries", "pinned = 0 AND time < ?", arrayOf((System.currentTimeMillis() - LIFETIME).toString()))
+    }.rawQuery(
         "SELECT id, text, time, pinned FROM entries ORDER BY pinned DESC, time DESC", null,
     ).use { cursor ->
         buildList { while (cursor.moveToNext()) add(ClipboardEntry(cursor.getLong(0), cursor.getString(1), cursor.getLong(2), cursor.getInt(3) != 0)) }
     }
 
-    fun setPinned(id: Long, pinned: Boolean) {
-        writableDatabase.update("entries", ContentValues().apply { put("pinned", if (pinned) 1 else 0) }, "id = ?", arrayOf(id.toString()))
+    /** False when the pin list is already full. */
+    fun setPinned(id: Long, pinned: Boolean): Boolean {
+        val db = writableDatabase
+        if (pinned && android.database.DatabaseUtils.queryNumEntries(db, "entries", "pinned = 1") >= MAX_PINNED) return false
+        db.update("entries", ContentValues().apply { put("pinned", if (pinned) 1 else 0) }, "id = ?", arrayOf(id.toString()))
+        return true
     }
-
-    fun delete(id: Long) { writableDatabase.delete("entries", "id = ?", arrayOf(id.toString())) }
 
     /** Clears everything except pinned entries. */
     fun clear() { writableDatabase.delete("entries", "pinned = 0", null) }
 
     companion object {
         const val LIMIT = 100
-        const val MAX_LENGTH = 5000
+        const val MAX_PINNED = 50
+        const val LIFETIME = 24 * 60 * 60 * 1000L
+        /** iOS's limit: 64 KB of UTF-8, and not only whitespace. */
+        fun accepts(text: String) = text.isNotBlank() && text.toByteArray().size <= 64 * 1024
     }
 }

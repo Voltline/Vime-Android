@@ -30,6 +30,69 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /** What fills the keyboard below the strip, as on iOS. */
+enum class EditStep { LineStart, LineEnd, WordLeft, WordRight }
+
+/** KeyboardEditCommands' step planning: whole characters, words by the
+ *  system's word boundaries (Chinese and Japanese included), a line break
+ *  stopping each step. */
+object EditSteps {
+    fun lineStart(before: String) = before.length - (before.lastIndexOf('\n') + 1)
+    fun lineEnd(after: String) = after.indexOf('\n').let { if (it < 0) after.length else it }
+
+    fun wordLeft(before: String): Int {
+        if (before.isEmpty()) return 0
+        if (before.last() == '\n') return 1
+        val lineStart = before.lastIndexOf('\n') + 1
+        val words = java.text.BreakIterator.getWordInstance().apply { setText(before) }
+        // The start of the last word, passing spaces and punctuation first.
+        var end = words.last(); var start = words.previous()
+        while (start != java.text.BreakIterator.DONE && before.substring(start, end).none { it.isLetterOrDigit() }) {
+            end = start; start = words.previous()
+        }
+        val target = if (start == java.text.BreakIterator.DONE) lineStart else maxOf(start, lineStart)
+        return maxOf(1, before.length - target)
+    }
+
+    fun wordRight(after: String): Int {
+        if (after.isEmpty()) return 0
+        if (after.first() == '\n') return 1
+        val lineEnd = after.indexOf('\n').let { if (it < 0) after.length else it }
+        val words = java.text.BreakIterator.getWordInstance().apply { setText(after) }
+        var start = words.first(); var end = words.next()
+        while (end != java.text.BreakIterator.DONE && after.substring(start, end).none { it.isLetterOrDigit() }) {
+            start = end; end = words.next()
+        }
+        val target = if (end == java.text.BreakIterator.DONE) lineEnd else minOf(end, lineEnd)
+        return maxOf(1, target)
+    }
+}
+
+/** KeyboardTextNavigation.trailingWordDeletionCount: what one word step of a
+ *  held ⌫ removes, in UTF-16 units: a line break alone; else trailing spaces,
+ *  then a Latin word, up to two CJK characters, or one other character. */
+object WordDeletion {
+    fun length(before: String): Int {
+        if (before.isEmpty()) return 0
+        val breaks = java.text.BreakIterator.getCharacterInstance().apply { setText(before) }
+        val clusters = ArrayList<String>()
+        var end = breaks.last(); var start = breaks.previous()
+        while (start != java.text.BreakIterator.DONE) { clusters += before.substring(start, end); end = start; start = breaks.previous() }
+        fun cjk(c: String) = c.codePoints().anyMatch { Character.isIdeographic(it) || it in 0x3040..0x30FF }
+        fun latin(c: String) = c == "'" || c == "_" || (!cjk(c) && c.codePoints().anyMatch { Character.isLetterOrDigit(it) })
+        if (clusters[0].any { it == '\n' || it == '\r' }) return clusters[0].length
+        var i = 0; var length = 0
+        while (i < clusters.size && clusters[i].isBlank() && clusters[i].none { it == '\n' }) { length += clusters[i].length; i++ }
+        if (i == clusters.size) return maxOf(1, length)
+        val anchor = clusters[i]
+        when {
+            latin(anchor) -> while (i < clusters.size && latin(clusters[i])) { length += clusters[i].length; i++ }
+            cjk(anchor) -> { var taken = 0; while (i < clusters.size && taken < 2 && cjk(clusters[i])) { length += clusters[i].length; i++; taken++ } }
+            else -> length += anchor.length
+        }
+        return maxOf(1, length)
+    }
+}
+
 enum class Panel { Keyboard, Numbers, Symbols, Emoji, EmojiSearch, Settings, Clipboard, Edit, Candidates }
 
 /** The system's key sounds differ for these. */
@@ -66,6 +129,16 @@ class KeyboardController(private val service: InputMethodService) {
     var emojiQuery by mutableStateOf(""); private set
     var emojiResults by mutableStateOf<List<String>>(emptyList()); private set
     var clipboardEntries by mutableStateOf<List<ClipboardEntry>>(emptyList()); private set
+    /** A pin refused (the pin list is full), shown in place of the retention line for a while. */
+    var clipboardNotice by mutableStateOf<String?>(null); private set
+    /** A fresh copy offered in the toolbar for 10 s, as iOS's clipboard preview. */
+    var clipboardOffer by mutableStateOf<String?>(null); private set
+    /** The text the last ⌫ swipe removed, until the caret moves or anything else is typed. */
+    var deletedLine by mutableStateOf<String?>(null); private set
+    /** A language switch names itself on the space bar for 0.8 s, as on iOS. */
+    var languageFlash by mutableStateOf<String?>(null); private set
+    private val endFlash = Runnable { languageFlash = null }
+    private var deletedAt = -1
     /** The field's return action ("发送", "搜索"…), or null for a new line. */
     var returnAction by mutableStateOf<String?>(null); private set
 
@@ -73,7 +146,8 @@ class KeyboardController(private val service: InputMethodService) {
     val usesKana: Boolean get() = language == InputLanguage.Japanese && prefs.kanaLayout
     val usesNineKey: Boolean get() = language == InputLanguage.Chinese && layout == KeyboardLayout.NineKey
 
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { recordClip() }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { recordClip(offer = true) }
+    private val expireOffer = Runnable { clipboardOffer = null }
 
     fun start() {
         (service.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.addPrimaryClipChangedListener(clipListener)
@@ -113,9 +187,47 @@ class KeyboardController(private val service: InputMethodService) {
 
     fun type(text: String) = call { NativeEngine.type(text) } ?: commit(text)
     fun literal(text: String) = call { NativeEngine.insertLiteral(text) } ?: commit(text)
+
+    /** The logo: quick settings, and back; from 文本编辑 it opens settings. */
+    fun toggleSettings() = open(if (panel == Panel.Settings) Panel.Keyboard else Panel.Settings)
     fun select(index: Int) { call { NativeEngine.select(index) } }
     fun chooseSyllable(syllable: String) { call { NativeEngine.chooseSyllable(syllable) } }
     fun backspace() = call { NativeEngine.backspace() } ?: service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+
+    /** ⌫ held past 1.2 s: two letters of a composition, else a word. */
+    fun deleteWordBackward() {
+        if (composing) { backspace(); if (composing) backspace(); return }
+        val connection = service.currentInputConnection ?: return
+        val length = WordDeletion.length(connection.getTextBeforeCursor(200, 0)?.toString().orEmpty())
+        if (length <= 1) { backspace(); return }
+        discardLineUndo()
+        connection.deleteSurroundingText(length, 0)
+        if (ready) { command("dismissSuggestions"); updateLeftContext() }
+    }
+
+    /** The space bar held or a key swiped sideways: caret steps; vertical ones are lines. */
+    fun moveCursor(x: Int, y: Int) {
+        if (ready && composing) apply(NativeEngine.confirm())
+        // Sideways steps set the caret directly: key events sent in a burst can be dropped.
+        val extracted = if (x != 0) service.currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) else null
+        if (extracted?.text != null) {
+            val text = extracted.text.toString()
+            var caret = maxOf(extracted.selectionStart, extracted.selectionEnd)
+            repeat(kotlin.math.abs(x)) { caret = if (x < 0) maxOf(0, text.offsetByCodePoints(caret, -1).takeIf { caret > 0 } ?: 0)
+                else if (caret < text.length) text.offsetByCodePoints(caret, 1) else caret }
+            caret += extracted.startOffset
+            service.currentInputConnection?.setSelection(caret, caret)
+        } else repeat(kotlin.math.abs(x)) { service.sendDownUpKeyEvents(if (x < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+        repeat(kotlin.math.abs(y)) { service.sendDownUpKeyEvents(if (y < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) }
+        feedback(KeySound.Standard, light = true)
+    }
+
+    /** Return held on a Send key: what is typed goes in, then a line break instead of sending. */
+    val sendsOnReturn: Boolean
+        get() = (service.currentInputEditorInfo?.imeOptions ?: 0).let {
+            it and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && it and EditorInfo.IME_MASK_ACTION == EditorInfo.IME_ACTION_SEND
+        }
+    fun insertLineBreak() { if (ready && composing) apply(NativeEngine.confirm()); commit("\n") }
     fun space() {
         if (language == InputLanguage.Japanese && shifted) { shifted = false; command("spaceAlternate") }
         else call { NativeEngine.space() } ?: commit(" ")
@@ -131,13 +243,40 @@ class KeyboardController(private val service: InputMethodService) {
     /** ⌫ swiped up: clears what is being typed, or else the text from the
      *  line's start to the caret, and the suggestions with it. */
     fun deleteLine() {
+        // With a composition the swipe takes only the composition, as on iOS.
         if (composing) { command("clearComposition"); command("dismissSuggestions"); return }
         val connection = service.currentInputConnection ?: return
+        val selected = connection.getSelectedText(0)?.toString().orEmpty()
         val before = connection.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
         val line = before.substringAfterLast('\n')
+        if (line.isEmpty() && selected.isEmpty()) return
+        connection.beginBatchEdit()
+        if (selected.isNotEmpty()) connection.commitText("", 1)
         if (line.isNotEmpty()) connection.deleteSurroundingText(line.length, 0)
+        connection.endBatchEdit()
+        deletedLine = line + selected
+        deletedAt = caret() ?: -1
         if (ready) { command("dismissSuggestions"); updateLeftContext() }
     }
+
+    /** ↶ in the toolbar: puts back what the last swipe removed. */
+    fun undoLineDeletion() {
+        val text = deletedLine ?: return
+        discardLineUndo()
+        service.currentInputConnection?.commitText(text, 1)
+        updateLeftContext()
+    }
+
+    private fun discardLineUndo() { deletedLine = null; deletedAt = -1 }
+
+    /** The field moved the caret: an undo would land elsewhere. */
+    fun selectionChanged(start: Int, end: Int) {
+        if (deletedLine != null && (start != end || start != deletedAt)) discardLineUndo()
+    }
+
+    private fun caret(): Int? = service.currentInputConnection
+        ?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        ?.let { it.startOffset + it.selectionEnd }
     fun reconvert() = command("reconvertCommit")
     fun dismissSuggestions() = command("dismissSuggestions")
     fun togglePrimaryVariant() = command("togglePrimaryVariant")
@@ -200,10 +339,30 @@ class KeyboardController(private val service: InputMethodService) {
         else JSONObject(NativeEngine.call("emojiSearch", 0, emojiQuery)).optJSONArray("results").strings()
     }
 
-    fun pasteEntry(entry: ClipboardEntry) { literal(entry.text) }
-    fun pinEntry(entry: ClipboardEntry) { clipboard.setPinned(entry.id, !entry.pinned); clipboardEntries = clipboard.entries() }
-    fun deleteEntry(entry: ClipboardEntry) { clipboard.delete(entry.id); clipboardEntries = clipboard.entries() }
+    /** A history entry: back to the letters, the composition committed, then the text. */
+    fun pasteEntry(entry: ClipboardEntry) {
+        insertClipboardText(entry.text)
+        if (clipboardOffer == entry.text) consumeOffer()
+    }
+    fun pinEntry(entry: ClipboardEntry) {
+        if (!clipboard.setPinned(entry.id, !entry.pinned)) {
+            val note = "固定的条目已满，请先取消固定"
+            clipboardNotice = note
+            main.postDelayed({ if (clipboardNotice == note) clipboardNotice = null }, 4000)
+        }
+        clipboardEntries = clipboard.entries()
+    }
     fun clearClipboard() { clipboard.clear(); clipboardEntries = clipboard.entries() }
+
+    fun pasteOffer() { val text = clipboardOffer ?: return; insertClipboardText(text); consumeOffer() }
+    fun consumeOffer() { main.removeCallbacks(expireOffer); clipboardOffer = null }
+
+    private fun insertClipboardText(text: String) {
+        panel = Panel.Keyboard
+        if (ready && composing) apply(NativeEngine.confirm())
+        commit(text)
+        if (ready) { command("dismissSuggestions"); updateLeftContext() }
+    }
 
     fun openAppSettings() {
         service.startActivity(Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -218,9 +377,40 @@ class KeyboardController(private val service: InputMethodService) {
         service.sendDownUpKeyEvents(keyCode)
     }
 
-    fun selectAll() { service.currentInputConnection?.performContextMenuAction(android.R.id.selectAll) }
-    fun copy() { service.currentInputConnection?.performContextMenuAction(android.R.id.copy) }
-    fun paste() { service.currentInputConnection?.performContextMenuAction(android.R.id.paste) }
+    /** 行首, 行尾, 前一词, 后一词: steps planned on the text around the caret,
+     *  as KeyboardEditCommands does; a selection collapses to its right edge. */
+    fun editStep(action: EditStep) {
+        if (composing) apply(NativeEngine.confirm())
+        val connection = service.currentInputConnection ?: return
+        val extracted = connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        val selected = connection.getSelectedText(0)?.toString().orEmpty()
+        val before = connection.getTextBeforeCursor(2000, 0)?.toString().orEmpty() + selected
+        val after = connection.getTextAfterCursor(2000, 0)?.toString().orEmpty()
+        val steps = when (action) {
+            EditStep.LineStart -> -EditSteps.lineStart(before)
+            EditStep.LineEnd -> EditSteps.lineEnd(after)
+            EditStep.WordLeft -> -EditSteps.wordLeft(before)
+            EditStep.WordRight -> EditSteps.wordRight(after)
+        }
+        if (extracted != null) {
+            val caret = extracted.startOffset + maxOf(extracted.selectionStart, extracted.selectionEnd) + steps
+            connection.setSelection(caret, caret)
+        } else repeat(kotlin.math.abs(steps)) {
+            service.sendDownUpKeyEvents(if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+        }
+    }
+
+    /** 粘贴: the clipboard's text in place of any selection. */
+    fun paste() {
+        val manager = service.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val text = runCatching { manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(service)?.toString() }.getOrNull()
+        if (text.isNullOrEmpty()) return
+        if (ready && composing) apply(NativeEngine.confirm())
+        commit(text)
+        updateLeftContext()
+    }
+
+    fun newline() = insertLineBreak()
 
     // Feedback
 
@@ -230,7 +420,15 @@ class KeyboardController(private val service: InputMethodService) {
     else @Suppress("DEPRECATION") (service.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
 
     /** Key down: the key sound and a tap as strong as the 振动 setting. */
-    fun feedback(sound: KeySound = KeySound.Standard) {
+    fun feedback(sound: KeySound = KeySound.Standard, light: Boolean = false) {
+        if (light) {
+            // The caret's tick: a short, faint tap and no sound.
+            val level = prefs.haptic * 0.5f
+            if (level > 0f) vibrator?.takeIf { it.hasVibrator() }?.let {
+                runCatching { it.vibrate(VibrationEffect.createOneShot(6, if (it.hasAmplitudeControl()) (level * 255).toInt().coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE)) }
+            }
+            return
+        }
         if (prefs.keySound) audio.playSoundEffect(when (sound) {
             KeySound.Standard -> AudioManager.FX_KEYPRESS_STANDARD
             KeySound.Delete -> AudioManager.FX_KEYPRESS_DELETE
@@ -251,6 +449,7 @@ class KeyboardController(private val service: InputMethodService) {
         service.currentInputConnection?.finishComposingText()
         panel = Panel.Keyboard
         shifted = false; capsLocked = false
+        discardLineUndo()
         returnAction = actionTitle(service.currentInputEditorInfo)
         if (ready) apply(NativeEngine.startInput()) else state = EngineState.empty
         updateLeftContext()
@@ -293,16 +492,28 @@ class KeyboardController(private val service: InputMethodService) {
         return Unit
     }
 
-    private fun commit(text: String) { service.currentInputConnection?.commitText(text, 1) }
+    private fun commit(text: String) { discardLineUndo(); service.currentInputConnection?.commitText(text, 1) }
 
-    private fun recordClip() {
+    private fun recordClip(offer: Boolean = false) {
         val manager = service.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        // Copies a password manager marks sensitive are neither offered nor
+        // kept, as iOS skips concealed pasteboard types.
+        val sensitive = runCatching { manager.primaryClipDescription?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true }.getOrDefault(false)
+        if (sensitive) return
         val text = runCatching { manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(service)?.toString() }.getOrNull()
-        if (!text.isNullOrBlank()) clipboard.add(text)
+        if (text.isNullOrBlank()) return
+        clipboard.add(text)
+        if (panel == Panel.Clipboard) clipboardEntries = clipboard.entries()
+        if (offer && ClipboardStore.accepts(text)) {
+            clipboardOffer = text
+            main.removeCallbacks(expireOffer)
+            main.postDelayed(expireOffer, 10_000)
+        }
     }
 
     private fun apply(json: String) {
         val next = EngineState.parse(json)
+        if (next.edits.isNotEmpty() || next.composing) discardLineUndo()
         val connection = service.currentInputConnection
         connection?.beginBatchEdit()
         // Commits replace the marked text; a composition that ends without one is dropped.
@@ -325,7 +536,18 @@ class KeyboardController(private val service: InputMethodService) {
         connection?.endBatchEdit()
         val languageChanged = next.language != state.language
         state = next
-        if (languageChanged) { refreshKeyInfo(); shifted = false; capsLocked = false }
+        if (languageChanged) {
+            refreshKeyInfo(); shifted = false; capsLocked = false
+            languageFlash = when (next.language) {
+                "japanese" -> "日本語"
+                "english" -> "English"
+                "korean" -> "한국어"
+                else -> if (next.traditional) "繁體中文" else "简体中文"
+            }
+            main.removeCallbacks(endFlash); main.postDelayed(endFlash, 800)
+        }
+        // Typing clears the name at once, so it never sits over 变换 or 确认.
+        if (next.composing && languageFlash != null) { main.removeCallbacks(endFlash); languageFlash = null }
         if (next.edits.isNotEmpty()) updateLeftContext()
         // The grid follows candidates the engine publishes later (after 缩短, say).
         if (panel == Panel.Candidates) {

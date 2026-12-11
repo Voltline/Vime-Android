@@ -59,7 +59,8 @@ fun qwertyPlane(c: KeyboardController, search: Boolean = false): List<Placed> {
         onSwipeUp = { c.type(period) }, onTap = { c.type(comma) },
     ))
     keys += Placed(158.3f, bottom, 136.5f, KEY_HEIGHT, KeySpec(
-        label = if (c.composing) state.spaceTitle.orEmpty() else "", fontSize = 16f, sound = KeySound.Space, onTap = { c.space() },
+        label = if (c.composing) state.spaceTitle.orEmpty() else c.languageFlash.orEmpty(),
+        highlighted = !c.composing && c.languageFlash != null, fontSize = 16f, sound = KeySound.Space, onTap = { c.space() },
     ))
     keys += languageKey(c, 301.1f, bottom, 41.2f, KEY_HEIGHT)
     keys += returnKey(c, 348.6f, bottom, 86.4f, KEY_HEIGHT)
@@ -82,13 +83,14 @@ private fun returnKey(c: KeyboardController, x: Float, y: Float, w: Float, h: Fl
     return Placed(x, y, w, h, KeySpec(
         label = label, utility = true, accent = !c.composing && action != null, fontSize = 16f,
         sound = KeySound.Return, onTap = { c.enter() },
+        onLongPress = if (!c.composing && c.sendsOnReturn) ({ c.insertLineBreak() }) else null,
     ))
 }
 
 /** ⌫: repeats while held; a swipe up clears the line (or what is being typed), as on iOS. */
 private fun backspace(c: KeyboardController, x: Float, y: Float, w: Float, h: Float) = Placed(x, y, w, h,
     KeySpec(icon = KeyIcon.Backspace, utility = true, repeats = true, sound = KeySound.Delete,
-        hint = null, onSwipeUp = { c.deleteLine() }) { c.backspace() })
+        hint = null, onSwipeUp = { c.deleteLine() }, onWordRepeat = { c.deleteWordBackward() }) { c.backspace() })
 
 private val gx = Metrics.gridX
 private val gw = Metrics.gridW

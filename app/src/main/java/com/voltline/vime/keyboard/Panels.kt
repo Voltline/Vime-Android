@@ -52,6 +52,11 @@ import androidx.compose.ui.unit.dp
 import com.voltline.vime.engine.InputLanguage
 import com.voltline.vime.engine.KeyboardLayout
 import com.voltline.vime.ime.KeyboardController
+import com.voltline.vime.ime.EditStep
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.voltline.vime.ime.KeyboardTheme
 import com.voltline.vime.ime.Panel
 import com.voltline.vime.ime.SymbolGroup
@@ -263,7 +268,8 @@ fun EmojiSearchStrip(c: KeyboardController, m: Metrics, colors: Palette) {
 @Composable
 private fun PanelHeader(c: KeyboardController, m: Metrics, colors: Palette, title: String, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(m.header).padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
-        VimeLogo(colors.accent, m.toolbarButton * 0.82f)
+        Box(Modifier.size(m.toolbarButton).clip(androidx.compose.foundation.shape.CircleShape).tap(c) { c.toggleSettings() },
+            contentAlignment = Alignment.Center) { VimeLogo(colors.accent, m.toolbarButton * 0.82f) }
         Spacer(Modifier.width(m.h(10f)))
         Text(title, color = colors.text, fontSize = m.sp(18f), modifier = Modifier.weight(1f), maxLines = 1)
         actions()
@@ -286,22 +292,22 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                 Tile(c, m, colors, "剪贴板历史", Modifier.weight(1f)) { c.open(Panel.Clipboard) }
                 Tile(c, m, colors, "App 设置", Modifier.weight(1f)) { c.openAppSettings() }
             }
-            Card(m, colors) {
-                SettingRow(m, colors, "按键声音") { Switch(prefs.keySound, { prefs.keySound = it }, colors = switchColors(colors)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(m.h(8f))) {
+                Card(m, colors, Modifier.weight(1f)) {
+                    SettingRow(m, colors, "按键声音") { Switch(prefs.keySound, { prefs.keySound = it }, colors = switchColors(colors)) }
+                }
+                if (c.language == InputLanguage.Japanese) Card(m, colors, Modifier.weight(1f)) {
+                    SettingRow(m, colors, "实时转换") { Switch(prefs.liveConversion, { c.setLiveConversion(it) }, colors = switchColors(colors)) }
+                }
             }
             Card(m, colors) {
                 SettingRow(m, colors, "振动") {
-                    ThinSlider(prefs.haptic, { prefs.haptic = it }, colors, Modifier.weight(1f).padding(horizontal = m.h(10f)).height(m.v(32f)))
-                    val level = prefs.haptic
-                    val word = when { level <= 0f -> "关"; level < 0.34f -> "弱"; level < 0.67f -> "中"; else -> "强" }
-                    Text(if (level <= 0f) word else "$word · ${(level * 100).toInt()}%", color = colors.secondary, fontSize = m.sp(13f))
+                    ThinSlider(prefs.haptic, { prefs.haptic = snappedHaptic(it) }, colors, Modifier.weight(1f).padding(horizontal = m.h(10f)).height(m.v(32f)))
+                    Text(hapticDescription(prefs.haptic), color = colors.secondary, fontSize = m.sp(13f))
                 }
             }
             Card(m, colors, onTap = { c.open(Panel.Edit) }) {
                 SettingRow(m, colors, "文本编辑") { Icon(KeyIcon.Right, colors.secondary, m.v(18f)) }
-            }
-            if (c.language == InputLanguage.Japanese) Card(m, colors) {
-                SettingRow(m, colors, "实时转换") { Switch(prefs.liveConversion, { c.setLiveConversion(it) }, colors = switchColors(colors)) }
             }
             Card(m, colors) {
                 Text("键盘布局", color = colors.secondary, fontSize = m.sp(13f), modifier = Modifier.padding(top = m.v(10f)))
@@ -326,6 +332,21 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
         }
     }
 }
+
+/** HapticIntensity: 关闭, 中 · 60%, 强 · 100%, or a bare percentage. */
+private fun hapticDescription(value: Float): String {
+    val percent = (value * 100).roundToInt()
+    return when {
+        percent == 0 -> "关闭"
+        abs(value - 0.6f) < 1e-4f -> "中 · $percent%"
+        abs(value - 1f) < 1e-4f -> "强 · $percent%"
+        else -> "$percent%"
+    }
+}
+
+/** Stops at 关闭, 中 and 强 within four points, as the App's slider does. */
+private fun snappedHaptic(value: Float): Float =
+    listOf(0f, 0.6f, 1f).minBy { abs(it - value) }.takeIf { abs(it - value) <= 0.04f } ?: value
 
 /** iOS's slider: a thin track and a round white thumb. */
 @Composable
@@ -372,8 +393,8 @@ private fun Tile(c: KeyboardController, m: Metrics, colors: Palette, title: Stri
 }
 
 @Composable
-private fun Card(m: Metrics, colors: Palette, onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val base = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.key)
+private fun Card(m: Metrics, colors: Palette, modifier: Modifier = Modifier.fillMaxWidth(), onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val base = modifier.clip(RoundedCornerShape(12.dp)).background(colors.key)
     Column((if (onTap != null) base.pointerInput(onTap) { detectTapGestures { onTap() } } else base).padding(horizontal = m.h(16f))) { content() }
 }
 
@@ -399,69 +420,106 @@ private fun Segments(c: KeyboardController, m: Metrics, colors: Palette, titles:
     }
 }
 
-/** 剪贴板历史: copies kept in SQLite on the device; tap to paste. */
+/** ClipboardHistoryPanel: its own header (‹ back to quick settings, the
+ *  title, 清空), the retention line, then cards under 已固定 / 最近 once
+ *  anything is pinned. A card types its text; the pin keeps it past a day. */
 @Composable
 fun ClipboardPanel(c: KeyboardController, m: Metrics, colors: Palette) {
-    Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight)) {
-        PanelHeader(c, m, colors, "剪贴板历史") {
-            if (c.clipboardEntries.any { !it.pinned }) Text("清空", color = colors.accent, fontSize = m.sp(16f),
-                modifier = Modifier.tap(c) { c.clearClipboard() }.padding(horizontal = m.h(10f), vertical = 6.dp))
-        }
-        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = m.h(8f))) {
-        if (c.clipboardEntries.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("复制的文字会出现在这里", color = colors.secondary, fontSize = m.sp(15f))
-        } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(m.v(6f))) {
-            items(c.clipboardEntries, key = { it.id }) { entry ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(KEY_RADIUS.dp)).background(colors.key).tap(c) { c.pasteEntry(entry) }
-                        .padding(start = m.h(10f)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(entry.text, color = colors.text, fontSize = m.sp(15f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(vertical = m.v(10f)))
-                    Box(Modifier.size(m.v(40f)).tap(c) { c.pinEntry(entry) }, contentAlignment = Alignment.Center) {
-                        Icon(if (entry.pinned) KeyIcon.PinOn else KeyIcon.Pin, if (entry.pinned) colors.accent else colors.secondary, m.v(20f))
-                    }
-                    Box(Modifier.size(m.v(40f)).tap(c) { c.deleteEntry(entry) }, contentAlignment = Alignment.Center) {
-                        Icon(KeyIcon.Trash, colors.secondary, m.v(20f))
-                    }
-                }
+    val entries = c.clipboardEntries
+    val pinned = entries.filter { it.pinned }
+    val recent = entries.filter { !it.pinned }
+    val faded = colors.text.copy(alpha = 0.55f)
+    Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight).padding(horizontal = m.h(8f))) {
+        Row(Modifier.fillMaxWidth().height(m.header), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(minOf(36.dp, m.header - 8.dp)).clip(androidx.compose.foundation.shape.CircleShape).background(colors.key)
+                .tap(c) { c.open(Panel.Settings) }, contentAlignment = Alignment.Center) { Icon(KeyIcon.ChevronLeft, colors.text, 18.dp) }
+            Spacer(Modifier.width(12.dp))
+            Text("剪贴板历史", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+            Box(Modifier.width(50.dp).fillMaxHeight().tap(c) { if (recent.isNotEmpty()) c.clearClipboard() }, contentAlignment = Alignment.Center) {
+                Text("清空", color = if (recent.isNotEmpty()) colors.accent else colors.accent.copy(alpha = 0.35f), fontSize = 15.sp)
             }
         }
+        Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+            Text(c.clipboardNotice ?: "最近 24 小时 · 固定的条目不过期 · 仅本机保存", color = faded, fontSize = 12.sp, maxLines = 1)
+        }
+        if (entries.isEmpty()) Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center) {
+            Icon(KeyIcon.Clipboard, faded, 32.dp)
+            Spacer(Modifier.height(8.dp))
+            Text("暂无剪贴板历史\n近期复制的文字会保留在这里", color = faded, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        } else LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            fun section(title: String, list: List<com.voltline.vime.ime.ClipboardEntry>) {
+                if (pinned.isNotEmpty() && list.isNotEmpty()) item(key = title) {
+                    Text(title, color = faded, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
+                }
+                items(list, key = { it.id }) { entry -> ClipboardCard(c, colors, entry, faded) }
+            }
+            section("已固定", pinned)
+            section("最近", recent)
         }
     }
 }
 
-/** 文本编辑 with its header. */
+@Composable
+private fun ClipboardCard(c: KeyboardController, colors: Palette, entry: com.voltline.vime.ime.ClipboardEntry, faded: Color) {
+    val age = System.currentTimeMillis() - entry.time
+    val time = when {
+        entry.pinned -> "已固定"
+        age < 60_000 -> "刚刚"
+        age < 3_600_000 -> "${age / 60_000} 分钟前"
+        else -> java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(entry.time))
+    }
+    Box(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(colors.key).tap(c) { c.pasteEntry(entry) }) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp)) {
+            Text(entry.text.take(240), color = colors.text, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 30.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(time, color = faded, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("点击输入", color = faded, fontSize = 12.sp)
+                Spacer(Modifier.width(6.dp))
+                Icon(KeyIcon.ChevronRight, faded, 12.dp)
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp).tap(c) { c.pinEntry(entry) }, contentAlignment = Alignment.Center) {
+            Icon(if (entry.pinned) KeyIcon.PinOn else KeyIcon.Pin, if (entry.pinned) colors.accent else colors.text.copy(alpha = 0.4f), 16.dp)
+        }
+    }
+}
+
+/** 文本编辑 (KeyboardEditPanel): five columns on three rows, the caret pad
+ *  on the left and the editing keys on the right; arrows, word steps and
+ *  ⌫ repeat while held. Copy, cut and select all are left to the system. */
 @Composable
 fun EditPanel(c: KeyboardController, m: Metrics, colors: Palette, overlay: KeyOverlay) {
     Column(Modifier.fillMaxWidth()) {
         PanelHeader(c, m, colors, "文本编辑")
-        Plane(editPlane(c), m, colors, overlay, c::feedback)
+        Plane(editPlane(c), m, colors, overlay, { sound: com.voltline.vime.ime.KeySound -> c.feedback(sound) })
     }
 }
 
-/** 文本编辑: caret keys, select all and paste (copy and cut stay off, as on iOS). */
 fun editPlane(c: KeyboardController): List<Placed> {
-    val x = floatArrayOf(5f, 113.75f, 222.5f, 331.25f)
-    val w = 103.75f
-    fun top(row: Int) = 4.75f + row * 56f
-    fun key(column: Int, row: Int, label: String = "", icon: KeyIcon? = null, utility: Boolean = false, repeats: Boolean = false, width: Float = w, action: () -> Unit) =
-        Placed(x[column], top(row), width, 46.5f, KeySpec(label = label, icon = icon, utility = utility, repeats = repeats, fontSize = 16f, onTap = action))
+    val spacing = 6f
+    val left = 8f
+    val unitW = (440f - 2 * left - 4 * spacing) / 5
+    val unitH = (Metrics.PLANE_HEIGHT - 4f - 8f - 2 * spacing) / 3
+    fun key(column: Int, row: Int, span: Int, label: String = "", icon: KeyIcon? = null, utility: Boolean = false,
+            repeats: Boolean = false, sound: com.voltline.vime.ime.KeySound = com.voltline.vime.ime.KeySound.Standard, action: () -> Unit) =
+        Placed(left + column * (unitW + spacing), 4f + row * (unitH + spacing), span * unitW + (span - 1) * spacing, unitH,
+            KeySpec(label = label, icon = icon, utility = utility, repeats = repeats, fontSize = 15f, sound = sound,
+                radius = 10f, stacked = span == 1 && label.isNotEmpty(), onTap = action))
     return listOf(
-        key(0, 0, "全选", utility = true) { c.selectAll() },
-        key(1, 0, icon = KeyIcon.Up, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_UP) },
-        key(2, 0, "粘贴", utility = true) { c.paste() },
-        Placed(x[3], top(0), w, 46.5f, KeySpec(icon = KeyIcon.Backspace, utility = true, repeats = true, sound = com.voltline.vime.ime.KeySound.Delete) { c.backspace() }),
-        key(0, 1, icon = KeyIcon.Left, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_LEFT) },
-        key(1, 1, icon = KeyIcon.Down, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_DOWN) },
-        key(2, 1, icon = KeyIcon.Right, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_RIGHT) },
-        key(3, 1, "剪贴板", utility = true) { c.open(Panel.Clipboard) },
-        key(0, 2, "行首", utility = true) { c.moveCaret(KeyEvent.KEYCODE_MOVE_HOME) },
-        key(1, 2, "行尾", utility = true) { c.moveCaret(KeyEvent.KEYCODE_MOVE_END) },
-        key(2, 2, "空格") { c.space() },
-        key(3, 2, "换行", utility = true) { c.enter() },
-        key(0, 3, "完成", utility = true, width = 430f) { c.close() },
+        key(0, 0, 1, "行首", KeyIcon.LineStart) { c.editStep(EditStep.LineStart) },
+        key(1, 0, 1, icon = KeyIcon.ArrowUp, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_UP) },
+        key(2, 0, 1, "行尾", KeyIcon.LineEnd) { c.editStep(EditStep.LineEnd) },
+        key(3, 0, 2, icon = KeyIcon.Backspace, utility = true, repeats = true, sound = com.voltline.vime.ime.KeySound.Delete) { c.backspace() },
+        key(0, 1, 1, icon = KeyIcon.ArrowLeft, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_LEFT) },
+        key(1, 1, 1, icon = KeyIcon.ArrowDown, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_DOWN) },
+        key(2, 1, 1, icon = KeyIcon.ArrowRight, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_RIGHT) },
+        key(3, 1, 2, "换行", KeyIcon.Return, utility = true, sound = com.voltline.vime.ime.KeySound.Return) { c.newline() },
+        key(0, 2, 1, "前一词", KeyIcon.WordLeft, repeats = true) { c.editStep(EditStep.WordLeft) },
+        key(1, 2, 1, "后一词", KeyIcon.WordRight, repeats = true) { c.editStep(EditStep.WordRight) },
+        key(2, 2, 3, "粘贴", KeyIcon.Paste, utility = true) { c.paste() },
     )
 }
 

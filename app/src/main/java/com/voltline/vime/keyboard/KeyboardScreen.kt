@@ -26,6 +26,8 @@ import com.voltline.vime.ime.Panel
 fun KeyboardScreen(c: KeyboardController) {
     val colors = palette(c.prefs.theme)
     val overlay = remember { KeyOverlay() }
+    overlay.onCursor = c::moveCursor
+    overlay.allowsSwipeCursor = { !c.composing }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val m = Metrics.of(maxWidth)
         Box(
@@ -34,7 +36,7 @@ fun KeyboardScreen(c: KeyboardController) {
                 .onSizeChanged { overlay.rootWidth = it.width.toFloat() },
         ) {
             Column(Modifier.fillMaxWidth()) {
-                val feedback = c::feedback
+                val feedback = { sound: com.voltline.vime.ime.KeySound -> c.feedback(sound) }
                 when (c.panel) {
                     Panel.Candidates -> ExpandedCandidates(c, m, colors)
                     Panel.Symbols -> SymbolsPanel(c, m, colors)

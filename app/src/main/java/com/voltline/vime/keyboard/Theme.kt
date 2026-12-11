@@ -71,6 +71,9 @@ data class Metrics(val width: Dp, val scale: Float, val vertical: Float) {
     fun rowTop(row: Int) = rowGap / 2 + row * rowStep
 
     companion object {
+        /** Four rows of keys, in vertical units. */
+        const val PLANE_HEIGHT = 56f * 4 + 1.5f
+
         fun of(width: Dp): Metrics {
             val scale = width.value / 440f
             return Metrics(width, scale, minOf(scale, 1.1f))

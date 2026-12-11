@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
 /** Key and toolbar symbols, drawn so they look the same on every device. */
-enum class KeyIcon { Eraser, ArrowRight, Backspace, Shift, ShiftOn, CapsLock, Emoji, ChevronDown, ChevronUp, Close, Return, Left, Right, Up, Down, Undo, Search, Pin, PinOn, Trash }
+enum class KeyIcon { ArrowLeft, ArrowUp, ArrowDown, LineStart, LineEnd, WordLeft, WordRight, Paste, Clipboard, ChevronLeft, ChevronRight, Eraser, ArrowRight, Backspace, Shift, ShiftOn, CapsLock, Emoji, ChevronDown, ChevronUp, Close, Return, Left, Right, Up, Down, Undo, Search, Pin, PinOn, Trash }
 
 @Composable
 fun Icon(icon: KeyIcon, color: Color, size: Dp, modifier: Modifier = Modifier) {
@@ -82,6 +82,48 @@ fun DrawScope.drawIcon(icon: KeyIcon, color: Color) {
             drawPath(body, color)
             drawLine(Color.Black, p(0.34f, 0.44f), p(0.64f, 0.72f), stroke.width, StrokeCap.Round, blendMode = BlendMode.Clear)
         }
+        KeyIcon.ArrowLeft -> {
+            drawLine(color, p(0.2f, 0.5f), p(0.82f, 0.5f), stroke.width, StrokeCap.Round)
+            drawPath(path(0.42f to 0.28f, 0.2f to 0.5f, 0.42f to 0.72f), color, style = stroke)
+        }
+        KeyIcon.ArrowUp -> {
+            drawLine(color, p(0.5f, 0.2f), p(0.5f, 0.82f), stroke.width, StrokeCap.Round)
+            drawPath(path(0.28f to 0.42f, 0.5f to 0.2f, 0.72f to 0.42f), color, style = stroke)
+        }
+        KeyIcon.ArrowDown -> {
+            drawLine(color, p(0.5f, 0.18f), p(0.5f, 0.8f), stroke.width, StrokeCap.Round)
+            drawPath(path(0.28f to 0.58f, 0.5f to 0.8f, 0.72f to 0.58f), color, style = stroke)
+        }
+        KeyIcon.LineStart -> {
+            // arrow.left.to.line
+            drawLine(color, p(0.16f, 0.22f), p(0.16f, 0.78f), stroke.width, StrokeCap.Round)
+            drawLine(color, p(0.32f, 0.5f), p(0.86f, 0.5f), stroke.width, StrokeCap.Round)
+            drawPath(path(0.52f to 0.3f, 0.32f to 0.5f, 0.52f to 0.7f), color, style = stroke)
+        }
+        KeyIcon.LineEnd -> {
+            drawLine(color, p(0.84f, 0.22f), p(0.84f, 0.78f), stroke.width, StrokeCap.Round)
+            drawLine(color, p(0.14f, 0.5f), p(0.68f, 0.5f), stroke.width, StrokeCap.Round)
+            drawPath(path(0.48f to 0.3f, 0.68f to 0.5f, 0.48f to 0.7f), color, style = stroke)
+        }
+        KeyIcon.WordLeft, KeyIcon.WordRight -> {
+            // arrow.left.circle / arrow.right.circle
+            drawCircle(color, w * 0.38f, center, style = stroke)
+            val left = icon == KeyIcon.WordLeft
+            drawLine(color, p(0.3f, 0.5f), p(0.7f, 0.5f), stroke.width, StrokeCap.Round)
+            if (left) drawPath(path(0.46f to 0.34f, 0.3f to 0.5f, 0.46f to 0.66f), color, style = stroke)
+            else drawPath(path(0.54f to 0.34f, 0.7f to 0.5f, 0.54f to 0.66f), color, style = stroke)
+        }
+        KeyIcon.Paste, KeyIcon.Clipboard -> {
+            // clipboard / doc.on.clipboard: a board with its clip on top.
+            drawRoundRect(color, p(0.22f, 0.18f), Size(w * 0.56f, w * 0.68f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = stroke)
+            drawRoundRect(color, p(0.36f, 0.1f), Size(w * 0.28f, w * 0.14f), androidx.compose.ui.geometry.CornerRadius(w * 0.05f))
+            if (icon == KeyIcon.Paste) {
+                drawLine(color, p(0.36f, 0.46f), p(0.64f, 0.46f), stroke.width * 0.8f, StrokeCap.Round)
+                drawLine(color, p(0.36f, 0.62f), p(0.58f, 0.62f), stroke.width * 0.8f, StrokeCap.Round)
+            }
+        }
+        KeyIcon.ChevronLeft -> drawPath(path(0.6f to 0.22f, 0.34f to 0.5f, 0.6f to 0.78f), color, style = stroke)
+        KeyIcon.ChevronRight -> drawPath(path(0.4f to 0.22f, 0.66f to 0.5f, 0.4f to 0.78f), color, style = stroke)
         KeyIcon.ArrowRight -> {
             drawLine(color, p(0.18f, 0.5f), p(0.8f, 0.5f), stroke.width, StrokeCap.Round)
             drawPath(path(0.58f to 0.28f, 0.8f to 0.5f, 0.58f to 0.72f), color, style = stroke)

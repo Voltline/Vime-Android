@@ -53,6 +53,11 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onFinishInputView(finishingInput)
     }
 
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        controller.selectionChanged(newSelStart, newSelEnd)
+    }
+
     override fun onDestroy() {
         controller.stop()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
