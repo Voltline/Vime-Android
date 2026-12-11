@@ -7,7 +7,7 @@ let package = Package(
     name: "EngineProbe",
     platforms: [.macOS(.v14)],
     dependencies: [
-        .package(path: "../VimeRime"),
+        .package(path: "../../vendor/VimeRime"),
         .package(url: "https://github.com/azooKey/AzooKeyKanaKanjiConverter",
                  revision: "d59a28e4c7ca049aef04f29a91eae9677a7753f2"),
     ],

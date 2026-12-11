@@ -2,7 +2,20 @@
 
 Android client of [Vime](https://github.com/Voltline/Vime). Work in progress.
 
-- `spike/EngineProbe`: checks that Vime's engines (librime, azooKey) cross-compile with the Swift SDK for Android and run on a device.
+- `engine/`: libVimeEngine.so — Vime's Rime (Chinese) and azooKey (Japanese) engines behind a C interface, plus JNI.
+- `app/`: the keyboard (InputMethodService + Compose): Chinese and Japanese, 26 keys and nine keys (Japanese: kana flick).
+- `spike/EngineProbe`: the first cross-compile check.
+
+## Build
+
+Needs the Vime checkout next to this repo, JDK 21, Android SDK (platform 37.1, NDK r30) and Swift 6.4.3 with the Swift SDK for Android.
+
+```
+scripts/sync_vime_rime.sh   # vendor/VimeRime from ../Vime, with Android fixes
+scripts/build_engine.sh     # libVimeEngine.so → app/src/main/jniLibs
+scripts/sync_assets.sh      # Rime data + azooKey dictionary → app assets
+scripts/install.sh          # APK on the running emulator, Vime selected
+```
 
 ## Spike result (2026-12-11)
 

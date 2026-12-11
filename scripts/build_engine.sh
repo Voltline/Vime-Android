@@ -1,0 +1,17 @@
+#!/bin/bash
+# Builds libVimeEngine.so for arm64 Android and copies it, with libc++_shared.so,
+# into the app's jniLibs.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+. ~/.swiftly/env.sh
+export ANDROID_HOME=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
+export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/30.0.16248370}
+cd "$root/engine"
+swift build -c release --product VimeEngine --swift-sdk swift-6.4.3-RELEASE_android \
+    --triple aarch64-unknown-linux-android28 --static-swift-stdlib
+out=$root/app/src/main/jniLibs/arm64-v8a
+mkdir -p "$out"
+lib=$(find .build -path "*android-aarch64*" -name libVimeEngine.so | head -1)
+"$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip -o "$out/libVimeEngine.so" "$lib"
+cp "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so "$out/"
+ls -lh "$out"

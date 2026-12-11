@@ -5,4 +5,7 @@
 local.properties
 build/
 .DS_Store
-VimeRime/
+vendor/
+app/src/main/jniLibs/
+app/src/main/assets/engine/
+.kotlin/
