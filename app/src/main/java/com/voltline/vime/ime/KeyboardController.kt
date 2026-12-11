@@ -9,14 +9,17 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.voltline.vime.engine.Edit
 import com.voltline.vime.engine.EngineData
 import com.voltline.vime.engine.EngineState
 import com.voltline.vime.engine.InputLanguage
 import com.voltline.vime.engine.KeyboardLayout
 import com.voltline.vime.engine.NativeEngine
+import java.io.File
 import kotlin.concurrent.thread
 
-/** Turns key presses into engine calls and edits of the focused field. */
+/** Sends keys to Vime's input session and applies the edits it returns to
+ *  the focused field. */
 class KeyboardController(private val service: InputMethodService) {
     private val prefs = service.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
@@ -27,59 +30,34 @@ class KeyboardController(private val service: InputMethodService) {
     var layout by mutableStateOf(KeyboardLayout.entries[prefs.getInt("layout", 0)]); private set
     var state by mutableStateOf(EngineState.empty); private set
 
-    val composing: Boolean get() = state.composing.isNotEmpty()
+    val composing: Boolean get() = state.composing
 
     fun start() {
-        thread(name = "vime-engine-start") {
-            val ok = runCatching { NativeEngine.start(EngineData.install(service).path) }.getOrDefault(false)
+        thread(name = "vime-engine-data") {
+            val resources = runCatching { EngineData.install(service) }.getOrNull()
+            // The engine runs on the main thread, as Vime's sessions do on iOS.
             main.post {
+                val ok = resources != null && runCatching {
+                    NativeEngine.listener = { apply(it) }
+                    NativeEngine.start(File(service.filesDir, "vime").path, resources.path,
+                        File(service.cacheDir, "vime").path)
+                }.getOrDefault(false)
                 ready = ok; failed = !ok
-                if (ok) NativeEngine.setMode(language.code, layout.code)
+                if (ok) { apply(NativeEngine.setMode(language.code, layout.code)); apply(NativeEngine.startInput()) }
             }
         }
     }
 
-    fun type(key: String) {
-        if (!ready) { commit(key); return }
-        apply(NativeEngine.type(key))
-    }
-
-    fun select(index: Int) { if (ready) apply(NativeEngine.select(index)) }
-
-    fun backspace() {
-        if (ready && composing) apply(NativeEngine.backspace())
-        else service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-    }
-
-    fun space() {
-        if (composing && state.candidates.isNotEmpty()) select(0)
-        else commit(if (language == InputLanguage.Japanese) "　" else " ")
-    }
-
-    fun enter() {
-        if (composing) { apply(NativeEngine.commitComposition()); return }
-        val info = service.currentInputEditorInfo
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val noAction = (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
-        if (!noAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
-            service.currentInputConnection?.performEditorAction(action)
-        else service.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-    }
-
-    /** Punctuation: takes the first candidate of what is composed, then the mark. */
-    fun punctuation(mark: String) {
-        if (composing && state.candidates.isNotEmpty()) select(0)
-        if (composing) apply(NativeEngine.commitComposition())
-        commit(mark)
-    }
-
-    /** Japanese twelve keys: ゛゜小 cycles the last kana typed. */
-    fun cycleKanaMark() {
-        val last = state.composing.lastOrNull() ?: return
-        val next = KanaMarks.next(last) ?: return
-        apply(NativeEngine.backspace())
-        apply(NativeEngine.type(next.toString()))
-    }
+    fun type(text: String) = call { NativeEngine.type(text) } ?: commit(text)
+    fun literal(text: String) = call { NativeEngine.insertLiteral(text) } ?: commit(text)
+    fun select(index: Int) { call { NativeEngine.select(index) } }
+    fun chooseSyllable(syllable: String) { call { NativeEngine.chooseSyllable(syllable) } }
+    fun backspace() = call { NativeEngine.backspace() } ?: service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    fun space() = call { NativeEngine.space() } ?: commit(" ")
+    fun enter() = call { NativeEngine.enter() } ?: performReturn()
+    fun kana(key: Int, flick: Int) { call { NativeEngine.kana(key, flick) } }
+    fun kanaModifier() { call { NativeEngine.kanaModifier() } }
+    fun kanaPunctuation(flick: Int) { call { NativeEngine.kanaPunctuation(flick) } }
 
     fun switchLanguage() {
         language = if (language == InputLanguage.Chinese) InputLanguage.Japanese else InputLanguage.Chinese
@@ -91,17 +69,28 @@ class KeyboardController(private val service: InputMethodService) {
         modeChanged()
     }
 
-    fun reset() {
-        if (ready) NativeEngine.clear()
-        state = EngineState.empty
+    /** A new field, or the keyboard shown again. */
+    fun startInput() {
+        service.currentInputConnection?.finishComposingText()
+        if (ready) apply(NativeEngine.startInput()) else state = EngineState.empty
+        updateLeftContext()
+    }
+
+    /** The keyboard hides: keep what is composed as typed. */
+    fun finishInput() {
+        if (ready && composing) apply(NativeEngine.confirm())
         service.currentInputConnection?.finishComposingText()
     }
 
     private fun modeChanged() {
-        if (composing) apply(NativeEngine.commitComposition())
         prefs.edit().putInt("language", language.ordinal).putInt("layout", layout.ordinal).apply()
-        if (ready) NativeEngine.setMode(language.code, layout.code)
-        state = EngineState.empty
+        if (ready) apply(NativeEngine.setMode(language.code, layout.code))
+    }
+
+    private inline fun call(body: () -> String): Unit? {
+        if (!ready) return null
+        apply(body())
+        return Unit
     }
 
     private fun commit(text: String) { service.currentInputConnection?.commitText(text, 1) }
@@ -110,24 +99,42 @@ class KeyboardController(private val service: InputMethodService) {
         val next = EngineState.parse(json)
         val connection = service.currentInputConnection
         connection?.beginBatchEdit()
-        if (next.commit.isNotEmpty()) connection?.commitText(next.commit, 1)
-        if (next.composing.isNotEmpty()) connection?.setComposingText(next.composing, 1)
-        else if (next.commit.isEmpty()) { connection?.setComposingText("", 1); connection?.finishComposingText() }
+        // Commits replace the marked text; a composition that ends without one is dropped.
+        if (state.composing && (next.edits.isNotEmpty() || !next.composing)) connection?.setComposingText("", 1)
+        for (edit in next.edits) when (edit) {
+            is Edit.Insert -> connection?.commitText(edit.text, 1)
+            // A plain backspace goes as a key, so a selection is deleted as
+            // the field does it. Deletes in a sequence (a suggestion replacing
+            // the word before it) must stay in order with the inserts, which
+            // key events, handled after the batch, do not.
+            is Edit.Delete -> if (next.edits.size == 1) repeat(edit.count) { service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+                else connection?.deleteSurroundingTextInCodePoints(edit.count, 0)
+            is Edit.Return -> performReturn()
+            is Edit.Move -> repeat(kotlin.math.abs(edit.offset)) {
+                service.sendDownUpKeyEvents(if (edit.offset < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+            }
+        }
+        if (next.composing && next.preedit.isNotEmpty()) connection?.setComposingText(next.preedit, 1)
+        else if (state.composing || next.edits.isNotEmpty()) connection?.finishComposingText()
         connection?.endBatchEdit()
         state = next
+        if (next.edits.isNotEmpty()) updateLeftContext()
     }
-}
 
-/** ゛゜小 on the kana pad: か→が, は→ば→ぱ, つ→っ→づ, あ→ぁ, and back. */
-object KanaMarks {
-    private val cycles = listOf(
-        "かが", "きぎ", "くぐ", "けげ", "こご", "さざ", "しじ", "すず", "せぜ", "そぞ",
-        "ただ", "ちぢ", "つっづ", "てで", "とど", "はばぱ", "ひびぴ", "ふぶぷ", "へべぺ", "ほぼぽ",
-        "あぁ", "いぃ", "うぅゔ", "えぇ", "おぉ", "やゃ", "ゆゅ", "よょ", "わゎ",
-    )
+    /** The text before the caret, outside the composition, for ranking and
+     *  next-word suggestions. */
+    private fun updateLeftContext() {
+        if (!ready || composing) return
+        val before = service.currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: ""
+        NativeEngine.setLeftContext(before)
+    }
 
-    fun next(kana: Char): Char? {
-        val cycle = cycles.firstOrNull { kana in it } ?: return null
-        return cycle[(cycle.indexOf(kana) + 1) % cycle.length]
+    private fun performReturn() {
+        val info = service.currentInputEditorInfo
+        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+        val noAction = (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+        if (!noAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)
+            service.currentInputConnection?.performEditorAction(action)
+        else service.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
     }
 }

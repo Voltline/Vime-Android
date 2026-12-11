@@ -1,47 +1,102 @@
 import Foundation
+import VimeCore
 
-// C entry points for the JNI layer. Every function returning `char *` hands
-// over a JSON state ({"composing", "candidates", "commit"}) that the caller
-// frees with vime_engine_free.
+// The C interface jni.c calls. All calls come on the app's main thread, which
+// is the thread Swift's main actor runs on (jni.c drains the main queue there).
+// Each returns the keyboard state as a malloc'd JSON string; the caller frees it.
 
-private func json(_ state: Engine.State) -> UnsafeMutablePointer<CChar>? {
-    let data = (try? JSONEncoder().encode(state)) ?? Data("{}".utf8)
-    return strdup(String(decoding: data, as: UTF8.self))
+private func result(_ text: String) -> UnsafeMutablePointer<CChar> { strdup(text)! }
+private func string(_ text: UnsafePointer<CChar>?) -> String { text.map { String(cString: $0) } ?? "" }
+
+private func host(_ body: @MainActor (EngineHost) -> String) -> UnsafeMutablePointer<CChar> {
+    MainActor.assumeIsolated {
+        guard let host = EngineHost.shared else { return result("{}") }
+        return result(body(host))
+    }
 }
 
-private var engine: Engine? { Engine.shared }
-
+/// Starts the engine. `listener` receives states published outside a call.
 @_cdecl("vime_engine_start")
-public func vime_engine_start(_ dataDirectory: UnsafePointer<CChar>) -> Bool {
-    if Engine.shared == nil { Engine.shared = Engine(dataDirectory: String(cString: dataDirectory)) }
-    return Engine.shared != nil
+public func vime_engine_start(_ data: UnsafePointer<CChar>?, _ resources: UnsafePointer<CChar>?,
+                              _ cache: UnsafePointer<CChar>?,
+                              _ listener: (@convention(c) (UnsafePointer<CChar>?) -> Void)?) -> Bool {
+    MainActor.assumeIsolated {
+        if EngineHost.shared == nil {
+            EngineHost.configure(data: URL(fileURLWithPath: string(data), isDirectory: true),
+                                 resources: URL(fileURLWithPath: string(resources), isDirectory: true),
+                                 cache: URL(fileURLWithPath: string(cache), isDirectory: true))
+            EngineHost.shared = EngineHost()
+        }
+        EngineHost.shared?.onUpdate = { state in state.withCString { listener?($0) } }
+        return true
+    }
 }
 
 @_cdecl("vime_engine_set_mode")
-public func vime_engine_set_mode(_ language: Int32, _ layout: Int32) {
-    engine?.setMode(language: .init(rawValue: language) ?? .chinese, layout: .init(rawValue: layout) ?? .qwerty)
+public func vime_engine_set_mode(_ language: Int32, _ layout: Int32) -> UnsafeMutablePointer<CChar> {
+    host { $0.setMode(language: Int(language), layout: Int(layout)) }
+}
+
+@_cdecl("vime_engine_start_input")
+public func vime_engine_start_input() -> UnsafeMutablePointer<CChar> { host { $0.startInput() } }
+
+@_cdecl("vime_engine_host_changed")
+public func vime_engine_host_changed(_ left: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let text = string(left)
+    return host { $0.setLeftContext(text); return $0.hostChanged() }
+}
+
+@_cdecl("vime_engine_set_left_context")
+public func vime_engine_set_left_context(_ left: UnsafePointer<CChar>?) {
+    let text = string(left)
+    MainActor.assumeIsolated { EngineHost.shared?.setLeftContext(text) }
 }
 
 @_cdecl("vime_engine_type")
-public func vime_engine_type(_ key: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
-    json(engine?.type(String(cString: key)) ?? .init())
+public func vime_engine_type(_ text: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let value = string(text)
+    return host { $0.type(value) }
+}
+
+@_cdecl("vime_engine_insert_literal")
+public func vime_engine_insert_literal(_ text: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let value = string(text)
+    return host { $0.insertLiteral(value) }
 }
 
 @_cdecl("vime_engine_backspace")
-public func vime_engine_backspace() -> UnsafeMutablePointer<CChar>? { json(engine?.backspace() ?? .init()) }
+public func vime_engine_backspace() -> UnsafeMutablePointer<CChar> { host { $0.backspace() } }
+
+@_cdecl("vime_engine_space")
+public func vime_engine_space() -> UnsafeMutablePointer<CChar> { host { $0.space() } }
+
+@_cdecl("vime_engine_enter")
+public func vime_engine_enter() -> UnsafeMutablePointer<CChar> { host { $0.enter() } }
+
+@_cdecl("vime_engine_confirm")
+public func vime_engine_confirm() -> UnsafeMutablePointer<CChar> { host { $0.confirm() } }
 
 @_cdecl("vime_engine_select")
-public func vime_engine_select(_ index: Int32) -> UnsafeMutablePointer<CChar>? {
-    json(engine?.select(Int(index)) ?? .init())
+public func vime_engine_select(_ index: Int32) -> UnsafeMutablePointer<CChar> { host { $0.select(Int(index)) } }
+
+@_cdecl("vime_engine_choose_syllable")
+public func vime_engine_choose_syllable(_ text: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let value = string(text)
+    return host { $0.chooseSyllable(value) }
 }
 
-@_cdecl("vime_engine_commit_composition")
-public func vime_engine_commit_composition() -> UnsafeMutablePointer<CChar>? {
-    json(engine?.commitComposition() ?? .init())
+@_cdecl("vime_engine_kana")
+public func vime_engine_kana(_ key: Int32, _ flick: Int32) -> UnsafeMutablePointer<CChar> {
+    host { $0.kana(key: Int(key), flick: Int(flick)) }
 }
 
-@_cdecl("vime_engine_clear")
-public func vime_engine_clear() { engine?.clear() }
+@_cdecl("vime_engine_kana_modifier")
+public func vime_engine_kana_modifier() -> UnsafeMutablePointer<CChar> { host { $0.kanaModifier() } }
+
+@_cdecl("vime_engine_kana_punctuation")
+public func vime_engine_kana_punctuation(_ flick: Int32) -> UnsafeMutablePointer<CChar> {
+    host { $0.kanaPunctuation(flick: Int(flick)) }
+}
 
 @_cdecl("vime_engine_free")
 public func vime_engine_free(_ text: UnsafeMutablePointer<CChar>?) { free(text) }

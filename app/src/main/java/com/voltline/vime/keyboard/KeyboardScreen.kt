@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -33,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voltline.vime.engine.InputLanguage
@@ -68,20 +72,27 @@ private fun TopBar(controller: KeyboardController, colors: Palette) {
     Column(Modifier.fillMaxWidth().height(56.dp)) {
         val state = controller.state
         Text(
-            state.composing, color = colors.text.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1,
+            state.preedit, color = colors.text.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1,
             modifier = Modifier.padding(horizontal = 12.dp).height(18.dp),
         )
         when {
             controller.failed -> Hint("引擎启动失败", colors)
             !controller.ready -> Hint("正在准备词库…", colors)
-            controller.composing -> LazyRow(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-                itemsIndexed(state.candidates) { index, text ->
-                    Text(
-                        text, fontSize = 18.sp, maxLines = 1,
-                        color = if (index == 0) colors.accent else colors.text,
-                        fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.clickable { controller.select(index) }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+            // Candidates while composing; next-word suggestions after a commit.
+            state.candidates.isNotEmpty() -> LazyRow(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+                itemsIndexed(state.candidates) { index, candidate ->
+                    val lead = index == 0 && state.composing
+                    Column(
+                        Modifier.clickable { controller.select(index) }.padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            candidate.text, fontSize = 18.sp, maxLines = 1,
+                            color = if (lead) colors.accent else colors.text,
+                            fontWeight = if (lead) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (candidate.note != null) Text(candidate.note, fontSize = 9.sp, maxLines = 1, color = colors.text.copy(alpha = 0.5f))
+                    }
                 }
             }
             else -> Row(Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -111,7 +122,7 @@ private fun Chip(text: String, colors: Palette, onClick: () -> Unit) {
 @Composable
 private fun RowScope.Key(
     label: String, colors: Palette, weight: Float = 1f, function: Boolean = false, small: String? = null,
-    flicks: String? = null, onFlick: ((Char) -> Unit)? = null, onTap: () -> Unit = {},
+    flicks: String? = null, onFlick: ((Int) -> Unit)? = null, onTap: () -> Unit = {},
 ) {
     var direction by remember { mutableIntStateOf(-1) }
     val shown = if (flicks != null && direction > 0 && direction < flicks.length) flicks[direction].toString() else label
@@ -134,7 +145,7 @@ private fun RowScope.Key(
                     val chosen = direction
                     direction = -1
                     if (flicks != null && onFlick != null) {
-                        if (chosen in flicks.indices && flicks[chosen] != ' ') onFlick(flicks[chosen])
+                        if (chosen in flicks.indices && flicks[chosen] != ' ') onFlick(chosen)
                     } else onTap()
                 }
             },
@@ -154,6 +165,10 @@ private fun flickDirection(delta: Offset, threshold: Float): Int = when {
     else -> if (delta.y < 0) 2 else 4
 }
 
+/** The space and return titles: the session's while composing. */
+private fun KeyboardController.spaceTitle(default: String) = if (composing) state.spaceTitle ?: default else default
+private fun KeyboardController.enterTitle() = if (composing) state.enterTitle ?: "确认" else "⏎"
+
 @Composable
 private fun QwertyKeys(controller: KeyboardController, colors: Palette) {
     val rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -168,11 +183,10 @@ private fun QwertyKeys(controller: KeyboardController, colors: Palette) {
         }
         Row {
             Key(if (chinese) "中" else "日", colors, 1.3f, function = true) { controller.switchLanguage() }
-            Key(if (chinese) "，" else "、", colors) { controller.punctuation(if (chinese) "，" else "、") }
-            val space = if (chinese) (if (controller.composing) "选定" else "空格") else (if (controller.composing) "変換" else "空白")
-            Key(space, colors, 4f) { controller.space() }
-            Key("。", colors) { controller.punctuation("。") }
-            Key(if (!controller.composing) "⏎" else if (chinese) "确认" else "確定", colors, 1.5f, function = true) { controller.enter() }
+            Key(if (chinese) "，" else "、", colors) { controller.type(if (chinese) "," else "、") }
+            Key(controller.spaceTitle(if (chinese) "空格" else "空白"), colors, 4f) { controller.space() }
+            Key("。", colors) { controller.type(if (chinese) "." else "。") }
+            Key(controller.enterTitle(), colors, 1.5f, function = true) { controller.enter() }
         }
     }
 }
@@ -181,53 +195,74 @@ private fun QwertyKeys(controller: KeyboardController, colors: Palette) {
 private fun ChineseNineKeys(controller: KeyboardController, colors: Palette) {
     val keys = listOf(listOf("1" to "分词", "2" to "ABC", "3" to "DEF"), listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
         listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"))
-    val side = listOf<Pair<String, () -> Unit>>("⌫" to { controller.backspace() }, "重输" to { controller.reset() },
-        (if (controller.composing) "确认" else "⏎") to { controller.enter() })
+    val side = listOf<Pair<String, () -> Unit>>("⌫" to { controller.backspace() }, "，" to { controller.literal("，") },
+        controller.enterTitle() to { controller.enter() })
+    val syllables = controller.state.syllables
     Column(Modifier.padding(horizontal = 3.dp)) {
-        keys.forEachIndexed { row, items ->
-            Row {
-                Key(listOf("，", "。", "？")[row], colors, 0.8f, function = true) { controller.punctuation(listOf("，", "。", "？")[row]) }
-                items.forEach { (digit, letters) ->
-                    Key(letters, colors, 1.2f) { controller.type(if (digit == "1") "'" else digit) }
+        Row {
+            // The syllables the digits can start with, as on iOS; punctuation otherwise.
+            Box(Modifier.weight(0.8f).height(keyHeight * 3)) {
+                if (syllables.isNotEmpty()) {
+                    LazyColumn(Modifier.fillMaxSize().padding(3.dp).clip(RoundedCornerShape(6.dp)).background(colors.function)) {
+                        items(syllables) { syllable ->
+                            Text(
+                                syllable, fontSize = 15.sp, maxLines = 1,
+                                color = if (syllable == controller.state.syllable) colors.accent else colors.text,
+                                modifier = Modifier.fillMaxWidth().clickable { controller.chooseSyllable(syllable) }
+                                    .padding(vertical = 9.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                } else Column {
+                    listOf("。", "？", "！").forEach { mark -> Row { Key(mark, colors, function = true) { controller.literal(mark) } } }
                 }
-                Key(side[row].first, colors, 0.9f, function = true) { side[row].second() }
+            }
+            Column(Modifier.weight(3.6f)) {
+                keys.forEach { items ->
+                    Row { items.forEach { (digit, letters) -> Key(letters, colors) { controller.type(if (digit == "1") "'" else digit) } } }
+                }
+            }
+            Column(Modifier.weight(0.9f)) {
+                side.forEach { (label, action) -> Row { Key(label, colors, function = true) { action() } } }
             }
         }
         Row {
             Key("中", colors, 0.8f, function = true) { controller.switchLanguage() }
             Key("26", colors, 0.9f, function = true) { controller.switchLayout() }
-            Key(if (controller.composing) "选定" else "空格", colors, 2.7f) { controller.space() }
-            Key("！", colors, 0.9f, function = true) { controller.punctuation("！") }
+            Key(controller.spaceTitle("空格"), colors, 2.7f) { controller.space() }
+            Key("…", colors, 0.9f, function = true) { controller.literal("……") }
         }
     }
 }
 
 @Composable
 private fun KanaFlickKeys(controller: KeyboardController, colors: Palette) {
-    // centre, left, up, right, down; ' ' = nothing
-    val rows = listOf(
-        listOf("あいうえお", "かきくけこ", "さしすせそ"),
-        listOf("たちつてと", "なにぬねの", "はひふへほ"),
-        listOf("まみむめも", "や「ゆ」よ", "らりるれろ"),
-    )
+    // Labels of Vime's KeyboardKanaLayout.keys (centre, left, up, right, down);
+    // the engine maps (key, direction) to kana, so the pad matches iOS.
+    val flicks = listOf("あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの", "はひふへほ",
+        "まみむめも", "や「ゆ」よ", "らりるれろ", "わをんー〜")
     val side = listOf<Pair<String, () -> Unit>>("⌫" to { controller.backspace() },
-        (if (controller.composing) "変換" else "空白") to { controller.space() },
-        (if (controller.composing) "確定" else "⏎") to { controller.enter() })
+        controller.spaceTitle("空白") to { controller.space() },
+        controller.enterTitle() to { controller.enter() })
     Column(Modifier.padding(horizontal = 3.dp)) {
-        rows.forEachIndexed { index, items ->
+        (0 until 3).forEach { row ->
             Row {
-                Key(listOf("中", "26", "ABC")[index], colors, 0.8f, function = true) {
-                    when (index) { 0 -> controller.switchLanguage(); 1 -> controller.switchLayout(); else -> {} }
+                Key(listOf("中", "26", "ABC")[row], colors, 0.8f, function = true) {
+                    when (row) { 0 -> controller.switchLanguage(); 1 -> controller.switchLayout(); else -> {} }
                 }
-                items.forEach { flicks -> Key(flicks.first().toString(), colors, 1.2f, flicks = flicks, onFlick = { controller.type(it.toString()) }) }
-                Key(side[index].first, colors, 0.9f, function = true) { side[index].second() }
+                (0 until 3).forEach { column ->
+                    val key = row * 3 + column
+                    Key(flicks[key].first().toString(), colors, 1.2f, flicks = flicks[key], onFlick = { controller.kana(key, it) })
+                }
+                Key(side[row].first, colors, 0.9f, function = true) { side[row].second() }
             }
         }
         Row {
             Key("", colors, 0.8f, function = true)
-            Key("゛゜小", colors, 1.2f) { controller.cycleKanaMark() }
-            Key("わ", colors, 1.2f, flicks = "わをんー ", onFlick = { controller.type(it.toString()) })
-            Key("、。?!", colors, 1.2f, flicks = "、。？！ ", onFlick = { controller.punctuation(it.toString()) })
+            Key("゛゜小", colors, 1.2f) { controller.kanaModifier() }
+            Key("わ", colors, 1.2f, flicks = flicks[9], onFlick = { controller.kana(9, it) })
+            Key("、。?!", colors, 1.2f, flicks = "、。？！…", onFlick = { controller.kanaPunctuation(it) })
             Key("", colors, 0.9f, function = true)
         }
     }

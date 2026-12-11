@@ -1,18 +1,33 @@
 package com.voltline.vime.engine
 
-/** JNI functions of libVimeEngine.so (engine/Sources/VimeEngineJNI/jni.c). Each
- *  String result is a JSON engine state. */
+/** JNI functions of libVimeEngine.so (engine/Sources/VimeEngineJNI/jni.c),
+ *  called on the main thread. Each String result is a JSON engine state. */
 object NativeEngine {
     init {
         System.loadLibrary("c++_shared")
         System.loadLibrary("VimeEngine")
     }
 
-    @JvmStatic external fun start(dataDirectory: String): Boolean
-    @JvmStatic external fun setMode(language: Int, layout: Int)
-    @JvmStatic external fun type(key: String): String
+    /** States the engine publishes outside a call (background candidates,
+     *  commits that finish later), on the main thread. */
+    var listener: ((String) -> Unit)? = null
+
+    @JvmStatic fun onUpdate(state: String) { listener?.invoke(state) }
+
+    @JvmStatic external fun start(data: String, resources: String, cache: String): Boolean
+    @JvmStatic external fun setMode(language: Int, layout: Int): String
+    @JvmStatic external fun startInput(): String
+    @JvmStatic external fun hostChanged(left: String): String
+    @JvmStatic external fun setLeftContext(left: String)
+    @JvmStatic external fun type(text: String): String
+    @JvmStatic external fun insertLiteral(text: String): String
     @JvmStatic external fun backspace(): String
+    @JvmStatic external fun space(): String
+    @JvmStatic external fun enter(): String
+    @JvmStatic external fun confirm(): String
     @JvmStatic external fun select(index: Int): String
-    @JvmStatic external fun commitComposition(): String
-    @JvmStatic external fun clear()
+    @JvmStatic external fun chooseSyllable(syllable: String): String
+    @JvmStatic external fun kana(key: Int, flick: Int): String
+    @JvmStatic external fun kanaModifier(): String
+    @JvmStatic external fun kanaPunctuation(flick: Int): String
 }

@@ -7,36 +7,68 @@ import java.io.File
 enum class InputLanguage(val code: Int) { Chinese(0), Japanese(1) }
 enum class KeyboardLayout(val code: Int) { Qwerty(0), NineKey(1) }
 
-/** What the engine composes after a key: text still being typed, its
- *  candidates, and text to insert into the field now. */
-data class EngineState(val composing: String, val candidates: List<String>, val commit: String) {
+/** One change to the text field, in the order the engine gives them. */
+sealed interface Edit {
+    data class Insert(val text: String) : Edit
+    data class Delete(val count: Int) : Edit
+    data object Return : Edit
+    data class Move(val offset: Int) : Edit
+}
+
+data class Candidate(val text: String, val note: String?)
+
+/** The keyboard state Vime's session reports (see EngineHost.swift). */
+data class EngineState(
+    val edits: List<Edit>,
+    val composing: Boolean,
+    val preedit: String,
+    val candidates: List<Candidate>,
+    val syllables: List<String>,
+    val syllable: String?,
+    val spaceTitle: String?,
+    val enterTitle: String?,
+) {
     companion object {
-        val empty = EngineState("", emptyList(), "")
+        val empty = EngineState(emptyList(), false, "", emptyList(), emptyList(), null, null, null)
 
         fun parse(json: String): EngineState {
             val obj = JSONObject(json)
-            val list = obj.optJSONArray("candidates")
-            val candidates = if (list == null) emptyList() else List(list.length()) { list.getString(it) }
-            return EngineState(obj.optString("composing"), candidates, obj.optString("commit"))
+            val edits = obj.optJSONArray("edits")?.let { list ->
+                List(list.length()) { list.getJSONObject(it) }.mapNotNull { e ->
+                    when {
+                        e.has("insert") -> Edit.Insert(e.getString("insert"))
+                        e.has("delete") -> Edit.Delete(e.getInt("delete"))
+                        e.has("return") -> Edit.Return
+                        e.has("move") -> Edit.Move(e.getInt("move"))
+                        else -> null
+                    }
+                }
+            }.orEmpty()
+            val candidates = obj.optJSONArray("candidates")?.let { list ->
+                List(list.length()) { list.getJSONObject(it) }.map {
+                    Candidate(it.getString("text"), if (it.has("note")) it.getString("note") else null)
+                }
+            }.orEmpty()
+            val syllables = obj.optJSONArray("syllables")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
+            return EngineState(
+                edits, obj.optBoolean("composing"), obj.optString("preedit"), candidates, syllables,
+                obj.optString("syllable").ifEmpty { null },
+                obj.optString("space").ifEmpty { null }, obj.optString("enter").ifEmpty { null },
+            )
         }
     }
 }
 
-/** Copies the engines' data from the APK's assets to internal storage, once
- *  per data version; native code reads plain files. */
+/** Copies the keyboard's resources from the APK's assets to internal storage,
+ *  once per data version; native code reads plain files. */
 object EngineData {
-    private val parts = listOf("RimeData", "AzooKeyDictionary")
-
     fun install(context: Context): File {
         val dir = File(context.filesDir, "engine")
         val version = context.assets.open("engine/VERSION").bufferedReader().use { it.readText().trim() }
         val marker = File(dir, "VERSION")
         if (marker.exists() && marker.readText().trim() == version) return dir
-        dir.mkdirs()
-        for (part in parts) {
-            File(dir, part).deleteRecursively()
-            copy(context, "engine/$part", File(dir, part))
-        }
+        dir.deleteRecursively()
+        copy(context, "engine", dir)
         marker.writeText(version)
         return dir
     }

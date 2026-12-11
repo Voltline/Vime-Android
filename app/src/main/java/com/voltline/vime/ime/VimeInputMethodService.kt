@@ -44,11 +44,11 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        if (!restarting) controller.reset()
+        if (!restarting) controller.startInput()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        controller.reset()
+        controller.finishInput()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         super.onFinishInputView(finishingInput)
     }
