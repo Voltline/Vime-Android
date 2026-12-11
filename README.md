@@ -4,6 +4,8 @@
 
 # Vime for Android
 
+**简体中文** | [繁體中文](docs/i18n/README.zh-Hant.md) | [English](docs/i18n/README.en.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md)
+
 ![Status](https://img.shields.io/badge/status-%E5%BC%80%E5%8F%91%E4%B8%AD-orange) ![Platform](https://img.shields.io/badge/platform-Android%209%2B-3DDC84?logo=android&logoColor=white) ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF) ![Engine](https://img.shields.io/badge/engine-Swift%20%2B%20JNI-orange) ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-green)
 
 </div>
@@ -16,9 +18,9 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 
 - **中文**：全拼和九宫格，支持整句输入、简拼和未打完音节的补全；九宫格主界面与展开候选左栏均列出可选音节，点选即可锁定拼音。
 - **日语**：罗马字全键盘，或假名九宫格（点按あ段，上下左右滑动输入其他段），带 `↶` 回退、`゛゜小` 修饰和 `→` 结束连打键。
-- **英文直输与防误触**：点 `中 / A` 切换中英（带快打防误触判定），上滑语言键在中文和日语之间切换。
+- **英文直输与防误触**：点 `中 / A` 切换中英（带快打防误触判定），支持句首自动大写与双空格自动句号；上滑语言键在中文和日语之间切换。
 - **点击纠偏与触控校准**：26 键中/日文支持结合拼音/罗马字先验的邻键纠偏与逐键触控偏移校准，行为与 iOS 版一致。
-- **数字页**可选九宫格或全键盘；字母上滑输入符号，横滑按键或长按空格拖动可以移动光标。
+- **数字页与手势**：数字页可选九宫格或全键盘，数字左栏支持自定义符号；字母上滑输入符号，横滑按键或长按空格拖动可以移动光标。
 
 ### 转换与候选
 
@@ -29,35 +31,38 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 - **简繁切换**：点工具栏上的「简 / 繁」按钮，简繁转换由 OpenCC 完成。
 - **本机学习**：选过的词会排得更靠前；长按候选可以逐字选取，或删除这条学习记录。
 
-### 效率工具
+### 效率工具与人体工学
 
-- **剪贴板历史**（默认关闭）：保留最近 24 小时复制的文字，只存在本机。
-- **文本编辑面板**：用方向键、跳词和行首行尾移动光标，复制、剪切和粘贴。
-- **符号面板**：分类符号、Emoji 和颜文字，第一页是当前输入语言的常用符号，自动记住每个表情上次选择的肤色。
-- **快捷设置**：点左上角 Vime 标志，可以切换键盘布局、数字布局和输入语言，调节按键声音和振动。
+- **单手模式与键盘高度**：竖屏支持靠左/靠右单手模式与一键恢复全宽，键盘高度支持 85%–120% 连续调节（自动吸附 100%）。
+- **剪贴板历史**（默认关闭）：保留最近 24 小时复制的文字与手动固定的条目，只存在本机。
+- **文本编辑面板**：用方向键、跳词和行首行尾移动光标，支持粘贴与快捷删除。
+- **符号与表情面板**：分类符号、Emoji 和颜文字，自动记住每个表情上次选择的肤色。
+- **快捷设置**：点左上角 Vime 标志，可快速切换主题、键盘布局、单手模式、键盘高度、数字布局、输入语言以及声音和振动。
 
 ### 主 App
 
-- 「试打」「定制」「设置」三个标签页：启用引导和试打框、键盘外观，以及各项输入设置。
+- 「试打」「定制」「设置」三个标签页，配备夜空视觉背景与五种界面语言（简体中文、繁體中文、日本語、English、한국어）。
+- **首启 4 步引导与跟打练习**：引导启用与切换键盘，内置中/日文交互式跟打练习卡片。
+- **进阶定制**：内置皮肤编辑器（支持 `.vimeskin` 导入导出与实时预览）、自定义 `.ttf`/`.otf` 字体、26 键上滑符号自定义与数字左栏符号编辑。
+- **词库、备份与隐私**：支持用户词典（增删与文本导入）、学习记录查看/忘记与清除、设置 JSON 备份/恢复以及完整隐私政策页。
 
 ## 尚未支持
 
-- 双拼、五笔、注音、仓颉、速成、粤拼和韩语输入。
-- 自定义皮肤、字体，以及用户词典的导入导出。
-- 单手模式、键盘高度调节、滑行输入与横屏/平板专用布局（详见 [docs/UIAlignmentPlan.md](docs/UIAlignmentPlan.md)）。
+- 双拼、五笔、注音、仓颉、速成、粤拼和韩语键盘布局（引擎已共享，详见 [docs/UIAlignmentPlan.md](docs/UIAlignmentPlan.md)）。
+- 英文滑行输入、横屏与平板专用布局、多套按键声音方案与振动风格。
 
 ## 安装与启用
 
 测试版安装包可在 Releases 或本地构建获取（见「开发」），需要 Android 9（API 28）或更高版本（arm64-v8a）。
 
-1. 安装 APK 后打开 Vime，按「试打」页的引导在系统设置中启用 Vime 键盘。
+1. 安装 APK 后打开 Vime，按引导在系统设置中启用 Vime 键盘。
 2. 在任意输入框切换输入法，选择「Vime」。
 
 ## 常用操作
 
 | 操作 | 行为 |
 | --- | --- |
-| 空格 | 选择第一个候选；没有输入中的文字时输入空格 |
+| 空格 | 选择第一个候选；没有输入中的文字时输入空格（英文双击输入句号） |
 | 回车 / 确认 | 输入打出的字母或假名；没有输入中的文字时执行输入框的回车动作 |
 | 点击候选 | 确认该候选；分段时后段继续保持转换状态 |
 | 长按候选 | 逐字选取，或删除这条学习记录 |
@@ -83,7 +88,7 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 | `engine/Platform` | `EngineHost.swift` 为安卓驱动输入会话；`AndroidFoundation.swift` 补齐安卓上缺少的 Foundation 接口 |
 | `engine/Sources/AndroidShims` | 代替 VimeCore 引用的 Apple 框架（含基于 `VimeMLRuntime` 的 `CoreML` shim 与接入 `logcat` 的 `os.Logger`） |
 | `scripts/` | 同步 Vime 源码与资源、转换 VimeML 模型（`convert_vimeml.py`）、构建引擎、安装到模拟器 |
-| `spike/` | 最初的交叉编译验证 |
+| `docs/` | 功能与 UI 对齐计划（`UIAlignmentPlan.md`）及多语言 README（`docs/i18n/`） |
 
 `jni.c` 把 Swift 的主队列接到安卓主线程的 Looper 上，输入会话和 iOS 一样在主线程运行。
 
@@ -99,7 +104,7 @@ scripts/sync_assets.sh      # Rime 数据、azooKey 词典、词表与 VimeML �
 scripts/install.sh          # 安装到正在运行的模拟器并选中 Vime
 ```
 
-`../Vime-port` 存在时，`sync_vime_shared.sh` 从它读取（一个 Vime worktree，放着安卓需要、Vime 尚未合并的改动），否则读 `../Vime`。
+`../Vime-port` 存在时，`sync_vime_shared.sh` 从它读取，否则读 `../Vime`。
 
 `sync_assets.sh` 会在本地 `vendor/vimeml-models/` 缓存转换后的 `.vimeml` 权重；若缓存不存在且 `../VimeML-kvbatch4`（或 `VIMEML_ROOT` 指定的目录）存在源权重，会自动调用 `scripts/convert_vimeml.py` 转换中文 v2 与日文 v6 模型并打包进 App 资源。
 
