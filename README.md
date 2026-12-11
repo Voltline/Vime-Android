@@ -1,48 +1,105 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/Voltline/Vime/main/site/static/logo.svg" width="128" height="128" alt="Vime">
+
 # Vime for Android
 
-Android client of [Vime](https://github.com/Voltline/Vime). Work in progress.
+![Status](https://img.shields.io/badge/status-%E5%BC%80%E5%8F%91%E4%B8%AD-orange) ![Platform](https://img.shields.io/badge/platform-Android%209%2B-3DDC84?logo=android&logoColor=white) ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF) ![Engine](https://img.shields.io/badge/engine-Swift%20%2B%20JNI-orange) ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-green)
 
-- `engine/`: libVimeEngine.so. Vime's own input sessions (the iOS keyboard's
-  `Shared/` code: ranking, corrections, learning, next-word suggestions) on
-  Rime and azooKey, behind a C interface and JNI.
-  - `Sources/VimeCore` is copied from Vime's `Shared/` (git-ignored, see below).
-  - `Platform/EngineHost.swift` drives the sessions for Android;
-    `Platform/AndroidFoundation.swift` fills Foundation gaps on Android.
-  - `Sources/AndroidShims` stand in for the Apple frameworks VimeCore imports.
-  - `jni.c` also hooks Swift's main queue into Android's main Looper, since
-    the sessions run on the main actor as on iOS.
-- `app/`: the keyboard (InputMethodService + Compose): Chinese and Japanese,
-  26 keys and nine keys (Japanese: kana flick). Keys go to the session; the
-  app applies the edits it returns.
-- `spike/EngineProbe`: the first cross-compile check.
+</div>
 
-Not yet: the on-device language models (iOS uses Core ML; on Android the
-sessions fall back to dictionary ranking), settings, symbols and English.
+Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端，一款完全离线的中日英输入法，目前仍在开发中。它和 iOS 版共用同一套输入引擎：iOS 键盘的 `Shared/` 代码（排序、纠错、学习、联想）交叉编译成 `libVimeEngine.so`，通过 JNI 供安卓键盘调用；中文输入基于 [librime](https://github.com/rime/librime)，假名汉字转换基于 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。键盘界面用 Jetpack Compose 编写，外观和手势以 iOS 版源码为准逐项对齐。转换、纠错、学习和联想都在本机完成，App 不申请网络权限。
 
-## Build
+## 亮点
 
-Needs the Vime checkout next to this repo, JDK 21, Android SDK (platform 37.1, NDK r30) and Swift 6.4.3 with the Swift SDK for Android.
+### 输入
 
+- **中文**：全拼和九宫格，支持整句输入、简拼和未打完音节的补全；九宫格左栏列出可选音节，点选即可锁定拼音。
+- **日语**：罗马字全键盘，或假名九宫格（点按あ段，上下左右滑动输入其他段），带 `↶` 回退、`゛゜小` 修饰和 `→` 结束连打键。
+- **英文直输**：点 `中 / A` 切换中英，上滑语言键在中文和日语之间切换。
+- **数字页**可选九宫格或全键盘；字母上滑输入符号，横滑按键或长按空格拖动可以移动光标。
+
+### 转换与候选
+
+- **整句与分段转换**：展开候选后用「缩短 / 延长 / 整句」调整前段范围，确认前段后继续转换后段。
+- **实时转换**（ライブ変換，默认关闭）和**日语中用拼音查词**（中日混输），行为与 iOS 版一致。
+- **纠错与模糊音**：邻键误触、字母顺序打反、漏打或多打一个字母都能找到想要的词；平翘舌、前后鼻音和 n/l 等模糊音可分别开启。
+- **简繁切换**：点工具栏上的「简 / 繁」按钮，简繁转换由 OpenCC 完成。
+- **本机学习**：选过的词会排得更靠前；长按候选可以逐字选取，或删除这条学习记录。
+
+### 效率工具
+
+- **剪贴板历史**（默认关闭）：保留最近 24 小时复制的文字，只存在本机。
+- **文本编辑面板**：用方向键、跳词和行首行尾移动光标，复制、剪切和粘贴。
+- **符号面板**：分类符号、Emoji 和颜文字，第一页是当前输入语言的常用符号。
+- **快捷设置**：点左上角 Vime 标志，可以切换键盘布局、数字布局和输入语言，调节按键声音和振动。
+
+### 主 App
+
+- 「试打」「定制」「设置」三个标签页：启用引导和试打框、键盘外观，以及各项输入设置。
+
+## 尚未支持
+
+- **端侧语言模型**：iOS 版用 Core ML 模型结合上文重排候选；安卓版正在接入，目前候选按词典排序。
+- 双拼、五笔、注音、仓颉、速成、粤拼和韩语输入。
+- 自定义皮肤、字体，以及用户词典的导入导出。
+
+## 安装与启用
+
+目前没有发布安装包，需要从源码构建（见「开发」）。需要 Android 9（API 28）或更高版本。
+
+1. 安装 APK 后打开 Vime，按「试打」页的引导在系统设置中启用 Vime 键盘。
+2. 在任意输入框切换输入法，选择「Vime」。
+
+## 常用操作
+
+| 操作 | 行为 |
+| --- | --- |
+| 空格 | 选择第一个候选；没有输入中的文字时输入空格 |
+| 回车 / 确认 | 输入打出的字母或假名；没有输入中的文字时执行输入框的回车动作 |
+| 点击候选 | 确认该候选；分段时后段继续保持转换状态 |
+| 长按候选 | 逐字选取，或删除这条学习记录 |
+| 九宫格点按 / 滑动 | 点按输入あ段，上下左右滑动输入其他段 |
+| 字母上滑、横滑按键、长按空格拖动 | 输入符号、移动光标 |
+| 上滑退格 | 清空当前输入或这一行 |
+| `简` / `繁` | 中文模式下切换简体和繁体 |
+| 左上角 Vime 标志 | 快捷设置 |
+
+## 隐私
+
+- 转换、纠错、排序、联想和学习都在设备上完成；App 不申请网络权限，不上传输入内容或剪贴板。
+- 完整说明见 Vime 的[隐私政策](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)。
+
+## 项目结构
+
+| 目录 | 内容 |
+| --- | --- |
+| `app/` | 安卓 App 与键盘（InputMethodService + Jetpack Compose）：按键交给引擎，再把引擎返回的编辑应用到输入框 |
+| `engine/` | `libVimeEngine.so`：Vime 的输入会话，经 C 接口和 JNI 提供给安卓 |
+| `engine/Sources/VimeCore` | 从 Vime 的 `Shared/` 复制而来（不入库，见「开发」） |
+| `engine/Platform` | `EngineHost.swift` 为安卓驱动输入会话；`AndroidFoundation.swift` 补齐安卓上缺少的 Foundation 接口 |
+| `engine/Sources/AndroidShims` | 代替 VimeCore 引用的 Apple 框架 |
+| `scripts/` | 同步 Vime 源码与资源、构建引擎、安装到模拟器 |
+| `spike/` | 最初的交叉编译验证 |
+
+`jni.c` 把 Swift 的主队列接到安卓主线程的 Looper 上，输入会话和 iOS 一样在主线程运行。
+
+## 开发
+
+需要把 Vime 仓库放在本仓库旁边，并准备 JDK 21、Android SDK（platform 37.1、NDK r30），以及 Swift 6.4.3 和 Swift SDK for Android。
+
+```bash
+scripts/sync_vime_rime.sh   # 从 ../Vime 同步 vendor/VimeRime，并打上安卓补丁
+scripts/sync_vime_shared.sh # 从 Vime 的 Shared/ 同步 engine/Sources/VimeCore
+scripts/build_engine.sh     # 构建 libVimeEngine.so，输出到 app/src/main/jniLibs
+scripts/sync_assets.sh      # Rime 数据、azooKey 词典和词表 → App 资源
+scripts/install.sh          # 安装到正在运行的模拟器并选中 Vime
 ```
-scripts/sync_vime_rime.sh   # vendor/VimeRime from ../Vime, with Android fixes
-scripts/sync_vime_shared.sh # engine/Sources/VimeCore from Vime's Shared/
-scripts/build_engine.sh     # libVimeEngine.so → app/src/main/jniLibs
-scripts/sync_assets.sh      # Rime data, azooKey dictionary, lexicons → app assets
-scripts/install.sh          # APK on the running emulator, Vime selected
-```
 
-`sync_vime_shared.sh` reads `../Vime-port` when it exists (a Vime worktree
-with changes Android needs that Vime has not merged yet), else `../Vime`.
+`../Vime-port` 存在时，`sync_vime_shared.sh` 从它读取（一个 Vime worktree，放着安卓需要、Vime 尚未合并的改动），否则读 `../Vime`。
 
-## Spike result (2026-12-11)
+librime 交叉编译需要两处修补，`sync_vime_rime.sh` 会自动打上：Boost 补上 `boost/config/platform/linux.hpp`；LevelDB 的 `HAVE_FULLFSYNC` 只在 Apple 平台开启，其他平台改用 `fdatasync`。
 
-librime (Vime's vendored copy) and azooKey cross-compile with Swift 6.4.3 + the Swift SDK for Android (NDK r30) and give the same candidates on an Android 16 (API 36) arm64 emulator as on macOS. Two fixes were needed in Vime's vendored sources, applied to the git-ignored copy in `spike/VimeRime` (rsync of `Vime/Dependencies/VimeRime`):
+## 许可与致谢
 
-- Boost: add `boost/config/platform/linux.hpp` (Vime keeps only the headers Apple targets reach).
-- LevelDB `port/port_config.h`: `HAVE_FULLFSYNC` only on Apple; `fdatasync` elsewhere.
-
-Build: `swift build -c release --swift-sdk swift-6.4.3-RELEASE_android --triple aarch64-unknown-linux-android28 --static-swift-stdlib` with `ANDROID_NDK_HOME` set.
-
-## License
-
-GPL-3.0-or-later, like Vime. librime, azooKey and their data keep their own licenses; see the Vime repository's notices.
+Vime for Android 以 [GPL-3.0-or-later](LICENSE) 许可发布，与 Vime 相同。中文输入使用 [librime](https://github.com/rime/librime) 和 [OpenCC](https://github.com/BYVoid/OpenCC)，假名汉字转换使用 [AzooKeyKanaKanjiConverter](https://github.com/azooKey/AzooKeyKanaKanjiConverter)；它们及其数据保留各自的许可，详见 Vime 仓库的[第三方声明](https://github.com/Voltline/Vime/blob/main/Shared/Resources/ThirdPartyNotices.txt)。
