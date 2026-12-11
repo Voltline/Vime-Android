@@ -1,0 +1,227 @@
+package com.voltline.vime.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import java.util.Locale
+
+enum class AppLocale(val code: String, val label: String) {
+    System("system", "跟随系统"),
+    ZhHans("zh-Hans", "简体中文"),
+    ZhHant("zh-Hant", "繁體中文"),
+    Japanese("ja", "日本語"),
+    English("en", "English"),
+    Korean("ko", "한국어");
+
+    companion object {
+        fun fromCode(code: String?): AppLocale = entries.firstOrNull { it.code == code } ?: System
+    }
+}
+
+val LocalAppLocale = staticCompositionLocalOf { AppLocale.ZhHans }
+
+fun resolveAppLocale(locale: AppLocale): AppLocale {
+    if (locale != AppLocale.System) return locale
+    val sys = Locale.getDefault()
+    return when (sys.language) {
+        "ja" -> AppLocale.Japanese
+        "ko" -> AppLocale.Korean
+        "en" -> AppLocale.English
+        "zh" -> if (sys.script == "Hant" || sys.country in setOf("TW", "HK", "MO")) AppLocale.ZhHant else AppLocale.ZhHans
+        else -> AppLocale.ZhHans
+    }
+}
+
+@Composable
+fun ProvideAppStrings(locale: AppLocale, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAppLocale provides resolveAppLocale(locale), content = content)
+}
+
+/** Translates a Simplified Chinese UI string into the active app language. */
+@Composable
+fun tr(zhHans: String): String = translate(zhHans, LocalAppLocale.current)
+
+fun translate(zhHans: String, locale: AppLocale): String {
+    if (locale == AppLocale.ZhHans || zhHans.isEmpty()) return zhHans
+    val entry = i18nTable[zhHans] ?: return zhHans
+    return when (locale) {
+        AppLocale.ZhHant -> entry.zhHant
+        AppLocale.Japanese -> entry.ja
+        AppLocale.English -> entry.en
+        AppLocale.Korean -> entry.ko
+        else -> zhHans
+    }
+}
+
+private data class I18nEntry(val zhHant: String, val ja: String, val en: String, val ko: String)
+
+private fun t(zhHant: String, ja: String, en: String, ko: String) = I18nEntry(zhHant, ja, en, ko)
+
+private val i18nTable: Map<String, I18nEntry> = mapOf(
+    // Tabs & Navigation
+    "试打" to t("試打", "試し打ち", "Try", "연습"),
+    "定制" to t("自訂", "デザイン", "Customize", "꾸미기"),
+    "设置" to t("設定", "設定", "Settings", "설정"),
+    "返回" to t("返回", "戻る", "Back", "뒤로"),
+    "输入法" to t("輸入法", "入力方式", "Input Methods", "입력 방식"),
+    "转换与联想" to t("轉換與聯想", "変換と予測", "Conversion & Prediction", "변환 및 추천"),
+    "手感与布局" to t("手感與佈局", "操作感と配列", "Feel & Layout", "키감 및 배열"),
+    "剪贴板" to t("剪貼簿", "クリップボード", "Clipboard", "클립보드"),
+    "皮肤编辑器" to t("外觀編輯器", "スキン編集", "Skin Editor", "스킨 편집기"),
+    "自定义字体" to t("自訂字體", "カスタムフォント", "Custom Fonts", "사용자 글꼴"),
+    "用户词典" to t("使用者詞典", "ユーザー辞書", "User Dictionary", "사용자 사전"),
+    "学习记录" to t("學習紀錄", "学習履歴", "Learned Words", "학습 기록"),
+    "按键上滑自定义" to t("按鍵上滑自訂", "フリック記号編集", "Swipe Symbols", "위로 스와이프 기호"),
+    "数字左栏符号" to t("數字左欄符號", "数字左列の記号", "Number Rail Symbols", "숫자 좌측 기호"),
+    "界面语言" to t("介面語言", "表示言語", "App Language", "앱 언어"),
+    "备份与恢复" to t("備份與還原", "バックアップと復元", "Backup & Restore", "백업 및 복원"),
+    "学习与隐私" to t("學習與隱私", "学習とプライバシー", "Learning & Privacy", "학습 및 개인정보"),
+    "隐私政策" to t("隱私權政策", "プライバシーポリシー", "Privacy Policy", "개인정보 처리방침"),
+    "完整隐私政策" to t("完整隱私權政策", "プライバシーポリシー全文", "Full Privacy Policy", "전체 개인정보 처리방침"),
+    "启用指南" to t("啟用指南", "有効化ガイド", "Setup Guide", "활성화 안내"),
+    "关于 Vime" to t("關於 Vime", "Vime について", "About Vime", "Vime 정보"),
+    "开源许可" to t("開源授權", "ライセンス", "Open Source Licenses", "오픈소스 라이선스"),
+    "跟随系统" to t("跟隨系統", "システムに従う", "Follow System", "시스템 설정 따르기"),
+
+    // Typing & Practice
+    "还没启用 Vime" to t("尚未啟用 Vime", "Vime が有効になっていません", "Vime is not enabled", "Vime가 활성화되지 않았습니다"),
+    "还没切换到 Vime" to t("尚未切換到 Vime", "Vime に切り替わっていません", "Vime is not selected", "Vime가 선택되지 않았습니다"),
+    "在系统设置中启用 Vime 后再来试打" to t("在系統設定中啟用 Vime 後再來試打", "システム設定で Vime を有効にしてください", "Enable Vime in system settings first", "시스템 설정에서 Vime를 먼저 활성화하세요"),
+    "点输入框后，在导航栏的键盘按钮里选择 Vime" to t("點輸入框後，在導覽列的鍵盤按鈕裡選擇 Vime", "入力欄をタップしてキーボード切替から Vime を選択", "Tap the field and pick Vime from the keyboard switcher", "입력란을 탭한 뒤 키보드 전환에서 Vime를 선택하세요"),
+    "去启用" to t("去啟用", "設定へ", "Enable", "활성화"),
+    "输入一段文字" to t("輸入一段文字", "文字を入力してみてください", "Type something here", "여기에 입력해 보세요"),
+    "试试输入 nihao" to t("試試輸入 nihao", "nihao と入力してみてください", "Try typing nihao", "nihao를 입력해 보세요"),
+    "试试输入 nihongo" to t("試試輸入 nihongo", "nihongo と入力してみてください", "Try typing nihongo", "nihongo를 입력해 보세요"),
+    "清空" to t("清除", "クリア", "Clear", "지우기"),
+    "切换键盘" to t("切換鍵盤", "キーボード切替", "Switch", "키보드 전환"),
+    "跟打练习" to t("跟打練習", "入力練習", "Typing Practice", "타자 연습"),
+    "✓ 已完成" to t("✓ 已完成", "✓ 完了", "✓ Done", "✓ 완료"),
+    "换一句" to t("換一句", "次の例文", "Next", "다음 문장"),
+    "键位速查" to t("鍵位速查", "キー操作ガイド", "Quick Reference", "키 조작 안내"),
+    "空格" to t("空白鍵", "スペース", "Space", "스페이스"),
+    "回车" to t("換行鍵", "確定 / 改行", "Return", "엔터"),
+    "输入第一个候选" to t("輸入第一個候選", "先頭候補を確定", "Commit first candidate", "첫 번째 후보 확정"),
+    "输入打出的字母，再按换行" to t("輸入打出的字母，再按換行", "入力文字を確定、もう一度で改行", "Commit raw letters, press again for newline", "입력한 알파벳 확정, 다시 누르면 줄바꿈"),
+    "切换简体与繁体" to t("切換簡體與繁體", "簡体字と繁体字を切替", "Toggle Simplified / Traditional", "간체/번체 전환"),
+    "切换中文与英文" to t("切換中文與英文", "中国語と英語を切替", "Toggle Chinese / English", "중국어/영어 전환"),
+    "切换平假名与片假名" to t("切換平假名與片假名", "ひらがなとカタカナを切替", "Toggle Hiragana / Katakana", "히라가나/가타카나 전환"),
+    "切换日语与英文" to t("切換日語與英文", "日本語と英語を切替", "Toggle Japanese / English", "일본어/영어 전환"),
+
+    // First launch
+    "跳过" to t("略過", "スキップ", "Skip", "건너뛰기"),
+    "欢迎使用 Vime" to t("歡迎使用 Vime", "Vime へようこそ", "Welcome to Vime", "Vime에 오신 것을 환영합니다"),
+    "完全离线的端侧中日英输入法。\n内置中文 v2 与日文 v6 语言模型，不申请网络权限，输入内容始终留在本机。" to t(
+        "完全離線的端側中日英輸入法。\n內建中文 v2 與日文 v6 語言模型，不申請網路權限，輸入內容始終留在本機。",
+        "完全オフラインの中・日・英キーボード。\n端末内言語モデルを搭載し、ネットワーク権限は一切使用しません。",
+        "A completely offline Chinese, Japanese & English keyboard.\nPowered by on-device language models with zero network permissions.",
+        "완전 오프라인 중·일·영 키보드입니다.\n온디바이스 언어 모델을 내장했으며 네트워크 권한을 요청하지 않습니다."
+    ),
+    "第 2 步 · 启用键盘" to t("第 2 步 · 啟用鍵盤", "ステップ 2 · キーボードを有効化", "Step 2 · Enable Keyboard", "2단계 · 키보드 활성화"),
+    "在系统设置中打开 Vime" to t("在系統設定中開啟 Vime", "システム設定で Vime をオンにする", "Turn on Vime in System Settings", "시스템 설정에서 Vime 켜기"),
+    "点击下方按钮前往系统「屏幕键盘」列表并启用 Vime。" to t("點擊下方按鈕前往系統「螢幕鍵盤」列表並啟用 Vime。", "下のボタンからシステム設定を開き、Vime を有効にしてください。", "Tap below to open system keyboard settings and enable Vime.", "아래 버튼을 눌러 시스템 키보드 설정에서 Vime를 활성화하세요."),
+    "前往系统设置" to t("前往系統設定", "システム設定を開く", "Open System Settings", "시스템 설정 열기"),
+    "✓ 已启用" to t("✓ 已啟用", "✓ 有効済み", "✓ Enabled", "✓ 활성화됨"),
+    "第 3 步 · 切换键盘" to t("第 3 步 · 切換鍵盤", "ステップ 3 · キーボードを切替", "Step 3 · Switch Keyboard", "3단계 · 키보드 전환"),
+    "将当前输入法切到 Vime" to t("將目前輸入法切到 Vime", "入力方式を Vime に切り替える", "Switch input method to Vime", "입력 방식을 Vime로 전환"),
+    "在系统输入法选择器中选中「Vime」。" to t("在系統輸入法選擇器中選中「Vime」。", "キーボード選択ダイアログから「Vime」を選んでください。", "Select Vime in the system input method picker.", "시스템 입력기 선택 창에서 Vime를 선택하세요."),
+    "打开输入法选择器" to t("開啟輸入法選擇器", "入力方式の選択を開く", "Open Keyboard Picker", "입력기 선택기 열기"),
+    "✓ 已切换为 Vime" to t("✓ 已切換為 Vime", "✓ Vime を選択済み", "✓ Vime Selected", "✓ Vime 선택됨"),
+    "准备就绪，来打一句试试" to t("準備就緒，來打一句試試", "準備完了！試しに打ってみましょう", "All Set — Try Typing", "준비 완료! 한번 입력해 보세요"),
+    "继续" to t("繼續", "次へ", "Continue", "계속"),
+    "开始使用 Vime" to t("開始使用 Vime", "Vime をはじめる", "Start Using Vime", "Vime 시작하기"),
+
+    // Customize
+    "内置主题" to t("內建主題", "標準テーマ", "Built-in Themes", "기본 테마"),
+    "进阶定制" to t("進階自訂", "詳細カスタマイズ", "Advanced Customization", "고급 사용자 지정"),
+    "皮肤编辑器与 .vimeskin" to t("外觀編輯器與 .vimeskin", "スキン編集と .vimeskin", "Skin Editor & .vimeskin", "스킨 편집기 및 .vimeskin"),
+    "按键上滑符号" to t("按鍵上滑符號", "上フリック記号", "Swipe-Up Symbols", "위로 스와이프 기호"),
+    "已启用" to t("已啟用", "有効", "Active", "사용 중"),
+    "系统默认" to t("系統預設", "システム標準", "System Default", "시스템 기본값"),
+    "默认" to t("預設", "標準", "Default", "기본값"),
+    "主题也可在键盘左上角的快捷设置中切换。" to t("主題也可在鍵盤左上角的快捷設定中切換。", "テーマはキーボード左上のクイック設定からも変更できます。", "Themes can also be switched from the keyboard's quick settings.", "테마는 키보드 왼쪽 상단 빠른 설정에서도 변경할 수 있습니다."),
+
+    // Settings overview
+    "键盘运行正常" to t("鍵盤運作正常", "キーボードは有効です", "Keyboard Ready", "키보드 준비 완료"),
+    "已启用，尚未切换" to t("已啟用，尚未切換", "有効済み・未切替", "Enabled, Not Selected", "활성화됨 · 미선택"),
+    "还没启用键盘" to t("尚未啟用鍵盤", "キーボードが無効です", "Keyboard Not Enabled", "키보드 비활성화"),
+    "Vime 已在系统键盘列表中" to t("Vime 已在系統鍵盤列表中", "Vime はシステムキーボードに登録済みです", "Vime is registered in system keyboards", "Vime가 시스템 키보드 목록에 있습니다"),
+    "在系统设置中启用 Vime" to t("在系統設定中啟用 Vime", "システム設定で Vime を有効化", "Enable Vime in system settings", "시스템 설정에서 Vime 활성화"),
+    "打开设置" to t("開啟設定", "設定を開く", "Open", "열기"),
+    "更多设置" to t("更多設定", "その他の設定", "More Settings", "추가 설정"),
+    "词库与工具" to t("詞庫與工具", "辞書とツール", "Dictionaries & Tools", "사전 및 도구"),
+    "下一词联想 开" to t("下一詞聯想 開", "予測変換 オン", "Predictions On", "다음 단어 추천 켜짐"),
+    "下一词联想 关" to t("下一詞聯想 關", "予測変換 オフ", "Predictions Off", "다음 단어 추천 꺼짐"),
+    "历史记录已开启" to t("歷史紀錄已開啟", "履歴オン", "History On", "기록 켜짐"),
+    "历史记录已关闭" to t("歷史紀錄已關閉", "履歴オフ", "History Off", "기록 꺼짐"),
+
+    // Input methods & Conversion
+    "输入语言" to t("輸入語言", "入力言語", "Input Language", "입력 언어"),
+    "键盘打开时的语言" to t("鍵盤開啟時的語言", "起動時の言語", "Default Language", "기본 언어"),
+    "中文" to t("中文", "中国語", "Chinese", "중국어"),
+    "日语" to t("日語", "日本語", "Japanese", "일본어"),
+    "英文" to t("英文", "英語", "English", "영어"),
+    "布局" to t("佈局", "レイアウト", "Layout", "배열"),
+    "全拼" to t("全拼", "フルピンイン", "Full Pinyin", "전체 병음"),
+    "九键" to t("九鍵", "9キー", "9-Key", "9키"),
+    "罗马字" to t("羅馬字", "ローマ字", "Romaji", "로마자"),
+    "假名九宫格" to t("假名九宮格", "かな12キー", "Kana 12-Key", "가나 12키"),
+    "繁体中文" to t("繁體中文", "繁体字中国語", "Traditional Chinese", "중국어 번체"),
+    "所有语言" to t("所有語言", "すべての言語", "All Languages", "모든 언어"),
+    "下一词联想" to t("下一詞聯想", "次単語予測", "Next-Word Suggestions", "다음 단어 추천"),
+    "智能排序" to t("智慧排序", "スマート並び替え", "Smart Ranking", "스마트 정렬"),
+    "用本地模型调整候选顺序" to t("用本機模型調整候選順序", "端末内モデルで候補順を最適化", "Reorder candidates with on-device model", "온디바이스 모델로 후보 순서 최적화"),
+    "实时转换" to t("即時轉換", "ライブ変換", "Live Conversion", "실시간 변환"),
+    "退格撤销转换" to t("退格復原轉換", "Backspace で変換取消", "Undo Conversion on Backspace", "백스페이스로 변환 취소"),
+    "用拼音查词" to t("用拼音查詞", "ピンインで日本語検索", "Pinyin Lookup in Japanese", "병음으로 일본어 검색"),
+    "空格宽度" to t("空白寬度", "スペース幅", "Space Width", "공백 너비"),
+    "半角" to t("半形", "半角", "Half-width", "반각"),
+    "全角" to t("全形", "全角", "Full-width", "전각"),
+    "句读点" to t("句讀點", "句読点", "Punctuation", "문장 부호"),
+    "上滑输入全角符号" to t("上滑輸入全形符號", "上フリックで全角記号", "Full-width Swipe Symbols", "위로 스와이프 전각 기호"),
+    "上滑输入中文标点" to t("上滑輸入中文標點", "上フリックで中国語記号", "Chinese Swipe Punctuation", "위로 스와이프 중국어 문장부호"),
+    "句首自动大写" to t("句首自動大寫", "文頭を自動大文字", "Auto-Capitalize", "문장 첫 글자 자동 대문자"),
+    "双空格输入句号" to t("雙空白輸入句號", "スペース2回でピリオド", "Double-Space Period", "스페이스 두 번으로 마침표"),
+
+    // Feel & Layout
+    "按键反馈" to t("按鍵回饋", "キーフィードバック", "Key Feedback", "키 피드백"),
+    "按键声音" to t("按鍵聲音", "キー音", "Key Sound", "키 소리"),
+    "振动强度" to t("震動強度", "バイブレーション強度", "Haptic Strength", "진동 세기"),
+    "数字布局" to t("數字佈局", "数字配列", "Number Layout", "숫자 배열"),
+    "九宫格" to t("九宮格", "テンキー", "9-Key Pad", "9키"),
+    "全键盘" to t("全鍵盤", "フル配列", "Full Row", "전체 배열"),
+    "单手模式" to t("單手模式", "片手モード", "One-Handed Mode", "한 손 모드"),
+    "关闭" to t("關閉", "オフ", "Off", "끄기"),
+    "靠左" to t("靠左", "左寄せ", "Left", "왼쪽"),
+    "靠右" to t("靠右", "右寄せ", "Right", "오른쪽"),
+    "键盘高度" to t("鍵盤高度", "キーボードの高さ", "Keyboard Height", "키보드 높이"),
+    "按键预览" to t("按鍵預覽", "キープレビュー", "Key Preview", "키 미리보기"),
+    "预览停留时间" to t("預覽停留時間", "プレビュー表示時間", "Preview Dwell Time", "미리보기 유지 시간"),
+
+    // Backup, Privacy, Dictionary, Skins, Fonts
+    "导出设置备份" to t("匯出設定備份", "設定をバックアップ", "Export Settings Backup", "설정 백업 내보내기"),
+    "从备份恢复设置" to t("從備份還原設定", "バックアップから復元", "Restore from Backup", "백업에서 복원"),
+    "导出" to t("匯出", "書き出す", "Export", "내보내기"),
+    "导入" to t("匯入", "読み込む", "Import", "가져오기"),
+    "重置" to t("重設", "リセット", "Reset", "초기화"),
+    "恢复默认设置" to t("還原預設設定", "初期設定に戻す", "Reset to Defaults", "기본 설정으로 초기화"),
+    "本机学习数据" to t("本機學習資料", "端末内の学習データ", "On-Device Learning Data", "기기 내 학습 데이터"),
+    "清除本机学习与校准数据" to t("清除本機學習與校準資料", "学習履歴と補正データを消去", "Clear Learning & Calibration Data", "학습 및 보정 데이터 삭제"),
+    "清除" to t("清除", "消去", "Clear", "삭제"),
+    "新建皮肤" to t("新增外觀", "新しいスキンを作成", "New Skin", "새 스킨 만들기"),
+    "新建" to t("新增", "作成", "New", "만들기"),
+    "导入 .vimeskin" to t("匯入 .vimeskin", ".vimeskin を読み込む", "Import .vimeskin", ".vimeskin 가져오기"),
+    "系统默认字体" to t("系統預設字體", "システム標準フォント", "System Default Font", "시스템 기본 글꼴"),
+    "导入字体 (.ttf / .otf)" to t("匯入字體 (.ttf / .otf)", "フォントを読み込む (.ttf / .otf)", "Import Font (.ttf / .otf)", "글꼴 가져오기 (.ttf / .otf)"),
+    "中文词典" to t("中文詞典", "中国語辞書", "Chinese", "중국어 사전"),
+    "日语词典" to t("日語詞典", "日本語辞書", "Japanese", "일본어 사전"),
+    "添加词条" to t("新增詞條", "単語を追加", "Add Entry", "단어 추가"),
+    "添加" to t("新增", "追加", "Add", "추가"),
+    "删除" to t("刪除", "削除", "Delete", "삭제"),
+    "应用界面语言" to t("應用程式介面語言", "アプリの表示言語", "App Interface Language", "앱 표시 언어"),
+    "源代码" to t("原始碼", "ソースコード", "Source Code", "소스 코드"),
+    "剪贴板历史" to t("剪貼簿歷史", "クリップボード履歴", "Clipboard History", "클립보드 기록"),
+    "重新观看首启 4 步引导" to t("重新觀看首啟 4 步引導", "初期セットアップをもう一度見る", "Replay 4-Step Setup Guide", "초기 4단계 안내 다시 보기"),
+    "打开" to t("開啟", "開く", "Open", "열기"),
+    "去设置" to t("去設定", "設定へ", "Set up", "설정"),
+    "切换" to t("切換", "切替", "Switch", "전환"),
+)

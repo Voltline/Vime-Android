@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         prefs = KeyboardPrefs(this)
         setContent {
             val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            VimeApp(prefs, setup, dark)
+            VimeApp(prefs, setup, dark, initialPage = intent?.getStringExtra("open_page"))
         }
     }
 

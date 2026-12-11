@@ -138,6 +138,7 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "letterTapDone": { host.letterTapDone(argument); return "{}" }()
         case "calibrationBackspace": { host.calibrationBackspace(bulk: number != 0); return "{}" }()
         case "flushCalibration": { host.flushCalibration(); host.releaseModelTransientBuffers(); return "{}" }()
+        case "observeDocument": { host.observeDocument(argument); return "{}" }()
         case "releaseInactiveResources": { host.releaseInactiveResources(); return "{}" }()
         case "handleMemoryPressure": { host.handleMemoryPressure(); return "{}" }()
         default: "{}"

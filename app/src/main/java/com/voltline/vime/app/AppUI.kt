@@ -52,14 +52,14 @@ data class AppColors(
 /** A section's small title above its group (AppSectionTitle). */
 @Composable
 fun SectionTitle(text: String, colors: AppColors) {
-    Text(text, color = colors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+    Text(tr(text), color = colors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
 }
 
 /** A footnote under a group. */
 @Composable
 fun Footnote(text: String, colors: AppColors) {
-    Text(text, color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+    Text(tr(text), color = colors.secondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 }
 
 /** Rows on one rounded card, with hairlines between them. */
@@ -85,8 +85,8 @@ fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = colors.text, fontSize = 17.sp)
-            if (subtitle != null) Text(subtitle, color = colors.secondary, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(tr(title), color = colors.text, fontSize = 17.sp)
+            if (subtitle != null) Text(tr(subtitle), color = colors.secondary, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.width(12.dp))
         trailing()
@@ -97,7 +97,7 @@ fun SettingRow(
 @Composable
 fun LinkRow(title: String, colors: AppColors, value: String? = null, subtitle: String? = null, onClick: () -> Unit) {
     SettingRow(title, colors, subtitle, onClick) {
-        if (value != null) Text(value, color = colors.secondary, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        if (value != null) Text(tr(value), color = colors.secondary, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 180.dp))
         Spacer(Modifier.width(6.dp))
         Icon(KeyIcon.ChevronRight, colors.secondary.copy(alpha = 0.5f), 14.dp)
@@ -125,7 +125,7 @@ fun Segmented(options: List<String>, selected: Int, colors: AppColors, modifier:
                     .background(if (on) (if (colors.dark) Color(0xFF636366) else Color.White) else Color.Transparent)
                     .clickable { onSelect(index) },
                 contentAlignment = Alignment.Center,
-            ) { Text(title, color = colors.text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+            ) { Text(tr(title), color = colors.text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
         }
     }
 }
@@ -134,8 +134,8 @@ fun Segmented(options: List<String>, selected: Int, colors: AppColors, modifier:
 @Composable
 fun SegmentRow(title: String, colors: AppColors, options: List<String>, selected: Int, subtitle: String? = null, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(title, color = colors.text, fontSize = 17.sp)
-        if (subtitle != null) Text(subtitle, color = colors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(tr(title), color = colors.text, fontSize = 17.sp)
+        if (subtitle != null) Text(tr(subtitle), color = colors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(10.dp))
         Segmented(options, selected, colors, Modifier.fillMaxWidth(), onSelect)
     }
@@ -145,8 +145,8 @@ fun SegmentRow(title: String, colors: AppColors, options: List<String>, selected
 fun SliderRow(title: String, colors: AppColors, value: Float, label: String, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = colors.text, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            Text(label, color = colors.secondary, fontSize = 15.sp)
+            Text(tr(title), color = colors.text, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Text(tr(label), color = colors.secondary, fontSize = 15.sp)
         }
         Slider(value, onChange, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = colors.tint, inactiveTrackColor = colors.fill))
     }
@@ -160,8 +160,8 @@ fun Tile(title: String, detail: String, glyph: String, tint: Color, colors: AppC
             Text(glyph, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
-        Text(title, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(detail, color = colors.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(tr(title), color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(tr(detail), color = colors.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -169,7 +169,7 @@ fun Tile(title: String, detail: String, glyph: String, tint: Color, colors: AppC
 @Composable
 fun InfoBlock(title: String, colors: AppColors, vararg lines: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        for (line in lines) Text(line, color = colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)
+        Text(tr(title), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        for (line in lines) Text(tr(line), color = colors.secondary, fontSize = 14.sp, lineHeight = 20.sp)
     }
 }
