@@ -12,7 +12,7 @@ android {
         minSdk = 28
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1"
+        versionName = "0.1 beta 1"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {
@@ -21,7 +21,7 @@ android {
         release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
     }
     buildFeatures { compose = true; buildConfig = true }
-    androidResources { noCompress += listOf("bin", "louds", "binary", "txt", "yaml") }
+    androidResources { noCompress += listOf("bin", "louds", "binary", "txt", "yaml", "vimeml", "model") }
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
