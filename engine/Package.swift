@@ -6,6 +6,7 @@ import PackageDescription
 // small C interface, plus the JNI functions the app calls.
 // Stand-ins for the Apple frameworks VimeCore imports; see Sources/AndroidShims.
 let androidShims = ["os", "CoreGraphics", "Darwin", "CryptoKit", "Accelerate", "CoreML"]
+let plainShims = androidShims.filter { $0 != "CoreML" && $0 != "os" }
 
 let package = Package(
     name: "VimeEngine",
@@ -20,6 +21,22 @@ let package = Package(
                  revision: "d59a28e4c7ca049aef04f29a91eae9677a7753f2"),
     ],
     targets: [
+        .target(
+            name: "VimeMLRuntime",
+            path: "Sources/VimeMLRuntime",
+            publicHeadersPath: "include",
+            cxxSettings: [.unsafeFlags(["-O3"])]
+        ),
+        .target(
+            name: "os",
+            path: "Sources/AndroidShims/os",
+            linkerSettings: [.linkedLibrary("log", .when(platforms: [.android]))]
+        ),
+        .target(
+            name: "CoreML",
+            dependencies: ["VimeMLRuntime"],
+            path: "Sources/AndroidShims/CoreML"
+        ),
         .target(
             name: "VimeCore",
             dependencies: [
@@ -37,10 +54,11 @@ let package = Package(
                 "Host/KeyboardTextNavigation.swift",
             ],
             swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("MemberImportVisibility")]),
-    ] + androidShims.map { .target(name: $0, path: "Sources/AndroidShims/\($0)") } + [
+    ] + plainShims.map { .target(name: $0, path: "Sources/AndroidShims/\($0)") } + [
         .target(name: "VimeEngine", dependencies: ["VimeCore"],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "VimeEngineJNI", dependencies: ["VimeEngine"],
                 linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))]),
-    ]
+    ],
+    cxxLanguageStandard: .cxx17
 )

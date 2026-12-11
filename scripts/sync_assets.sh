@@ -21,9 +21,39 @@ rsync -a "$azookey/azooKey_emoji_dictionary_storage/EmojiDictionary/" "$bundle/E
 for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv ChineseEmojiHant.tsv \
          ChineseEmojiPinyin.tsv PinyinFalseFriends.tsv SupplementalLexicon.json OrthographyPreferences.json \
          EmojiCatalog.json KatakanaEnglish.tsv LearningExclusions.bin PredictionBlocklist.bin \
-         PredictionBlocklistJapanese.bin; do
+         PredictionBlocklistJapanese.bin \
+         VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
+         VimeLMManifestZhV2KVBatchV4-fp32kv.json VimeLMManifestJaKVBatchV4-fp32kv.json; do
     if [ -f "$res/$f" ]; then cp "$res/$f" "$out/"; else echo "skipped (not in $res): $f"; fi
 done
+
+# On-device VimeML language models (Chinese v2 + Japanese v6), converted to `.vimeml`
+# block-32 INT8 format and cached under vendor/vimeml-models/.
+model_cache=$root/vendor/vimeml-models
+vimeml_root=${VIMEML_ROOT:-$root/../VimeML-kvbatch4}
+vimeml_py=${VIMEML_PYTHON:-$vimeml_root/.venv/bin/python}
+mkdir -p "$model_cache"
+
+sync_vimeml_model() {
+    local pkg_name=$1
+    local src_dir=$2
+    local cached=$model_cache/$pkg_name/model.vimeml
+    if [ ! -f "$cached" ]; then
+        if [ -f "$src_dir/weights.pt" ] && [ -x "$vimeml_py" ]; then
+            echo "converting $pkg_name from $src_dir ..."
+            mkdir -p "$model_cache/$pkg_name"
+            "$vimeml_py" "$root/scripts/convert_vimeml.py" --input "$src_dir" --output "$cached"
+        else
+            echo "skipped VimeML model $pkg_name (no cached file and no source weights at $src_dir)"
+            return 0
+        fi
+    fi
+    mkdir -p "$out/$pkg_name"
+    cp "$cached" "$out/$pkg_name/model.vimeml"
+}
+
+sync_vimeml_model "TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc" "$vimeml_root/artifacts/releases/vimeml-zh-v2-20m-rs-p05/inference"
+sync_vimeml_model "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc" "$vimeml_root/artifacts/releases/vimeml-ja-v6-20m/inference"
 # The app copies assets to internal storage once per data version.
 echo "$(git -C "$vime" rev-parse --short HEAD)-$(date +%s)" > "$out/VERSION"
 du -sh "$out"
