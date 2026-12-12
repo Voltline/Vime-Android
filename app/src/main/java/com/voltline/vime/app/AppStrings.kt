@@ -943,7 +943,7 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "最多保留 10 个字体，请先删除不需要的字体" to t("最多保留 10 個字體，請先刪除不需要的字體", "フォントは 10 個まで保存できます。不要なフォントを先に削除してください", "You can keep up to 10 fonts. Delete one you don't need first.", "글꼴은 최대 10개까지 보관할 수 있습니다. 필요 없는 글꼴을 먼저 삭제하세요"),
     "%d 张" to t("%d 張", "%d 枚", "%d", "%d개"),
     // Full privacy policy (iOS PrivacyPolicyView)
-    "Vime 隐私政策" to t("Vime 隱私權政策", "Vime プライバシーポリシー", "Vime Privacy Policy", "Vime 개인정보 처리방침"),
+    "Vime for Android 隐私政策" to t("Vime for Android 隱私權政策", "Vime for Android プライバシーポリシー", "Vime for Android Privacy Policy", "Vime for Android 개인정보 처리방침"),
     "更新日期：%@\n生效日期：%@" to t("更新日期：%@\n生效日期：%@", "更新日：%@\n施行日：%@", "Updated: %@\nEffective: %@", "업데이트: %@\n시행: %@"),
     "要点速览" to t("重點摘要", "要点", "Key Points", "핵심 요약"),
     "目录" to t("目錄", "目次", "Contents", "목차"),

@@ -110,7 +110,7 @@ fun PrivacyPolicyPage(colors: AppColors) {
     SelectionContainer {
         Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(tr("Vime 隐私政策"), color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Vime for Android 隐私政策"), color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(tr("更新日期：%@\n生效日期：%@").replaceFirst("%@", loaded.updated).replaceFirst("%@", loaded.effective),
                     color = colors.secondary, fontSize = 14.sp, lineHeight = 21.sp)
                 Text(loaded.scope, color = colors.text, fontSize = 14.sp, lineHeight = 21.sp)
@@ -144,7 +144,7 @@ fun PrivacyPolicyPage(colors: AppColors) {
             }
             Text(tr("联系开发者"), color = colors.tint, fontSize = 16.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Voltline/Vime/issues")))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Voltline/Vime-Android/issues")))
                 }.padding(vertical = 8.dp))
         }
     }
