@@ -319,6 +319,15 @@ private fun InputMethodsPage(prefs: KeyboardPrefs, colors: AppColors) {
             }
             Footnote("键面标出各键的韵母", colors)
         }
+        // 注音 is in Taiwan forms already; 仓颉, 速成 and 粤拼 keep their own.
+        if (ChineseLayout.of(prefs.layout).let { it == ChineseLayout.FullPinyin || it == ChineseLayout.NineKey ||
+                it == ChineseLayout.Shuangpin || it == ChineseLayout.Wubi }) {
+            Spacer(Modifier.height(12.dp))
+            Group(colors) {
+                SegmentRow("繁体样式", colors, listOf("标准", "台湾"), if (prefs.taiwanTraditional) 1 else 0,
+                    "台湾样式连词语一起转换，如“软件”转为“軟體”") { prefs.taiwanTraditional = it == 1 }
+            }
+        }
     }
     if (isOn(InputLanguage.Korean)) {
         SectionTitle("韩语键盘", colors)
@@ -513,6 +522,12 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
         RowDivider(colors)
         ToggleRow("键盘顶部圆角", colors, prefs.roundedKeyboardTop, "仅将键盘左上角和右上角设为圆角，不影响键帽") {
             prefs.roundedKeyboardTop = it
+        }
+        RowDivider(colors)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            SegmentRow("删除键滑动", colors, listOf("左滑逐字删", "上滑逐字删"), if (prefs.deleteSwipeSwapped) 1 else 0,
+                inset = false) { prefs.deleteSwipeSwapped = it == 1 }
+            DeleteSwipeDemo(prefs.deleteSwipeSwapped, colors)
         }
         RowDivider(colors)
         ToggleRow("按键预览", colors, prefs.previews, "按下字母时在上方放大显示") { prefs.previews = it }

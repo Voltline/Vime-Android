@@ -106,6 +106,8 @@ fun KeyboardScreen(c: KeyboardController) {
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     overlay.onCursor = c::moveCursor
     overlay.allowsSwipeCursor = { !c.composing }
+    overlay.deleteSwipeSwapped = { c.prefs.deleteSwipeSwapped }
+    overlay.deleteStepsTaken = { c.deleteStepsTaken }
     overlay.previews = c.prefs.previews
     overlay.previewDwellMs = c.prefs.previewDwellMs
     overlay.resolveLetter = { letter, point, iki -> c.resolveLetter(overlay, letter, point, iki) }

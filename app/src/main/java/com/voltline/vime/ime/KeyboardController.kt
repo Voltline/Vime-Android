@@ -503,6 +503,36 @@ class KeyboardController(private val service: InputMethodService) {
         if (ready) { command("dismissSuggestions"); updateLeftContext(ownDeletion = true) }
     }
 
+    /** What ⌫'s stepwise swipe has taken so far, for its caption. */
+    var deleteStepsTaken by mutableStateOf(""); private set
+
+    /** ⌫'s stepwise swipe began (EngineHost+DeleteSteps). */
+    fun deleteStepsBegin() {
+        deleteStepsTaken = ""
+        if (!ready || editorField.password) return
+        assistance.reset()
+        discardLineUndo()
+        updateLeftContext()
+        deleteStepsCall("deleteStepsBegin", 0)
+    }
+
+    /** One step of ⌫'s stepwise swipe: below zero deletes that many
+     *  characters, above zero gives back that many of them. */
+    fun deleteStep(count: Int) {
+        if (count == 0) return
+        if (!ready || editorField.password) {
+            // Nothing to give back from a password field.
+            if (count < 0) repeat(-count) { service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+        } else deleteStepsCall("deleteStep", count)
+        if (count < 0) feedback(KeySound.Delete) else feedback(KeySound.Standard, light = true)
+    }
+
+    private fun deleteStepsCall(name: String, value: Int) {
+        val json = NativeEngine.call(name, value, "")
+        deleteStepsTaken = runCatching { org.json.JSONObject(json).optString("deleteTaken") }.getOrDefault("")
+        apply(json)
+    }
+
     /** ↶ in the toolbar: puts back what the last swipe removed. */
     fun undoLineDeletion() {
         val text = deletedLine ?: return

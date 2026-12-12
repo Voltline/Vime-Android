@@ -41,6 +41,12 @@ public final class EngineHost {
     var expandedTokens: [CandidateSelectionToken] = []
     var kanaToggle: (key: Int, output: Character, time: TimeInterval)?
     var leftContext = ""
+    /// What the delete key's stepwise swipe took, the latest last, so a step
+    /// back gives it back (EngineHost+DeleteSteps).
+    var deleteStepsTaken: [DeleteStepItem] = []
+    /// The composition's keys still left while the stepwise swipe works on a
+    /// composition, nil otherwise.
+    var deleteStepsKeys: String?
     private(set) var privateInput = false
 
     /// Learning policy is immutable for the lifetime of each session, so

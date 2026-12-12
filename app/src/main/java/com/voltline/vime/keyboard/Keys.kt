@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import com.voltline.vime.app.LocalAppLocale
 import com.voltline.vime.app.tr
+import com.voltline.vime.app.trFmt
 import com.voltline.vime.app.translate
 import com.voltline.vime.app.translateFmt
 import androidx.compose.ui.semantics.*
@@ -107,6 +108,10 @@ class KeySpec(
     val onLongPress: (() -> Unit)? = null,
     /** A repeat held past 1.2 s takes words instead (⌫). */
     val onWordRepeat: (() -> Unit)? = null,
+    /** ⌫'s stepwise swipe: begun, then steps (below zero deletes that many
+     *  characters, above zero gives them back). */
+    val onDeleteStepsBegin: (() -> Unit)? = null,
+    val onDeleteStep: ((Int) -> Unit)? = null,
     /** Corner radius in points; the edit panel's keys are rounder. */
     val radius: Float? = null,
     /** An icon with a title: stacked on a narrow key, side by side on a wide one. */
@@ -149,13 +154,23 @@ class KeyOverlay {
         clearJob?.cancel(); clearJob = null
         rect = at; options = values; text = null; selected = 0
     }
-    /** ⌫'s pull track while swiping up; armed once a release would clear. */
+    /** ⌫'s track while swiping, up or left (KeyboardDeletePrompt): clearing,
+     *  armed once a release would clear; or stepping through characters. */
     var deleteKey by mutableStateOf<Rect?>(null); private set
     var deleteArmed by mutableStateOf(false)
-    fun pullDelete(at: Rect) {
+    var deleteLeftward by mutableStateOf(false); private set
+    var deleteSteps by mutableStateOf(false); private set
+    /** Stepping leftward: how far the track reaches past the key, following the finger. */
+    var deleteReach by mutableStateOf(0f)
+    fun pullDelete(at: Rect, leftward: Boolean = false, steps: Boolean = false) {
         clearJob?.cancel(); clearJob = null
-        deleteKey = at; deleteArmed = true; text = null; options = emptyList()
+        deleteKey = at; deleteArmed = false; deleteLeftward = leftward; deleteSteps = steps; deleteReach = 0f
+        text = null; options = emptyList()
     }
+    /** 删除键滑动: up steps and left clears when true; left steps and up clears otherwise. */
+    var deleteSwipeSwapped: () -> Boolean = { false }
+    /** What the stepwise swipe has taken so far, for its caption. */
+    var deleteStepsTaken: () -> String = { "" }
 
     fun clear() {
         clearJob?.cancel(); clearJob = null
@@ -423,8 +438,12 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         var swiped = false
                         var swipeSide = 0
                         var moved = false
-                        // ⌫ pulled up: iOS's line-clearing gesture.
+                        // ⌫ swiped: clearing the line (pulling) or stepping
+                        // through characters, one up and the other left.
                         var pulling = false
+                        var pullLeftward = false
+                        var stepping = false
+                        var stepAnchor = start
                         // The caret follows the finger: space held, or a sideways swipe.
                         var cursor = false
                         var anchor = start
@@ -432,7 +451,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         while (true) {
                             val now = android.os.SystemClock.uptimeMillis()
                             val deadlines = buildList {
-                                if (current.repeats && !pulling) add(nextRepeat)
+                                if (current.repeats && !pulling && !stepping) add(nextRepeat)
                                 val holdable = current.holds.isNotEmpty() || current.onLongPress != null
                                 if (holdable && !offering && !held && !swiped && !moved && flick == 0) add(holdAt)
                                 if (isSpace && !cursor && !moved) add(spaceAt)
@@ -442,7 +461,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             if (event == null) {
                                 val time = android.os.SystemClock.uptimeMillis()
                                 when {
-                                    current.repeats && !pulling && time >= nextRepeat -> {
+                                    current.repeats && !pulling && !stepping && time >= nextRepeat -> {
                                         val words = time >= wordsFrom && current.onWordRepeat != null
                                         if (words) current.onWordRepeat?.invoke() else current.onTap()
                                         feedback(current.sound)
@@ -481,8 +500,32 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                                 continue
                             }
                             if (current.repeats && current.onSwipeUp != null) {
-                                if (!pulling && delta.y <= -30 * unit && abs(delta.x) < 30 * unit) { pulling = true; overlay.pullDelete(keyRect) }
-                                if (pulling) overlay.deleteArmed = delta.y <= -18 * unit && abs(delta.x) < 80 * unit
+                                val stepper = current.onDeleteStep
+                                if (!pulling && !stepping) {
+                                    val swapped = stepper != null && overlay.deleteSwipeSwapped()
+                                    val up = delta.y <= -30 * unit && abs(delta.x) < 30 * unit
+                                    val left = delta.x <= -20 * unit && abs(delta.x) > abs(delta.y) * 1.2f
+                                    // Up steps when swapped, else clears; left the other.
+                                    if ((up && swapped) || (left && !swapped && stepper != null)) {
+                                        stepping = true; stepAnchor = change.position
+                                        overlay.pullDelete(keyRect, leftward = left, steps = true)
+                                        current.onDeleteStepsBegin?.invoke()
+                                        if (left) { overlay.deleteReach = -delta.x; stepper?.invoke(-1) }
+                                    } else if (up || (left && swapped)) {
+                                        pulling = true; pullLeftward = left
+                                        overlay.pullDelete(keyRect, leftward = left)
+                                    }
+                                }
+                                if (stepping && stepper != null) {
+                                    overlay.deleteReach = (start.x - change.position.x).coerceAtLeast(0f)
+                                    val x = ((change.position.x - stepAnchor.x) / (8 * unit)).toInt()
+                                    if (x != 0) {
+                                        stepAnchor = Offset(stepAnchor.x + x * 8 * unit, stepAnchor.y)
+                                        stepper(x)
+                                    }
+                                }
+                                if (pulling) overlay.deleteArmed = if (pullLeftward) delta.x <= -18 * unit && abs(delta.y) < 80 * unit
+                                    else delta.y <= -18 * unit && abs(delta.x) < 80 * unit
                                 continue
                             }
                             if (offering) {
@@ -548,9 +591,10 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         flick = 0
                         val option = if (offering) current.holds.getOrNull(overlay.selected) else null
                         val clearLine = pulling && overlay.deleteArmed
-                        if (pulling || offering || cursor || held) overlay.clear()
+                        if (pulling || stepping || offering || cursor || held) overlay.clear()
                         else overlay.clearAfter(scope, overlay.previewDwellMs)
                         if (pulling) { if (clearLine) current.onSwipeUp?.invoke(); return@awaitEachGesture }
+                        if (stepping) return@awaitEachGesture
                         when {
                             cursor || held -> {}
                             offering -> option?.let { current.onHold?.invoke(it) }
@@ -687,7 +731,7 @@ private fun LanguageCapsule(own: String, english: Boolean, metrics: Metrics, col
 fun OverlayLayer(overlay: KeyOverlay, metrics: Metrics, colors: Palette) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    overlay.deleteKey?.let { DeletePrompt(it, overlay.deleteArmed, overlay.rootWidth, metrics, colors); return }
+    overlay.deleteKey?.let { DeletePrompt(it, overlay, metrics, colors); return }
     val rect = overlay.rect
     val text = overlay.text
     val options = overlay.options
@@ -754,24 +798,69 @@ fun OverlayLayer(overlay: KeyOverlay, metrics: Metrics, colors: Palette) {
     }
 }
 
-/** KeyboardDeletePrompt.swift: a pill track grown up out of the held ⌫,
- *  with a caption beside it; filled with the accent once a release clears. */
+/** KeyboardDeletePrompt.swift: a pill track grown out of the held ⌫, up
+ *  with a caption beside it or left with a caption above it. Clearing, it
+ *  fills with the accent once a release clears; stepping through
+ *  characters it never fills, and the caption shows what the swipe took. */
 @Composable
-private fun DeletePrompt(key: Rect, armed: Boolean, rootWidth: Float, metrics: Metrics, colors: Palette) {
-    val scope = rememberCoroutineScope()
+private fun DeletePrompt(key: Rect, overlay: KeyOverlay, metrics: Metrics, colors: Palette) {
     val density = LocalDensity.current
+    val steps = overlay.deleteSteps
+    val armed = overlay.deleteArmed && !steps
+    val leftward = overlay.deleteLeftward
+    val caption = when {
+        steps -> overlay.deleteStepsTaken().let { taken ->
+            if (taken.isEmpty()) tr("左右滑动逐字删除")
+            else trFmt("删除 %s", if (taken.length > 12) taken.take(12) + "…" else taken)
+        }
+        armed -> tr("松手清空")
+        leftward -> tr("左滑清空")
+        else -> tr("上滑清空")
+    }
+    // Light accents (midnight) take dark ink when filled.
+    val ink = if (colors.accent.luminance() > 0.6f) Color.Black else Color.White
+    val fill = if (armed) colors.accent else colors.key
     with(density) {
+        val trackModifier = Modifier.clip(RoundedCornerShape(50)).background(fill)
+            .drawBehind { drawRoundRect(colors.accent, cornerRadius = CornerRadius(size.minDimension / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) }
+        val captionBox: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier.height(30.dp), contentAlignment = Alignment.CenterEnd) {
+                Box(
+                    Modifier.drawBehind {
+                        drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(0f, 2.dp.toPx()), size, CornerRadius(15.dp.toPx()))
+                    }.clip(RoundedCornerShape(15.dp)).background(fill).padding(horizontal = 12.dp).height(30.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(caption, color = if (armed) ink else colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+        if (leftward) {
+            // Along the key's row, its right end the key; the caption above, right-aligned.
+            val room = minOf(key.right, metrics.h(240f).toPx())
+            val length = if (steps) minOf(room, key.width + overlay.deleteReach) else room
+            val left = key.right - length
+            Box(
+                Modifier.zIndex(10f).offset { IntOffset(left.roundToInt(), key.top.roundToInt()) }
+                    .size(length.toDp(), key.height.toDp()).then(trackModifier),
+            ) {
+                if (length >= key.width + 30.dp.toPx()) {
+                    Icon(if (armed) KeyIcon.Eraser else KeyIcon.ChevronLeft, if (armed) ink else colors.accent, 18.dp,
+                        Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+                }
+                Icon(KeyIcon.Backspace, if (armed) ink else colors.text, 22.dp,
+                    Modifier.align(Alignment.CenterEnd).padding(end = ((key.width.toDp().value - 22f) / 2).dp))
+            }
+            captionBox(Modifier.zIndex(10f).offset { IntOffset(0, (key.top - 8.dp.toPx() - 30.dp.toPx()).roundToInt()) }
+                .width(key.right.toDp()))
+            return@with
+        }
         val top = maxOf(4.dp.toPx(), key.top - key.height - 8.dp.toPx())
         val trackHeight = key.bottom - top
         val reach = trackHeight - key.height
-        // Light accents (midnight) take dark ink when filled.
-        val ink = if (colors.accent.luminance() > 0.6f) Color.Black else Color.White
-        val fill = if (armed) colors.accent else colors.key
         Box(
             Modifier.zIndex(10f).offset { IntOffset(key.left.roundToInt(), top.roundToInt()) }
-                .size(key.width.toDp(), trackHeight.toDp())
-                .clip(RoundedCornerShape(50)).background(fill)
-                .drawBehind { drawRoundRect(colors.accent, cornerRadius = CornerRadius(size.minDimension / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) },
+                .size(key.width.toDp(), trackHeight.toDp()).then(trackModifier),
         ) {
             Icon(if (armed) KeyIcon.Eraser else KeyIcon.ChevronUp, if (armed) ink else colors.accent, 18.dp,
                 Modifier.align(Alignment.TopCenter).padding(top = maxOf(6f, (reach.toDp().value - 18f) / 2).dp))
@@ -780,21 +869,8 @@ private fun DeletePrompt(key: Rect, armed: Boolean, rootWidth: Float, metrics: M
         }
         // The caption, to the left of the track at the arrow's height.
         val arrowMid = top + maxOf(6.dp.toPx(), (reach - 18.dp.toPx()) / 2) + 9.dp.toPx()
-        val right = key.left - 8.dp.toPx()
-        Box(
-            Modifier.zIndex(10f).offset { IntOffset(0, (arrowMid - 15.dp.toPx()).roundToInt()) }.width(right.toDp()).height(30.dp),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Box(
-                Modifier.drawBehind {
-                    drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(0f, 2.dp.toPx()), size, CornerRadius(15.dp.toPx()))
-                }.clip(RoundedCornerShape(15.dp)).background(fill).padding(horizontal = 12.dp).height(30.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(tr(if (armed) "松手清空" else "上滑清空"), color = if (armed) ink else colors.text, fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        }
+        captionBox(Modifier.zIndex(10f).offset { IntOffset(0, (arrowMid - 15.dp.toPx()).roundToInt()) }
+            .width((key.left - 8.dp.toPx()).toDp()))
     }
 }
 

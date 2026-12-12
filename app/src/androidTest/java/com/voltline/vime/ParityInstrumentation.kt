@@ -583,7 +583,10 @@ class ParityInstrumentation : Instrumentation() {
                 c.open(Panel.Emoji)
                 val catalogs = checkNotNull(c.catalogs)
                 check(catalogs.symbols.isNotEmpty() && catalogs.kaomoji.isNotEmpty() && catalogs.emoji.size >= 8)
-                val variants = catalogs.tones.entries.first { it.value.size > 1 }
+                // The tones come in no fixed order; recents leave out what the font cannot draw.
+                val variants = catalogs.tones.entries.first {
+                    it.value.size > 1 && com.voltline.vime.engine.GlyphSupport.canDisplayCluster(it.value.last())
+                }
                 c.prefs.chooseEmojiTone(variants.key, variants.value.last())
                 c.insertEmoji(variants.value.last())
                 c.open(Panel.EmojiSearch)
