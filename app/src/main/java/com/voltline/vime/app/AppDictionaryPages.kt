@@ -82,6 +82,7 @@ object UserDictStore {
 @Composable
 fun UserDictionaryPage(colors: AppColors) {
     val context = LocalContext.current
+    val locale = LocalAppLocale.current
     var langTab by remember { mutableIntStateOf(0) } // 0 zh, 1 ja
     val langCode = if (langTab == 0) "zh" else "ja"
     var allEntries by remember { mutableStateOf(UserDictStore.load(context)) }
@@ -106,7 +107,7 @@ fun UserDictionaryPage(colors: AppColors) {
             }
             parsed.size
         }.getOrDefault(0)
-        status = if (added > 0) "已导入 $added 条词条，重新打开键盘生效" else "未检测到有效词条（格式：词语<Tab>读音）"
+        status = if (added > 0) translateFmt("已导入 %d 条词条，重新打开键盘生效", locale, added) else translate("未检测到有效词条（格式：词语<Tab>读音）", locale)
     }
 
     Spacer(Modifier.height(8.dp))
@@ -115,22 +116,22 @@ fun UserDictionaryPage(colors: AppColors) {
     SectionTitle("添加词条", colors)
     Group(colors) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("词语", color = colors.text, fontSize = 15.sp, modifier = Modifier.width(52.dp))
+            Text(tr("词语"), color = colors.text, fontSize = 15.sp, modifier = Modifier.width(52.dp))
             Box(Modifier.weight(1f)) {
-                if (word.isEmpty()) Text(if (langTab == 0) "例如：维米输入法" else "例如：推し活", color = colors.secondary.copy(alpha = 0.6f), fontSize = 15.sp)
+                if (word.isEmpty()) Text(tr(if (langTab == 0) "例如：维米输入法" else "例如：推し活"), color = colors.secondary.copy(alpha = 0.6f), fontSize = 15.sp)
                 BasicTextField(word, { word = it }, Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = colors.text, fontSize = 16.sp), cursorBrush = SolidColor(colors.tint), singleLine = true)
             }
         }
         RowDivider(colors)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (langTab == 0) "拼音" else "读音", color = colors.text, fontSize = 15.sp, modifier = Modifier.width(52.dp))
+            Text(tr(if (langTab == 0) "拼音" else "读音"), color = colors.text, fontSize = 15.sp, modifier = Modifier.width(52.dp))
             Box(Modifier.weight(1f)) {
-                if (reading.isEmpty()) Text(if (langTab == 0) "例如：wei mi shu ru fa" else "例如：おしかつ", color = colors.secondary.copy(alpha = 0.6f), fontSize = 15.sp)
+                if (reading.isEmpty()) Text(tr(if (langTab == 0) "例如：wei mi shu ru fa" else "例如：おしかつ"), color = colors.secondary.copy(alpha = 0.6f), fontSize = 15.sp)
                 BasicTextField(reading, { reading = it }, Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = colors.text, fontSize = 16.sp), cursorBrush = SolidColor(colors.tint), singleLine = true)
             }
-            Text("添加", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(tr("添加"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable {
                     val w = word.trim(); val r = reading.trim()
                     if (w.isNotEmpty() && r.isNotEmpty()) {
@@ -138,19 +139,19 @@ fun UserDictionaryPage(colors: AppColors) {
                         allEntries = next
                         UserDictStore.save(context, next)
                         word = ""; reading = ""
-                        status = "已添加「$w」"
+                        status = translateFmt("已添加「%s」", locale, w)
                     }
                 }.padding(horizontal = 8.dp, vertical = 4.dp))
         }
         RowDivider(colors)
         SettingRow("从文本文件导入", colors, "每行一条：词语 + Tab + 拼音/假名", onClick = {
             importLauncher.launch(arrayOf("text/plain", "*/*"))
-        }) { Text("导入", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }) { Text(tr("导入"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     }
     status?.let { Footnote(it, colors) }
 
     val visible = allEntries.filter { it.language == langCode }
-    SectionTitle("已添加词条（${visible.size}）", colors)
+    SectionTitle(trFmt("已添加词条（%d）", visible.size), colors)
     if (visible.isEmpty()) {
         Group(colors) { InfoBlock("暂无自定义词条", colors, "添加常用人名、专有名词或快捷短语，重新打开键盘后即可在候选中出现。") }
     } else {
@@ -158,7 +159,7 @@ fun UserDictionaryPage(colors: AppColors) {
             visible.forEachIndexed { idx, entry ->
                 if (idx > 0) RowDivider(colors)
                 SettingRow(entry.word, colors, entry.reading) {
-                    Text("删除", color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
+                    Text(tr("删除"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
                         val next = allEntries.filterNot { it == entry }
                         allEntries = next
                         UserDictStore.save(context, next)
@@ -173,6 +174,7 @@ fun UserDictionaryPage(colors: AppColors) {
 @Composable
 fun LearnedWordsPage(colors: AppColors) {
     val context = LocalContext.current
+    val locale = LocalAppLocale.current
     var query by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf(readLearnedEntries(context)) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -181,12 +183,12 @@ fun LearnedWordsPage(colors: AppColors) {
     Group(colors) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("按词语或拼音筛选", color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
+                if (query.isEmpty()) Text(tr("按词语或拼音筛选"), color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
                 BasicTextField(query, { query = it }, Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = colors.text, fontSize = 16.sp), cursorBrush = SolidColor(colors.tint), singleLine = true)
             }
             if (query.isNotEmpty()) {
-                Text("清空", color = colors.secondary, fontSize = 14.sp, modifier = Modifier.clickable { query = "" }.padding(4.dp))
+                Text(tr("清空"), color = colors.secondary, fontSize = 14.sp, modifier = Modifier.clickable { query = "" }.padding(4.dp))
             }
         }
     }
@@ -196,7 +198,7 @@ fun LearnedWordsPage(colors: AppColors) {
         if (q.isEmpty()) entries else entries.filter { it.first.lowercase().contains(q) || it.second.lowercase().contains(q) }
     }
 
-    SectionTitle("已记录词条（${filtered.size}）", colors)
+    SectionTitle(trFmt("已记录词条（%d）", filtered.size), colors)
     if (filtered.isEmpty()) {
         Group(colors) {
             InfoBlock("暂无可显示的学习记录", colors, "在键盘中长按任意候选词也可直接删除单条学习记录。")
@@ -206,10 +208,10 @@ fun LearnedWordsPage(colors: AppColors) {
             filtered.take(100).forEachIndexed { idx, (w, r) ->
                 if (idx > 0) RowDivider(colors)
                 SettingRow(w, colors, r) {
-                    Text("忘记", color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
+                    Text(tr("忘记"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
                         removeLearnedEntry(context, w, r)
                         entries = entries.filterNot { it.first == w && it.second == r }
-                        status = "已标记忘记「$w」"
+                        status = translateFmt("已标记忘记「%s」", locale, w)
                     }.padding(4.dp))
                 }
             }

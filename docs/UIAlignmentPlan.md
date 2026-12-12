@@ -21,7 +21,7 @@
 | 主 App | 皮肤编辑器与 `.vimeskin` 导入导出、自定义 `.ttf`/`.otf` 字体 | `KeyboardSkinsView.swift`、`KeyboardFontsView.swift` | `ime/CustomSkinStore.kt`、`app/AppCustomizationPages.kt` |
 | 主 App | 用户词典（中/日文增删与文本导入）、学习记录查看/忘记/清除 | `KeyboardUserDictionaryView.swift`、`KeyboardLearnedWordsView.swift` | `app/AppDictionaryPages.kt` |
 | 主 App | 按键上滑自定义、数字左栏符号编辑（含键盘端「编辑 ↗」）、剪贴板固定管理 | `KeyboardKeyLayoutView.swift`、`KeyboardNumberSymbolsView.swift`、`KeyboardClipboardPinsView.swift` | `AppCustomizationPages.kt`、`AppExtraPages.kt`、`Panels.kt` |
-| 主 App | 设置 JSON 备份/恢复、完整隐私政策页、五种界面语言（简/繁/日/英/韩） | `KeyboardSettingsBackupView.swift`、`PrivacyPolicyView.swift`、`Localizable.xcstrings` | `AppExtraPages.kt`、`AppStrings.kt`、`AppUI.kt` |
+| 主 App | 设置 JSON 备份/恢复、完整隐私政策页、全页面五种界面语言（简/繁/日/英/韩） | `KeyboardSettingsBackupView.swift`、`PrivacyPolicyView.swift`、`Localizable.xcstrings` | `AppExtraPages.kt`、`AppStrings.kt`、`AppUI.kt` |
 
 ## 剩余缺失功能（源码对比）
 
@@ -59,7 +59,6 @@
 | --- | --- | --- |
 | 4.A | 细胞词库（`.scel`）解析导入与 Rime `userdb` 直读 | 目前中文用户词典通过 `RimePending` 文本导入同步，尚未直接反查 LevelDB 中全部历史词频 |
 | 4.B | 日文用户词典运行时同步 | 目前已支持日文用户词条持久化与导入，需进一步桥接至 `azooKey` 运行时 `installedWords` |
-| 4.C | 长段说明与动态详情的 5 语细粒度补全 | 核心导航、标题、设置项、按钮与提示已接入 5 语 `tr()`，部分长段说明可继续逐句补全 |
 
 ## 不对齐项（平台差异）
 

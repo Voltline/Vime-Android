@@ -231,8 +231,8 @@ private fun TypingPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppColor
             }
         }
     }
-    Footnote("字母上滑输入符号，长按空格拖动移动光标，⌫ 上滑清空一行。" +
-        if (!chinese) (if (prefs.liveConversion) "实时转换已打开，输入时直接显示转换结果。" else "在「设置 → 转换与联想」中打开实时转换，输入时就会直接显示转换结果。") else "", colors)
+    Footnote(tr("字母上滑输入符号，长按空格拖动移动光标，⌫ 上滑清空一行。") +
+        if (!chinese) tr(if (prefs.liveConversion) "实时转换已打开，输入时直接显示转换结果。" else "在「设置 → 转换与联想」中打开实时转换，输入时就会直接显示转换结果。") else "", colors)
 }
 
 // 定制
@@ -250,7 +250,7 @@ private fun CustomizePage(prefs: KeyboardPrefs, colors: AppColors, open: (Page) 
                     .border(2.dp, if (on) colors.tint else Color.Transparent, RoundedCornerShape(16.dp))
                     .clickable { prefs.customSkinId = ""; prefs.theme = theme }.padding(10.dp)) {
                     MiniKeyboardPreview(p)
-                    Text(theme.title, color = colors.text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    Text(tr(theme.title), color = colors.text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.padding(top = 8.dp, start = 2.dp))
                 }
             }
@@ -262,9 +262,9 @@ private fun CustomizePage(prefs: KeyboardPrefs, colors: AppColors, open: (Page) 
         RowDivider(colors)
         LinkRow("自定义字体", colors, value = prefs.customFontFile.ifEmpty { "系统默认" }) { open(Page.Fonts) }
         RowDivider(colors)
-        LinkRow("按键上滑符号", colors, value = if (prefs.customSwipeSymbols.isEmpty()) "默认" else "${prefs.customSwipeSymbols.size} 项") { open(Page.KeyLayout) }
+        LinkRow("按键上滑符号", colors, value = if (prefs.customSwipeSymbols.isEmpty()) tr("默认") else trFmt("%d 项", prefs.customSwipeSymbols.size)) { open(Page.KeyLayout) }
         RowDivider(colors)
-        LinkRow("数字左栏符号", colors, value = "${prefs.numberRailSymbols.size} 个") { open(Page.NumberSymbols) }
+        LinkRow("数字左栏符号", colors, value = trFmt("%d 个", prefs.numberRailSymbols.size)) { open(Page.NumberSymbols) }
     }
     Footnote("主题也可在键盘左上角的快捷设置中切换。", colors)
 }
@@ -290,11 +290,12 @@ private fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCol
     SectionTitle("更多设置", colors)
     val language = if (prefs.language == 0) "中文" else "日语"
     val layout = if (prefs.language == 0) (if (prefs.layout == 0) "全拼" else "九键") else (if (prefs.kanaLayout) "假名九宫格" else "罗马字")
+    val locale = LocalAppLocale.current
     val tiles = listOf(
-        Triple(Page.InputMethods, "$language · $layout", "中" to Color(0xFF007AFF)),
-        Triple(Page.Conversion, if (prefs.phraseSuggestions) "下一词联想 开" else "下一词联想 关", "联" to Color(0xFF5856D6)),
-        Triple(Page.Feel, (if (prefs.keySound) "声音开" else "声音关") + " · 振动 " + hapticDescription(prefs.haptic), "触" to Color(0xFFFF9500)),
-        Triple(Page.Clipboard, if (prefs.clipboardHistory) "历史记录已开启" else "历史记录已关闭", "贴" to Color(0xFF34C759)),
+        Triple(Page.InputMethods, "${tr(language)} · ${tr(layout)}", "中" to Color(0xFF007AFF)),
+        Triple(Page.Conversion, if (prefs.phraseSuggestions) tr("下一词联想 开") else tr("下一词联想 关"), "联" to Color(0xFF5856D6)),
+        Triple(Page.Feel, (if (prefs.keySound) tr("声音开") else tr("声音关")) + " · " + tr("振动") + " " + hapticDescription(prefs.haptic, locale), "触" to Color(0xFFFF9500)),
+        Triple(Page.Clipboard, if (prefs.clipboardHistory) tr("历史记录已开启") else tr("历史记录已关闭"), "贴" to Color(0xFF34C759)),
     )
     for (row in tiles.chunked(2)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -389,12 +390,12 @@ private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors) {
 }
 
 /** HapticIntensity: 关闭, 中 · 60%, 强 · 100%, or a bare percentage. */
-fun hapticDescription(value: Float): String {
+fun hapticDescription(value: Float, locale: AppLocale = AppLocale.ZhHans): String {
     val percent = (value * 100).roundToInt()
     return when {
-        percent == 0 -> "关闭"
-        abs(value - 0.6f) < 1e-4f -> "中 · $percent%"
-        abs(value - 1f) < 1e-4f -> "强 · $percent%"
+        percent == 0 -> translate("关闭", locale)
+        abs(value - 0.6f) < 1e-4f -> "${translate("中", locale)} · $percent%"
+        abs(value - 1f) < 1e-4f -> "${translate("强", locale)} · $percent%"
         else -> "$percent%"
     }
 }
@@ -420,7 +421,7 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
             sampler.playSoundSample(scheme)
         }
         RowDivider(colors)
-        SliderRow("振动强度", colors, prefs.haptic, hapticDescription(prefs.haptic)) { value ->
+        SliderRow("振动强度", colors, prefs.haptic, hapticDescription(prefs.haptic, LocalAppLocale.current)) { value ->
             prefs.haptic = listOf(0f, 0.6f, 1f).minBy { abs(it - value) }.takeIf { abs(it - value) <= 0.04f } ?: value
         }
         RowDivider(colors)
@@ -528,8 +529,8 @@ private fun ClipboardPage(prefs: KeyboardPrefs, colors: AppColors) {
 @Composable
 private fun PrivacyPage(colors: AppColors, open: (Page) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(colors.card).padding(16.dp)) {
-        Text("输入数据留在本机", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text("转换、纠错、排序和联想在设备上完成，不上传输入或剪贴板内容。Vime 不申请网络权限。", color = colors.secondary, fontSize = 14.sp,
+        Text(tr("输入数据留在本机"), color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("转换、纠错、排序和联想在设备上完成，不上传输入或剪贴板内容。Vime 不申请网络权限。"), color = colors.secondary, fontSize = 14.sp,
             lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
     }
     Spacer(Modifier.height(12.dp))
@@ -556,16 +557,16 @@ private fun GuidePage(setup: SetupState, colors: AppColors, onRestartOnboarding:
     Group(colors) {
         SettingRow("1. 在系统设置中启用 Vime", colors, if (setup.enabled) "已启用" else "进入“屏幕键盘”列表，打开 Vime",
             onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }) {
-            Text(if (setup.enabled) "✓" else "去设置", color = if (setup.enabled) Color(0xFF34C759) else colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (setup.enabled) "✓" else tr("去设置"), color = if (setup.enabled) Color(0xFF34C759) else colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         RowDivider(colors)
         SettingRow("2. 切换到 Vime", colors, if (setup.selected) "当前键盘是 Vime" else "也可以在打字时点导航栏的键盘按钮切换",
             onClick = { context.getSystemService(InputMethodManager::class.java).showInputMethodPicker() }) {
-            Text(if (setup.selected) "✓" else "切换", color = if (setup.selected) Color(0xFF34C759) else colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (setup.selected) "✓" else tr("切换"), color = if (setup.selected) Color(0xFF34C759) else colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         RowDivider(colors)
         SettingRow("重新观看首启 4 步引导", colors, onClick = onRestartOnboarding) {
-            Text("打开", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("打开"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -582,7 +583,7 @@ private fun AboutPage(colors: AppColors, open: (Page) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         VimeLogo(colors.tint, 64.dp)
         Text("Vime", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-        Text("版本 ${BuildConfig.VERSION_NAME}（安卓测试版）", color = colors.secondary, fontSize = 14.sp)
+        Text(trFmt("版本 %s（安卓测试版）", BuildConfig.VERSION_NAME), color = colors.secondary, fontSize = 14.sp)
     }
     Group(colors) {
         LinkRow("源代码", colors, value = "GitHub") {

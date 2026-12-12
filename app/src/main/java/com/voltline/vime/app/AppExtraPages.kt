@@ -83,7 +83,7 @@ fun PracticeCard(chinese: Boolean, typed: String, colors: AppColors, onClear: ()
             Text(donePart, color = Color(0xFF34C759), fontSize = 18.sp, fontWeight = FontWeight.Medium)
             Text(restPart, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
         }
-        Text(prompt.hint, color = colors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(tr(prompt.hint), color = colors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -100,7 +100,7 @@ fun ClipboardPinsSection(colors: AppColors) {
     val context = LocalContext.current
     var entries by remember { mutableStateOf(ClipboardStore(context).use { it.entries() }) }
     val pinned = entries.filter { it.pinned }
-    SectionTitle("已固定条目（${pinned.size}）", colors)
+    SectionTitle(trFmt("已固定条目（%d）", pinned.size), colors)
     if (pinned.isEmpty()) {
         Group(colors) {
             InfoBlock("暂无固定条目", colors, "在键盘的剪贴板面板中点击图钉即可固定常用文字，固定条目不会在 24 小时后过期。")
@@ -127,7 +127,7 @@ fun ClipboardPinsSection(colors: AppColors) {
                     entries = emptyList()
                 }
             }) {
-                Text("清空", color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(tr("清空"), color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -142,7 +142,7 @@ private fun PinnedEntryRow(entry: ClipboardEntry, colors: AppColors, onUnpin: ()
         Text(entry.text.replace('\n', ' '), color = colors.text, fontSize = 15.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        Text("取消固定", color = colors.tint, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+        Text(tr("取消固定"), color = colors.tint, fontSize = 14.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.clickable(onClick = onUnpin).padding(4.dp))
     }
 }
@@ -204,7 +204,7 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
                 }
             },
         ) {
-            Text(if (confirmReset) "确认重置" else "重置", color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr(if (confirmReset) "确认重置" else "重置"), color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     Footnote("备份文件仅包含设置项，不包含输入的文字、学习词库或剪贴板记录。", colors)
