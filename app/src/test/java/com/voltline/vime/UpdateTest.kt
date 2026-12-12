@@ -2,6 +2,7 @@ package com.voltline.vime
 
 import com.voltline.vime.update.AppRelease
 import com.voltline.vime.update.AppVersion
+import com.voltline.vime.update.UpdateSources
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -69,5 +70,29 @@ class UpdateTest {
             .filter { network.containsMatchIn(it.readText()) }
         assertTrue("Network use in keyboard code: $offenders", offenders.isEmpty())
         assertFalse(network.containsMatchIn(File(root, "ime/VimeInputMethodService.kt").readText()))
+    }
+
+    @Test fun mirrorsForwardGitHubsOwnUrls() {
+        val url = "https://github.com/Voltline/Vime-Android/releases/download/v1.0-beta.3/Vime-Android-1.0-beta-3-arm64-v8a.apk"
+        val sources = UpdateSources.of(url)
+        assertEquals(url, sources.first())
+        assertEquals("https://gh-proxy.com/$url", sources[1])
+        assertFalse(UpdateSources.isMirror(url))
+        assertTrue(UpdateSources.isMirror(sources[1]))
+    }
+
+    @Test fun checksumsMustAgreeAndNameTheFile() {
+        val a = "ab".repeat(32)
+        val b = "cd".repeat(32)
+        assertEquals(a, UpdateSources.parseChecksum("${a.uppercase()}  Vime.apk\n", "Vime.apk"))
+        assertEquals(a, UpdateSources.parseChecksum("$a *Vime.apk", "Vime.apk"))
+        assertEquals(a, UpdateSources.parseChecksum(a, "Vime.apk"))
+        assertNull(UpdateSources.parseChecksum("$a  Other.apk", "Vime.apk"))
+        assertNull(UpdateSources.parseChecksum("<html>not found</html>", "Vime.apk"))
+        assertEquals(a, UpdateSources.expectedDigest(a, a))
+        assertNull("disagreeing hashes install nothing", UpdateSources.expectedDigest(a, b))
+        assertEquals(a, UpdateSources.expectedDigest(a, null))
+        assertEquals(b, UpdateSources.expectedDigest(null, b))
+        assertNull(UpdateSources.expectedDigest(null, null))
     }
 }

@@ -107,3 +107,33 @@ internal data class AppVersion(val parts: List<Int>) : Comparable<AppVersion> {
         }
     }
 }
+
+/** Where the release list and files can come from: GitHub itself, then a
+ *  mirror that forwards GitHub's own URLs (for places where GitHub is hard
+ *  to reach). A file is always checked against the SHA-256 the release list
+ *  gives, never against anything the host serving the file says. */
+internal object UpdateSources {
+    val mirrors = listOf("https://gh-proxy.com/")
+
+    /** `url` first, then each mirror's copy of it. */
+    fun of(url: String): List<String> = listOf(url) + mirrors.map { it + url }
+
+    fun isMirror(url: String) = mirrors.any { url.startsWith(it) }
+
+    /** The hash in a `.sha256` file ("<hex>  <name>"), only when it names `file` (or nothing). */
+    fun parseChecksum(text: String, file: String): String? {
+        val line = text.trim().lineSequence().firstOrNull()?.trim() ?: return null
+        val parts = line.split(Regex("\\s+"), limit = 2)
+        val hash = parts[0].lowercase().takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: return null
+        val name = parts.getOrNull(1)?.trim()?.removePrefix("*")
+        return hash.takeIf { name.isNullOrEmpty() || name == file }
+    }
+
+    /** The SHA-256 to check against: the release's asset digest and its
+     *  `.sha256` file must agree when both are known; null when they
+     *  disagree or neither is known, and then nothing is installed. */
+    fun expectedDigest(assetDigest: String?, checksumFile: String?): String? = when {
+        assetDigest != null && checksumFile != null -> assetDigest.takeIf { it == checksumFile }
+        else -> assetDigest ?: checksumFile
+    }
+}
