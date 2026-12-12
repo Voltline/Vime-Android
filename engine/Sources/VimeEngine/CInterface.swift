@@ -106,6 +106,8 @@ public func vime_engine_free(_ text: UnsafeMutablePointer<CChar>?) { free(text) 
 @_cdecl("vime_engine_call")
 public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ text: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     let command = string(name), argument = string(text), number = Int(value)
+    // The app's pages work on the stores without a keyboard running.
+    if command == "dictionary" { return MainActor.assumeIsolated { result(EngineHost.dictionary(argument)) } }
     return host { host in
         switch command {
         case "toggleEnglish": host.toggleEnglish()
@@ -141,6 +143,11 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "observeDocument": { host.observeDocument(argument); return "{}" }()
         case "releaseInactiveResources": { host.releaseInactiveResources(); return "{}" }()
         case "handleMemoryPressure": { host.handleMemoryPressure(); return "{}" }()
+        case "cheonjiin": host.cheonjiin(argument)
+        case "cheonjiinPunctuation": host.cheonjiinPunctuation()
+        case "cheonjiinNext": host.cheonjiinNext()
+        case "englishWord": host.englishWord(argument)
+        case "glide": host.glide(argument)
         default: "{}"
         }
     }
