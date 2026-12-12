@@ -72,11 +72,11 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
                 }.getOrNull() ?: "custom.ttf"
                 CustomFontStore.importFont(context, uri, name)
             }
-            if (saved != null) {
+            saved.onSuccess { saved ->
                 fonts = CustomFontStore.list(context)
                 choose(saved, target)
                 status = translateFmt("已导入并启用字体「%s」", locale, saved)
-            } else status = translate("导入失败：请选择有效的 .ttf 或 .otf 字体文件", locale)
+            }.onFailure { status = translate((it as CustomFontStore.ImportFailure).error.message, locale) }
         }
     }
 
@@ -92,6 +92,7 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
             pickFont.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
         }) { Text(tr("导入"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     }
+    Footnote("请只导入你有权使用的字体。单个文件不超过 64 MB，最多 10 个。", colors)
     SectionTitle("系统字体", colors)
     Group(colors) {
         for ((id, title) in CustomFontStore.systemFonts) {

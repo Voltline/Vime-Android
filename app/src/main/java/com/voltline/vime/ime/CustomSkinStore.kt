@@ -131,7 +131,20 @@ object CustomFontStore {
 
     val systemFonts = mapOf("" to "系统默认字体", "system:sans" to "无衬线", "system:serif" to "衬线", "system:mono" to "等宽")
 
-    fun importFont(context: Context, uri: Uri, displayName: String): String? = runCatching {
+    /** KeyboardFontLibrary's limits: 64 MB a file, 10 fonts kept. */
+    const val MAX_FONTS = 10
+    const val MAX_FONT_BYTES = 64L * 1024 * 1024
+
+    enum class ImportError(val message: String) {
+        Unsupported("导入失败：请选择有效的 .ttf 或 .otf 字体文件"),
+        TooLarge("字体文件不能超过 64 MB"),
+        Full("最多保留 10 个字体，请先删除不需要的字体"),
+    }
+    class ImportFailure(val error: ImportError) : Exception(error.message)
+
+    /** The saved file's name, or an [ImportFailure]. */
+    fun importFont(context: Context, uri: Uri, displayName: String): Result<String> = runCatching {
+        if (list(context).size >= MAX_FONTS) throw ImportFailure(ImportError.Full)
         val cleanName = displayName.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_")
             .let { if (it.endsWith(".ttf", true) || it.endsWith(".otf", true)) it else "$it.ttf" }
         val folder = dir(context)
@@ -145,12 +158,12 @@ object CustomFontStore {
                         val n = input.read(chunk)
                         if (n < 0) break
                         total += n
-                        require(total <= 64L * 1024 * 1024)
+                        if (total > MAX_FONT_BYTES) throw ImportFailure(ImportError.TooLarge)
                         output.write(chunk, 0, n)
                     }
                 }
             }
-            requireNotNull(Typeface.Builder(temp).build())
+            Typeface.Builder(temp).build() ?: throw ImportFailure(ImportError.Unsupported)
             var target = File(folder, cleanName)
             var index = 1
             while (target.exists()) target = File(folder, "${index++}-$cleanName")
@@ -159,7 +172,7 @@ object CustomFontStore {
         } finally {
             temp.delete()
         }
-    }.getOrNull()
+    }.recoverCatching { throw it as? ImportFailure ?: ImportFailure(ImportError.Unsupported) }
 
     fun delete(context: Context, fileName: String) {
         if (fileName in list(context)) File(dir(context), fileName).delete()
