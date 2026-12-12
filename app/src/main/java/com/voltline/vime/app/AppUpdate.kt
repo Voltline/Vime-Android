@@ -97,7 +97,7 @@ fun UpdateCard(colors: AppColors) {
                 LinearProgressIndicator(progress = { if (s.total > 0) s.done.toFloat() / s.total else 0f },
                     Modifier.fillMaxWidth(), color = colors.tint, trackColor = colors.fill)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(trFmt("正在下载 %s / %s", size(s.done), size(s.total)), color = colors.secondary, fontSize = 13.sp,
+                    Text(trFmt(if (s.mirror) "正在经镜像下载 %s / %s" else "正在下载 %s / %s", size(s.done), size(s.total)), color = colors.secondary, fontSize = 13.sp,
                         modifier = Modifier.weight(1f))
                     CardButton(tr("取消"), colors, primary = false) { UpdateManager.cancel() }
                 }
@@ -158,7 +158,7 @@ fun UpdateSettings(colors: AppColors) {
         }
         SettingRow("检查更新", colors, status, onClick = { UpdateManager.check(context, manual = true) })
         RowDivider(colors)
-        ToggleRow("自动检查更新", colors, auto, "每天检查一次，发现新版本时发送通知。只连接 GitHub，不发送任何个人信息。") {
+        ToggleRow("自动检查更新", colors, auto, "每天检查一次，发现新版本时发送通知。只连接 GitHub 及其镜像，不发送任何个人信息。") {
             auto = it; UpdateManager.setAutoCheck(context, it)
         }
         RowDivider(colors)
@@ -166,5 +166,5 @@ fun UpdateSettings(colors: AppColors) {
             betas = it; UpdateManager.setIncludesPrereleases(context, it)
         }
     }
-    Footnote("安装包从 GitHub 下载，校验 SHA-256 和签名后交给系统安装。键盘本身从不联网。", colors)
+    Footnote("安装包从 GitHub 下载，GitHub 较慢或连不上时改用 gh-proxy.com 镜像。无论来源，都按 GitHub 公布的 SHA-256 和 Vime 的签名校验后才交给系统安装。键盘本身从不联网。", colors)
 }

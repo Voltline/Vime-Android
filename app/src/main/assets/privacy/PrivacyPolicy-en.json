@@ -4,7 +4,7 @@
   "scope": "This policy applies to the Vime for Android app (the “app”) and its input method (the “keyboard”), together “Vime”.",
   "introduction": "Vime is a multilingual keyboard for Japanese, Chinese, Korean and English provided by the developer Voltline (“we”). We take your personal information seriously and handle it lawfully, fairly, only as necessary and in good faith. This policy explains what information Vime handles when you use it, why, where it is kept, for how long, and how you can manage it. **Please read this policy before using Vime, especially the parts in bold**. Declining or withdrawing optional permissions does not affect basic typing.",
   "highlights": [
-    "**Typing happens on your device**. Conversion, correction, smart ranking and suggestions all run on your device. The keyboard contains no networking code, and Vime never uploads your input or clipboard content to us or anyone else. Only the app connects to GitHub, to check for and download updates.",
+    "**Typing happens on your device**. Conversion, correction, smart ranking and suggestions all run on your device. The keyboard contains no networking code, and Vime never uploads your input or clipboard content to us or anyone else. Only the app connects to GitHub, to check for and download updates, going through the gh-proxy.com mirror when GitHub is slow or unreachable.",
     "**No account, no ads, no tracking**. Vime needs no sign-up, includes no third-party advertising, analytics or crash-reporting SDKs, and does not track you across apps.",
     "**You decide which optional features run**. Clipboard history is off by default; automatic update checks are on by default and can be turned off in Settings.",
     "**You stay in control**. You can clear learning data, delete dictionary entries and skins, clear clipboard history, or remove the keyboard and the app at any time."
@@ -115,9 +115,9 @@
             ],
             [
               "Update check",
-              "The IP address that any connection to GitHub reveals, and the Vime version sent with the request; no input, device identifiers or other personal information",
+              "The IP address that any connection to GitHub or the gh-proxy.com mirror reveals, and the Vime version sent with the request; no input, device identifiers or other personal information",
               "Check for a new version when you open the app and once a day in the background, notify you when there is one, and download and verify its installer",
-              "We receive none of it; GitHub handles it under its privacy statement. On the device Vime keeps only the time of the last check, the update settings, the versions it has told you about and the installer downloaded to its cache, which is deleted once Vime is up to date"
+              "We receive none of it; GitHub handles it under its privacy statement, and the operator of gh-proxy.com when the mirror is used. On the device Vime keeps only the time of the last check, the update settings, the versions it has told you about and the installer downloaded to its cache, which is deleted once Vime is up to date"
             ]
           ]
         },
@@ -188,7 +188,7 @@
     {
       "title": "3. Storage",
       "paragraphs": [
-        "3.1 **Where**. The information above is kept only on your device, in Vime's private app storage. It is never sent to any server. When Vime checks for or downloads an update, your device connects directly to GitHub's servers abroad, which therefore learn your IP address and Vime version; apart from this, nothing is transferred across borders.",
+        "3.1 **Where**. The information above is kept only on your device, in Vime's private app storage. It is never sent to any server. When Vime checks for or downloads an update, your device connects to GitHub's servers abroad, or to the gh-proxy.com mirror's servers when GitHub is slow or unreachable, which therefore learn your IP address and Vime version; apart from this, nothing is transferred across borders.",
         "3.2 **How long**. Retention for each kind of information is listed in the table in Section 1. Records beyond their time or size limits are removed automatically when the feature runs; deleting the Vime app deletes all of its data on your device.",
         "3.3 **System backups**. If backup is on in Android (for example, Google account backup), Vime's settings, user dictionary, learning data, skins and fonts may be included in the backup and restored with it; backups are provided by Google or your device maker and follow their privacy terms. **Clipboard history is never included in system backups** and does not move to a new device during a device transfer. You can also export a .vimebackup file from the app and keep it yourself."
       ]
@@ -198,7 +198,7 @@
       "paragraphs": [
         "4.1 We do not sell, rent, share or transfer your personal information to any third party, and we do not disclose it publicly. Because this data stays on your device, we have none to provide.",
         "4.2 **Transfers you start**. Text you confirm or paste with the keyboard is received by the app you are using; when you export or share files or send feedback, the content goes to the recipient you choose. Their privacy policies apply.",
-        "4.3 **System and external services**. When you open external links or use system backups and similar features, those services are provided by Google, your device maker or other providers under their own privacy terms. Update checks and downloads are provided by GitHub under the GitHub Privacy Statement. Vime offers no cloud sync of its own."
+        "4.3 **System and external services**. When you open external links or use system backups and similar features, those services are provided by Google, your device maker or other providers under their own privacy terms. Update checks and downloads are provided by GitHub under the GitHub Privacy Statement; when GitHub is slow or unreachable, the third-party mirror gh-proxy.com forwards the same public files from GitHub, and every download is checked against the SHA-256 GitHub publishes and Vime's signature. Vime offers no cloud sync of its own."
       ]
     },
     {

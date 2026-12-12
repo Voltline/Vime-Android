@@ -15,6 +15,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,7 +42,7 @@ internal object UpdateManager {
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 
     enum class Problem(val message: String) {
-        Network("无法连接 GitHub，请稍后再试"),
+        Network("无法连接 GitHub 或镜像，请稍后再试"),
         Checksum("安装包校验失败，已删除，请重新下载"),
         Signature("安装包的签名与当前安装的 Vime 不同，无法覆盖安装"),
         Package("下载的文件不是更新版本的 Vime"),
@@ -51,9 +54,11 @@ internal object UpdateManager {
         data object Checking : State
         data object UpToDate : State
         data class Available(val release: AppRelease) : State
-        data class Downloading(val release: AppRelease, val done: Long, val total: Long) : State
+        /** `mirror`: the file is coming through a mirror rather than GitHub. */
+        data class Downloading(val release: AppRelease, val done: Long, val total: Long, val mirror: Boolean = false) : State
         data class Verifying(val release: AppRelease) : State
-        data class Ready(val release: AppRelease, val file: File) : State
+        /** Verified against `sha256`, which install() checks once more. */
+        data class Ready(val release: AppRelease, val file: File, val sha256: String) : State
         data class Failed(val release: AppRelease?, val problem: Problem) : State
     }
 
@@ -118,13 +123,17 @@ internal object UpdateManager {
             // Seen here, so the background check needn't announce it.
             markNotified(app, release)
             val file = apk(app, release)
-            mutable.value = if (file.isFile && release.sha256 != null && digest(file) == release.sha256) State.Ready(release, file)
+            val known = release.sha256
+            mutable.value = if (file.isFile && known != null && digest(file) == known) State.Ready(release, file, known)
                 else State.Available(release)
         }
     }
 
-    /** Downloads into the cache, resuming a partial file, then checks the
-     *  SHA-256, the package name, the version and the signing certificate. */
+    /** Downloads into the cache from the quickest source (GitHub or a
+     *  mirror), resuming a partial file and moving on to the next source when
+     *  one fails, then checks the SHA-256, the package name, the version and
+     *  the signing certificate. A file that fails the SHA-256 is deleted and
+     *  fetched again from the next source. */
     fun download(context: Context, release: AppRelease) {
         if (job?.isActive == true) return
         val app = context.applicationContext
@@ -132,15 +141,26 @@ internal object UpdateManager {
             val target = apk(app, release)
             val part = File(target.path + ".part")
             try {
-                val expected = release.sha256 ?: release.sha256Url?.let { url -> get(url, json = false).trim().substringBefore(' ').lowercase() }
-                    ?: throw VerifyFailure(Problem.Checksum)
+                val expected = expectedDigest(release) ?: throw VerifyFailure(Problem.Checksum)
                 folder(app).listFiles()?.filter { it.name != part.name && it.name != target.name }?.forEach { it.delete() }
-                fetchFile(release, part)
-                mutable.value = State.Verifying(release)
-                if (digest(part) != expected) { part.delete(); throw VerifyFailure(Problem.Checksum) }
+                var badChecksum = false
+                var fetched = false
+                for (source in ranked(release.apkUrl)) {
+                    try {
+                        fetchFile(release, part, source)
+                    } catch (e: IOException) {
+                        if (app.cacheDir.usableSpace < release.apkSize) throw e
+                        continue // The part stays: the next source resumes it.
+                    }
+                    mutable.value = State.Verifying(release)
+                    if (digest(part) == expected) { fetched = true; break }
+                    badChecksum = true
+                    part.delete()
+                }
+                if (!fetched) throw if (badChecksum) VerifyFailure(Problem.Checksum) else IOException("no source")
                 verifyPackage(app, part)
                 if (!part.renameTo(target)) throw VerifyFailure(Problem.Storage)
-                mutable.value = State.Ready(release, target)
+                mutable.value = State.Ready(release, target, expected)
             } catch (e: CancellationException) {
                 mutable.value = State.Available(release)
                 throw e
@@ -158,7 +178,7 @@ internal object UpdateManager {
     /** The newest release to offer, or null. Blocking; throws when GitHub can't be reached.
      *  The app's check and the background job both come through here. */
     fun latest(context: Context): AppRelease? {
-        val list = JSONArray(get(RELEASES, json = true))
+        val list = JSONArray(firstAnswer(UpdateSources.of(RELEASES), json = true))
         return AppRelease.pick(list, includesPrereleases(context), BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
     }
 
@@ -175,6 +195,7 @@ internal object UpdateManager {
      *  to allow installs from Vime if they haven't. */
     fun install(context: Context) {
         val ready = mutable.value as? State.Ready ?: return
+        if (job?.isActive == true) return
         if (!context.packageManager.canRequestPackageInstalls()) {
             installWhenAllowed = true
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName))
@@ -182,9 +203,27 @@ internal object UpdateManager {
             return
         }
         installWhenAllowed = false
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".skins", ready.file)
-        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        val app = context.applicationContext
+        // The file is checked once more right before the installer gets it.
+        job = scope.launch {
+            mutable.value = State.Verifying(ready.release)
+            try {
+                if (!ready.file.isFile || digest(ready.file) != ready.sha256) throw VerifyFailure(Problem.Checksum)
+                verifyPackage(app, ready.file)
+            } catch (e: VerifyFailure) {
+                ready.file.delete()
+                mutable.value = State.Failed(ready.release, e.problem)
+                return@launch
+            } catch (_: IOException) {
+                ready.file.delete()
+                mutable.value = State.Failed(ready.release, Problem.Checksum)
+                return@launch
+            }
+            mutable.value = ready
+            val uri = FileProvider.getUriForFile(app, app.packageName + ".skins", ready.file)
+            app.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     /** Back from the "install unknown apps" screen. */
@@ -202,17 +241,18 @@ internal object UpdateManager {
     private fun apk(context: Context, release: AppRelease) =
         File(folder(context).apply { mkdirs() }, release.tag.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".apk")
 
-    private fun open(url: String, json: Boolean, from: Long = 0): HttpURLConnection =
+    private fun open(url: String, json: Boolean, from: Long = 0, to: Long? = null, timeout: Int = 15_000): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
+            connectTimeout = timeout
+            readTimeout = maxOf(timeout, 30_000).takeIf { to == null } ?: timeout
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Vime-Android/" + BuildConfig.VERSION_NAME)
             if (json) {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             }
-            if (from > 0) setRequestProperty("Range", "bytes=$from-")
+            if (to != null) setRequestProperty("Range", "bytes=$from-$to")
+            else if (from > 0) setRequestProperty("Range", "bytes=$from-")
         }
 
     private fun get(url: String, json: Boolean): String {
@@ -223,10 +263,59 @@ internal object UpdateManager {
         } finally { connection.disconnect() }
     }
 
-    private suspend fun fetchFile(release: AppRelease, part: File) {
+    /** The first of `urls` that answers, in order. */
+    private fun firstAnswer(urls: List<String>, json: Boolean): String {
+        var failure: IOException? = null
+        for (url in urls) {
+            try { return get(url, json) } catch (e: IOException) { failure = e }
+        }
+        throw failure ?: IOException("no source")
+    }
+
+    /** The release's own hash, cross-checked with its `.sha256` file when
+     *  that can be read; null when they disagree or neither is known. */
+    private fun expectedDigest(release: AppRelease): String? {
+        val name = release.apkUrl.substringAfterLast('/')
+        val file = release.sha256Url?.let { url ->
+            // Unreadable (a host's error page, say) counts as unknown; a
+            // readable hash that differs from the release's stops the update.
+            try { UpdateSources.parseChecksum(firstAnswer(UpdateSources.of(url), json = false), name) }
+            catch (_: IOException) { null }
+        }
+        return UpdateSources.expectedDigest(release.sha256, file)
+    }
+
+    /** GitHub and the mirrors for `url`, quickest first: each serves its first
+     *  256 KB at once, and those that fail come last. */
+    private suspend fun ranked(url: String): List<String> = coroutineScope {
+        val sources = UpdateSources.of(url)
+        val timed = sources.map { source -> async { source to probe(source) } }.awaitAll()
+        timed.filter { it.second != null }.sortedBy { it.second }.map { it.first } +
+            timed.filter { it.second == null }.map { it.first }
+    }
+
+    /** Milliseconds to fetch the first 256 KB of `url`, or null. */
+    private fun probe(url: String): Long? {
+        val started = System.nanoTime()
+        return try {
+            val connection = open(url, json = false, from = 0, to = 256L * 1024 - 1, timeout = 8_000)
+            try {
+                if (connection.responseCode !in 200..299) return null
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read = 0
+                    while (read < 256 * 1024) { val n = input.read(buffer); if (n < 0) break; read += n }
+                }
+                (System.nanoTime() - started) / 1_000_000
+            } finally { connection.disconnect() }
+        } catch (_: IOException) { null }
+    }
+
+    private suspend fun fetchFile(release: AppRelease, part: File, url: String) {
         var from = if (part.isFile) part.length() else 0L
         if (release.apkSize > 0 && from > release.apkSize) { part.delete(); from = 0 }
-        val connection = open(release.apkUrl, json = false, from = from)
+        val mirror = UpdateSources.isMirror(url)
+        val connection = open(url, json = false, from = from)
         try {
             val code = connection.responseCode
             // A server that ignores Range sends the whole file again.
@@ -239,7 +328,7 @@ internal object UpdateManager {
                     val buffer = ByteArray(64 * 1024)
                     var done = from
                     var shown = 0L
-                    mutable.value = State.Downloading(release, done, total)
+                    mutable.value = State.Downloading(release, done, total, mirror)
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val n = input.read(buffer)
@@ -248,7 +337,7 @@ internal object UpdateManager {
                         done += n
                         if (done - shown >= 512 * 1024 || done == total) {
                             shown = done
-                            mutable.value = State.Downloading(release, done, total)
+                            mutable.value = State.Downloading(release, done, total, mirror)
                         }
                     }
                 }
