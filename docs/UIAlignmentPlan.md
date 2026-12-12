@@ -18,6 +18,7 @@
 | 键盘功能 | 单手模式（靠左/靠右 + 恢复全宽栏）、键盘高度调节（85%–120%） | `KeyboardView+OneHanded.swift`、`KeyboardHeightEditor.swift` | `KeyboardScreen.kt`、`Panels.kt`、`Theme.kt` |
 | 键盘功能 | 5 种按键声音方案（系统 + 5 套 3 变体 WAV）与 6 种振动风格（点选试听试振） | `Keyboard/KeySoundPlayer.swift`、`KeyboardHaptics.swift` | `ime/KeyFeedback.kt`、`KeyboardPrefs.kt`、`AppScreens.kt`、`Panels.kt` |
 | 键盘功能 | 英文句首自动大写、双空格句号 | `KeyboardView+English.swift` | `KeyboardController.kt`、`KeyboardPrefs.kt` |
+| 键盘功能 | 英文滑行输入（轨迹、备选词、滑行后空格/删除/标点规则）与横屏刘海区铺满 | `KeyboardView+Glide.swift`、`KeyboardTouchSurface.swift` | `KeyboardController.kt`、`Keys.kt`、`Strip.kt`、`KeyboardScreen.kt`、`VimeInputMethodService.kt` |
 | 主 App | 首启 4 步引导与完成动效、首页跟打练习、夜空视觉 | `FirstLaunchView.swift`、`VimeCelebration.swift`、`KeyboardHomeView.swift`、`VimeSky.swift` | `app/AppDesign.kt`、`AppExtraPages.kt`、`AppScreens.kt` |
 | 主 App | 皮肤编辑器与 `.vimeskin` 导入导出、自定义 `.ttf`/`.otf` 字体 | `KeyboardSkinsView.swift`、`KeyboardFontsView.swift` | `ime/CustomSkinStore.kt`、`app/AppCustomizationPages.kt` |
 | 主 App | 用户词典（中/日文增删与文本导入）、学习记录查看/忘记/清除 | `KeyboardUserDictionaryView.swift`、`KeyboardLearnedWordsView.swift` | `app/AppDictionaryPages.kt` |
@@ -36,8 +37,7 @@
 | # | 项目 | iOS 来源 | 当前差异与说明 |
 | --- | --- | --- | --- |
 | 2.5 | 英文自动补撇号与单词补全 | `Keyboard/KeyboardView+English.swift` | 已完成自动大写与双空格句号；撇号补全与词表补全待接入 |
-| 2.6 | 英文滑行输入 | `Keyboard/KeyboardView+Glide.swift`、`Shared/Resources/EnglishGlideLexicon.txt` | 未实现轨迹绘制、采样与滑行词典解码 |
-| 2.8 | 横屏与平板专用布局 | `Keyboard/KeyboardView+PadLayout.swift` | 目前仅按宽度缩放，未提供平板分列/附加键布局 |
+| 2.8 | 平板专用布局 | `Keyboard/KeyboardView+PadLayout.swift` | 横屏已铺入刘海区、按键避让；平板仍仅按宽度缩放，未提供分列/附加键布局，也未在平板设备上验证 |
 
 ### 3. 其他输入方案（引擎已共享，缺安卓键盘布局与设置入口）
 

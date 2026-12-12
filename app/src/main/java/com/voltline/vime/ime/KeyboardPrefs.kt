@@ -68,6 +68,8 @@ class KeyboardPrefs(context: Context) {
     /** 英文句首自动大写 / 双空格句号. */
     var englishAutoCapitalize by bool("englishAutoCapitalize", true)
     var englishDoubleSpacePeriod by bool("englishDoubleSpacePeriod", true)
+    /** 滑行输入 (vime.glideTyping): off by default, so the sideways caret swipe people know stays. */
+    var glideTyping by bool("glideTyping", false)
     /** 首启引导是否已完成 (FirstLaunchView). */
     var hasCompletedOnboarding by bool("hasCompletedOnboarding", false)
     /** 当前启用的自定义皮肤 ID（空表示使用内置主题）. */
@@ -192,6 +194,7 @@ class KeyboardPrefs(context: Context) {
             .put("previews", previews)
             .put("previewDwellMs", previewDwellMs)
             .put("englishAutoCapitalize", englishAutoCapitalize)
+            .put("glideTyping", glideTyping)
             .put("englishDoubleSpacePeriod", englishDoubleSpacePeriod)
             .put("clipboardHistory", clipboardHistory)
             .put("language", language)
@@ -228,6 +231,7 @@ class KeyboardPrefs(context: Context) {
         if (obj.has("previews")) previews = obj.getBoolean("previews")
         if (obj.has("previewDwellMs")) previewDwellMs = obj.getInt("previewDwellMs").coerceIn(0, 500)
         if (obj.has("englishAutoCapitalize")) englishAutoCapitalize = obj.getBoolean("englishAutoCapitalize")
+        if (obj.has("glideTyping")) glideTyping = obj.getBoolean("glideTyping")
         if (obj.has("englishDoubleSpacePeriod")) englishDoubleSpacePeriod = obj.getBoolean("englishDoubleSpacePeriod")
         if (obj.has("clipboardHistory")) clipboardHistory = obj.getBoolean("clipboardHistory")
         if (obj.has("language")) language = obj.getInt("language").coerceIn(0, 2)

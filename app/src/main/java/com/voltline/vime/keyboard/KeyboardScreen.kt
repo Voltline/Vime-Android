@@ -29,6 +29,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.padding
@@ -65,13 +71,18 @@ fun KeyboardScreen(c: KeyboardController) {
     }
     CompositionLocalProvider(LocalTextStyle provides textStyle) {
     val overlay = remember { KeyOverlay() }
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     overlay.onCursor = c::moveCursor
     overlay.allowsSwipeCursor = { !c.composing }
     overlay.previews = c.prefs.previews
     overlay.previewDwellMs = c.prefs.previewDwellMs
     overlay.resolveLetter = { letter, point, iki -> c.resolveLetter(overlay, letter, point, iki) }
     overlay.onLetterTap = c::letterTapDone
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    overlay.allowsGlide = { c.glideTypingActive }
+    overlay.onGlideEnd = { points -> c.finishGlide(overlay, points) }
+    // The backing spans the window, the cutout included; the keys keep clear of the cutout.
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(colors.board)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
         val isPortrait = maxWidth < 600.dp
         val oneHanded = if (isPortrait && c.panel == Panel.Keyboard) c.prefs.oneHanded else 0
         val gutter = if (oneHanded != 0) minOf(maxWidth * 0.18f, 72.dp) else 0.dp
@@ -90,7 +101,8 @@ fun KeyboardScreen(c: KeyboardController) {
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(colors.board).padding(bottom = bottomSafeArea())
-                .onSizeChanged { overlay.rootWidth = it.width.toFloat() },
+                .onSizeChanged { overlay.rootWidth = it.width.toFloat() }
+                .onGloballyPositioned { origin = it.positionInRoot() },
         ) {
             Column(Modifier.fillMaxWidth()) {
                 val feedback = { sound: com.voltline.vime.ime.KeySound -> c.feedback(sound) }
@@ -129,10 +141,15 @@ fun KeyboardScreen(c: KeyboardController) {
                     }
                 }
             }
-            OverlayLayer(overlay, m, colors)
+            // These draw at root coordinates; this box starts past the cutout.
+            Box(Modifier.matchParentSize().offset { IntOffset(-origin.x.roundToInt(), -origin.y.roundToInt()) }) {
+                GlideTrailLayer(overlay, colors)
+                OverlayLayer(overlay, m, colors)
+                c.forgetPrompt?.let { ForgetPromptLayer(c, it, fullM, colors) }
+            }
             c.notice?.let { NoticeBanner(it, colors) }
-            c.forgetPrompt?.let { ForgetPromptLayer(c, it, fullM, colors) }
         }
+    }
     }
     }
 }

@@ -38,6 +38,15 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             it.setViewTreeLifecycleOwner(this)
             it.setViewTreeSavedStateRegistryOwner(this)
         }
+        // Into the display cutout, as iOS's keyboard spans the width in
+        // landscape: the backing reaches the edge, the keys keep clear of it.
+        window.window?.let { w ->
+            w.attributes = w.attributes.apply {
+                layoutInDisplayCutoutMode = if (android.os.Build.VERSION.SDK_INT >= 30)
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         return ComposeView(this).apply { setContent { KeyboardScreen(controller) } }
     }
 
