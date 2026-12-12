@@ -593,4 +593,81 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     // Glide typing (strings from iOS's Localizable.xcstrings).
     "滑行输入" to t("滑動輸入", "スライドで入力", "Slide to Type", "밀어서 입력"),
     "划过字母输入单词，字母键横划不再移动光标" to t("在字母上滑過以輸入單字，字母鍵橫滑不再移動游標", "文字をなぞって単語を入力。文字キーの横スワイプでカーソルは移動しなくなります", "Slide across the letters to type a word; swiping sideways on a letter no longer moves the cursor", "글자 위를 밀어서 단어를 입력합니다. 글자 키를 옆으로 밀어도 커서가 움직이지 않습니다"),
+
+    // User Dictionaries (G3)
+    "搜索词语或拼音" to t("搜尋詞語或拼音", "単語またはピンインを検索", "Search words or pinyin", "단어 또는 병음 검색"),
+    "搜索词语或读音" to t("搜尋詞語或讀音", "単語または読みを検索", "Search words or readings", "단어 또는 읽기 검색"),
+    "导入词典" to t("匯入詞典", "辞書を読み込む", "Import Dictionary", "사전 가져오기"),
+    "导入细胞词库（.scel）" to t("匯入細胞詞庫（.scel）", "セル辞書を読み込む（.scel）", "Import Cell Dictionary (.scel)", "셀 사전 가져오기 (.scel)"),
+    "正在导入" to t("正在匯入", "読み込み中", "Importing", "가져오는 중"),
+    "导出词典" to t("匯出詞典", "辞書を書き出す", "Export Dictionary", "사전 내보내기"),
+    "导出为 Vime JSON" to t("匯出為 Vime JSON", "Vime JSON で書き出す", "Export as Vime JSON", "Vime JSON으로 내보내기"),
+    "导出为文本（词语 + Tab + 拼音）" to t("匯出為純文字（詞語 + Tab + 拼音）", "テキストで書き出す（単語 + Tab + ピンイン）", "Export as Text (Word + Tab + Pinyin)", "텍스트로 내보내기 (단어 + Tab + 병음)"),
+    "导出为 Google 日本語入力 文本" to t("匯出為 Google 日本語入力 純文字", "Google 日本語入力 テキストで書き出す", "Export as Google Japanese Input Text", "Google 일본어 입력기 텍스트로 내보내기"),
+    "词条" to t("詞條", "単語", "Entries", "항목"),
+    "还没有词条" to t("還沒有詞條", "まだ登録がありません", "No Entries Yet", "항목 없음"),
+    "还没有词条。添加词语和拼音后，打拼音时就会出现在候选里。" to t(
+        "還沒有詞條。新增詞語和拼音後，打拼音時就會出現在候選裡。",
+        "まだ登録がありません。単語とピンインを追加すると、入力時に候補へ表示されます。",
+        "No entries yet. Add a word and its pinyin to see it in candidates.",
+        "아직 항목이 없습니다. 단어와 병음을 추가하면 입력 시 후보에 나타납니다."
+    ),
+    "还没有词条。添加词语和读音后，转换时就会出现在候选里。" to t(
+        "還沒有詞條。新增詞語和讀音後，轉換時就會出現在候選裡。",
+        "まだ登録がありません。単語と読みを追加すると、変換時に候補へ表示されます。",
+        "No entries yet. Add a word and its reading to see it during conversion.",
+        "아직 항목이 없습니다. 단어와 읽기를 추가하면 변환 시 후보에 나타납니다."
+    ),
+    "没有匹配的词条" to t("沒有符合的詞條", "一致する単語はありません", "No Matching Entries", "일치하는 항목 없음"),
+    "词语" to t("詞語", "単語", "Word", "단어"),
+    "短语快捷输入" to t("短語快捷輸入", "定型文ショートカット", "Phrase Shortcut", "상용구 단축키"),
+    "拼音，例如 wei mai / weimai" to t("拼音，例如 wei mai / weimai", "ピンイン（例：wei mai / weimai）", "Pinyin, e.g. wei mai / weimai", "병음 (예: wei mai / weimai)"),
+    "读音，例如 とうきょう / toukyou" to t("讀音，例如 とうきょう / toukyou", "読み（例：とうきょう / toukyou）", "Reading, e.g. とうきょう / toukyou", "읽기 (예: とうきょう / toukyou)"),
+    "词语或短语" to t("詞語或短語", "単語または定型文", "Word or Phrase", "단어 또는 문구"),
+    "短语里可以写 {date} 或 {time}，候选中会换成当天的日期和当前时间；也可以指定格式，例如 {date:M月d日 EEEE}。" to t(
+        "短語裡可以寫 {date} 或 {time}，候選中會換成當天的日期和目前時間；也可以指定格式，例如 {date:M月d日 EEEE}。",
+        "定型文には {date} や {time} を入れられ、候補で現在の日付・時刻に置き換わります（例：{date:M月d日 EEEE}）。",
+        "You can include {date} or {time} in a phrase to insert today's date or current time, or specify a format like {date:M月d日 EEEE}.",
+        "문구에 {date} 또는 {time}을 넣으면 후보에서 오늘 날짜와 현재 시간으로 바뀌며 {date:M月d日 EEEE}처럼 형식을 지정할 수도 있습니다."
+    ),
+    "短语里可以写 {date} 或 {time}，候选中会换成当天的日期和当前时间；也可以指定格式，例如 {date:M/d(E)}。" to t(
+        "短語裡可以寫 {date} 或 {time}，候選中會換成當天的日期和目前時間；也可以指定格式，例如 {date:M/d(E)}。",
+        "定型文には {date} や {time} を入れられ、候補で現在の日付・時刻に置き換わります（例：{date:M/d(E)}）。",
+        "You can include {date} or {time} in a phrase to insert today's date or current time, or specify a format like {date:M/d(E)}.",
+        "문구에 {date} 또는 {time}을 넣으면 후보에서 오늘 날짜와 현재 시간으로 바뀌며 {date:M/d(E)}처럼 형식을 지정할 수도 있습니다."
+    ),
+    "词典只保存在本机。导入会与已有词条合并，可读取 Vime JSON 和每行“词语 + Tab + 拼音”的文本。细胞词库的词语加入“学到的词”，每个文件最多 50,000 个，下次打开键盘时生效。" to t(
+        "詞典只儲存在本機。匯入會與已有詞條合併，可讀取 Vime JSON 和每行「詞語 + Tab + 拼音」的純文字。細胞詞庫的詞語加入「學到的詞」，每個檔案最多 50,000 個，下次開啟鍵盤時生效。",
+        "辞書は端末内のみに保存されます。読み込みは既存と統合され、Vime JSON と「単語 + Tab + ピンイン」テキストに対応します。セル辞書は学習語に追加され（1ファイル最大50,000語）、次回キーボード起動時に反映されます。",
+        "Dictionaries stay on device. Imports merge with existing entries and support Vime JSON or tab-separated Word + Pinyin text. Cell dictionaries (.scel) are added to learned words (up to 50,000 per file) and take effect next time the keyboard opens.",
+        "사전은 기기에만 저장됩니다. 가져오기는 기존 항목과 병합되며 Vime JSON 및 '단어 + Tab + 병음' 텍스트를 지원합니다. 셀 사전(.scel)은 학습된 단어에 추가되며(파일당 최대 50,000개) 키보드를 다시 열 때 적용됩니다."
+    ),
+    "词典只保存在本机。导入会与已有词条合并，可读取 Vime JSON、Google 日本語入力 / Microsoft IME / ATOK 导出的文本和 macOS 用户词典。" to t(
+        "詞典只儲存在本機。匯入會與已有詞條合併，可讀取 Vime JSON、Google 日本語入力 / Microsoft IME / ATOK 匯出的純文字和 macOS 使用者詞典。",
+        "辞書は端末内のみに保存されます。読み込みは既存と統合され、Vime JSON・Google 日本語入力 / Microsoft IME / ATOK 形式・macOS ユーザー辞書に対応します。",
+        "Dictionaries stay on device. Imports merge with existing entries and support Vime JSON, Google Japanese Input / Microsoft IME / ATOK exports, and macOS user dictionaries.",
+        "사전은 기기에만 저장됩니다. 가져오기는 기존 항목과 병합되며 Vime JSON, Google 일본어 입력기 / Microsoft IME / ATOK 내보내기 및 macOS 사용자 사전을 지원합니다."
+    ),
+    "整段拼音与词条的完整拼音，或两个以上音节的首字母一致时，词条排在候选第一位，例如 weimai 或 wm。重新打开键盘或继续输入即可读取更新。最多保留 1,024 条。" to t(
+        "整段拼音與詞條的完整拼音，或兩個以上音節的首字母一致時，詞條排在候選第一位，例如 weimai 或 wm。重新開啟鍵盤或繼續輸入即可讀取更新。最多保留 1,024 條。",
+        "入力が完全ピンインまたは2音節以上の頭文字と一致すると先頭候補に表示されます（例：weimai / wm）。変更は次回キーボード起動時または続けて入力すると反映されます（最大1,024件）。",
+        "Entries rank first when your input matches the full pinyin or the initials of two or more syllables (e.g. weimai or wm). Reopen the keyboard or continue typing to apply changes. Up to 1,024 entries.",
+        "입력이 전체 병음 또는 두 음절 이상의 초성과 일치하면 첫 번째 후보에 표시됩니다(예: weimai 또는 wm). 키보드를 다시 열거나 계속 입력하면 반영됩니다. 최대 1,024개."
+    ),
+    "词语可参与分段转换和预测；短语仅在完整读音匹配时出现。读音支持假名或完整罗马字。重新打开键盘或继续输入即可读取更新。最多保留 1,024 条。" to t(
+        "詞語可參與分段轉換和預測；短語僅在完整讀音符合時出現。讀音支援假名或完整羅馬字。重新開啟鍵盤或繼續輸入即可讀取更新。最多保留 1,024 條。",
+        "単語は文節変換と予測に使われ、定型文は読みが完全一致したときに表示されます。読みはかな・ローマ字に対応。最大1,024件。",
+        "Words participate in segmented conversion and prediction; shortcuts appear only on exact reading match. Readings accept kana or full romaji. Reopen the keyboard or continue typing to apply changes. Up to 1,024 entries.",
+        "단어는 분절 변환과 예측에 참여하며 상용구는 읽기가 완전히 일치할 때만 나타납니다. 읽기는 가나 또는 로마자를 지원합니다. 최대 1,024개."
+    ),
+    "词典操作失败" to t("詞典操作失敗", "辞書の操作に失敗しました", "Dictionary Error", "사전 작업 실패"),
+    "导入完成" to t("匯入完成", "読み込み完了", "Import Complete", "가져오기 완료"),
+    "好" to t("好", "OK", "OK", "확인"),
+    "取消" to t("取消", "キャンセル", "Cancel", "취소"),
+    "保存" to t("儲存", "保存", "Save", "저장"),
+    "细胞词库" to t("細胞詞庫", "セル辞書", "Cell Dictionary", "셀 사전"),
+    "已添加 %d 条。" to t("已新增 %d 條。", "%d 件を追加しました。", "Added %d entries.", "%d개 항목을 추가했습니다."),
+    "已添加 %1\$d 条，跳过 %2\$d 条无法使用的词条。" to t("已新增 %1\$d 條，略過 %2\$d 條無法使用的詞條。", "%1\$d 件を追加し、使用できない %2\$d 件をスキップしました。", "Added %1\$d entries, skipped %2\$d invalid entries.", "%1\$d개 항목을 추가하고 사용할 수 없는 %2\$d개를 건너뛰었습니다."),
+    "已从“%1\$s”导入 %2\$d 个词，下次打开键盘时生效。" to t("已從「%1\$s」匯入 %2\$d 個詞，下次開啟鍵盤時生效。", "「%1\$s」から %2\$d 語を読み込みました。次回キーボードを開いたときに反映されます。", "Imported %2\$d words from “%1\$s”. Takes effect next time the keyboard opens.", "「%1\$s」에서 %2\$d개 단어를 가져왔습니다. 키보드를 다시 열 때 적용됩니다."),
+    "已从“%1\$s”导入 %2\$d 个词，跳过 %3\$d 个无法使用的词。下次打开键盘时生效。" to t("已從「%1\$s」匯入 %2\$d 個詞，略過 %3\$d 個無法使用的詞。下次開啟鍵盤時生效。", "「%1\$s」から %2\$d 語を読み込み、使用できない %3\$d 語をスキップしました。次回キーボードを開いたときに反映されます。", "Imported %2\$d words from “%1\$s” and skipped %3\$d invalid words. Takes effect next time the keyboard opens.", "「%1\$s」에서 %2\$d개 단어를 가져오고 사용할 수 없는 %3\$d개를 건너뛰었습니다. 키보드를 다시 열 때 적용됩니다."),
 )
