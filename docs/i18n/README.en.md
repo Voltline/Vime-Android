@@ -10,7 +10,7 @@
 
 </div>
 
-**1.0 beta 1** · Android 9+ · arm64-v8a
+**1.0 beta 2** · Android 9+ · arm64-v8a
 
 Settings shows keyboard status, model availability and vocabulary counts. Quick switches control predictions, sound and clipboard access. Find backups under Learning & Privacy.
 
