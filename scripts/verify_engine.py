@@ -15,6 +15,8 @@ def fingerprint(engine):
     digest = hashlib.sha256()
     for directory, children, files in os.walk(engine, onerror=raise_error):
         children[:] = sorted(name for name in children if name not in {".build", ".git", ".swiftpm", "Tests"})
+        if Path(directory) == engine and ".github" in children:
+            children.remove(".github")
         for name in sorted(files):
             path = Path(directory) / name
             if name in {".DS_Store", ".git", ".gitignore", "Package.resolved"} or path.suffix == ".md":

@@ -28,6 +28,17 @@ class EngineLockTests(unittest.TestCase):
             (folder / "temporary").write_text("local")
         self.assertEqual(fingerprint(self.package), original)
 
+    def test_only_root_github_metadata_is_excluded(self):
+        original = fingerprint(self.package)
+        workflow = self.package / ".github/workflows/tests.yml"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("name: Swift tests")
+        self.assertEqual(fingerprint(self.package), original)
+        nested = self.core / ".github/Input.swift"
+        nested.parent.mkdir()
+        nested.write_text("struct Input {}")
+        self.assertNotEqual(fingerprint(self.package), original)
+
     def test_renames_edits_and_vendor_additions_change_the_lock(self):
         source = self.core / "Session.swift"
         initial = fingerprint(self.package)
