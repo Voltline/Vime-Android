@@ -1,5 +1,8 @@
 package com.voltline.vime.keyboard
 
+import com.voltline.vime.app.tr
+import com.voltline.vime.app.trFmt
+
 import android.graphics.Paint
 import android.view.KeyEvent
 import androidx.compose.foundation.background
@@ -76,12 +79,12 @@ fun EmojiSearchStrip(c: KeyboardController, m: Metrics, colors: Palette) {
         ) {
             Icon(KeyIcon.Search, colors.secondary, m.v(16f))
             Spacer(Modifier.width(m.h(4f)))
-            Text(c.emojiQuery.ifEmpty { "搜索表情" }, color = if (c.emojiQuery.isEmpty()) colors.secondary else colors.text,
+            Text(c.emojiQuery.ifEmpty { tr("搜索表情") }, color = if (c.emojiQuery.isEmpty()) colors.secondary else colors.text,
                 fontSize = m.sp(15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         LazyRow(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             items(c.emojiResults.filter(::drawable)) { emoji ->
-                Box(Modifier.width(m.h(44f)).fillMaxHeight().tap(c) { c.literal(emoji) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.width(m.h(44f)).fillMaxHeight().tap(c) { c.insertEmoji(emoji) }, contentAlignment = Alignment.Center) {
                     Text(emoji, fontSize = m.sp(26f))
                 }
             }
@@ -97,7 +100,7 @@ private fun PanelHeader(c: KeyboardController, m: Metrics, colors: Palette, titl
         Box(Modifier.size(m.toolbarButton).clip(androidx.compose.foundation.shape.CircleShape).tap(c) { c.toggleSettings() },
             contentAlignment = Alignment.Center) { VimeLogo(colors.accent, m.toolbarButton * 0.82f) }
         Spacer(Modifier.width(m.h(12f)))
-        Text(title, color = colors.text, fontSize = m.sp(16f), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(tr(title), color = colors.text, fontSize = m.sp(16f), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
         actions()
         Spacer(Modifier.width(m.h(12f)))
         Box(Modifier.size(m.toolbarButton).clip(androidx.compose.foundation.shape.CircleShape).background(colors.key).tap(c) { c.close() },
@@ -118,7 +121,7 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Group(colors, Modifier.weight(1f), onTap = { c.feedback(); c.open(Panel.Clipboard) }) {
+                if (!c.editorField.privateInput) Group(colors, Modifier.weight(1f), onTap = { c.feedback(); c.open(Panel.Clipboard) }) {
                     SettingRow(colors, KeyIcon.Clipboard, 44f) { RowLabel("剪贴板历史", colors, FontWeight.Medium) }
                 }
                 Group(colors, Modifier.weight(1f), onTap = { c.feedback(); c.openAppSettings() }) {
@@ -141,8 +144,8 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("声音方案", color = colors.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                                Text(prefs.keySoundScheme.title, color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(tr("声音方案"), color = colors.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(tr(prefs.keySoundScheme.title), color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(KeyIcon.UpDown, colors.accent, 11.dp)
                             }
@@ -178,8 +181,8 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("振动风格", color = colors.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                            Text(prefs.hapticPreset.title, color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(tr("振动风格"), color = colors.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text(tr(prefs.hapticPreset.title), color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                             Spacer(Modifier.width(4.dp))
                             Icon(KeyIcon.UpDown, colors.accent, 11.dp)
                         }
@@ -211,7 +214,7 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                 Column {
                     Tile(colors, KeyIcon.Keyboard, "键盘布局", stacked = false) {
                         Row(Modifier.tap(c) { layoutMenu = !layoutMenu }.padding(vertical = 4.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(choices.firstOrNull { it.second }?.first ?: choices[0].first, color = colors.accent, fontSize = 15.sp,
+                            Text(tr(choices.firstOrNull { it.second }?.first ?: choices[0].first), color = colors.accent, fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium, maxLines = 1)
                             Spacer(Modifier.width(4.dp))
                             Icon(KeyIcon.UpDown, colors.accent, 12.dp)
@@ -254,11 +257,7 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                     SettingRow(colors, KeyIcon.UpDown, 52f) {
                         RowLabel("键盘高度", colors)
                         Spacer(Modifier.width(10.dp))
-                        val norm = ((prefs.keyboardHeightScale - 0.85f) / 0.35f).coerceIn(0f, 1f)
-                        ThinSlider(norm, { raw ->
-                            val v = 0.85f + raw * 0.35f
-                            prefs.keyboardHeightScale = if (abs(v - 1.0f) <= 0.025f) 1.0f else v
-                        }, colors, Modifier.weight(1f).height(28.dp))
+                        ThinSlider(prefs.heightSlider, prefs::adjustHeight, colors, Modifier.weight(1f).height(28.dp))
                         Spacer(Modifier.width(10.dp))
                         Text("${(prefs.keyboardHeightScale * 100).roundToInt()}%", color = colors.secondary, fontSize = 13.sp, maxLines = 1)
                     }
@@ -280,7 +279,7 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
 
 @Composable
 private fun RowLabel(text: String, colors: Palette, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier) {
-    Text(text, color = colors.text, fontSize = 15.sp, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier)
+    Text(tr(text), color = colors.text, fontSize = 15.sp, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier)
 }
 
 @Composable
@@ -307,7 +306,7 @@ private fun <T> PanelChipGrid(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            title(item),
+                            tr(title(item)),
                             color = if (chosen) Color.White else colors.text,
                             fontSize = 13.sp,
                             fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
@@ -322,12 +321,13 @@ private fun <T> PanelChipGrid(
 }
 
 /** HapticIntensity: 关闭, 中 · 60%, 强 · 100%, or a bare percentage. */
+@Composable
 private fun hapticDescription(value: Float): String {
     val percent = (value * 100).roundToInt()
     return when {
-        percent == 0 -> "关闭"
-        abs(value - 0.6f) < 1e-4f -> "中 · $percent%"
-        abs(value - 1f) < 1e-4f -> "强 · $percent%"
+        percent == 0 -> tr("关闭")
+        abs(value - 0.6f) < 1e-4f -> trFmt("中 · %d%%", percent)
+        abs(value - 1f) < 1e-4f -> trFmt("强 · %d%%", percent)
         else -> "$percent%"
     }
 }
@@ -424,7 +424,7 @@ private fun Segments(c: KeyboardController, colors: Palette, titles: List<String
                     .tap(c) { onSelect(index) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(title, color = if (chosen) colors.accent else colors.text, fontSize = 13.sp, maxLines = 1,
+                Text(tr(title), color = if (chosen) colors.accent else colors.text, fontSize = 13.sp, maxLines = 1,
                     fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal)
             }
         }
@@ -445,23 +445,23 @@ fun ClipboardPanel(c: KeyboardController, m: Metrics, colors: Palette) {
             Box(Modifier.size(minOf(36.dp, m.header - 8.dp)).clip(androidx.compose.foundation.shape.CircleShape).background(colors.key)
                 .tap(c) { c.open(Panel.Settings) }, contentAlignment = Alignment.Center) { Icon(KeyIcon.ChevronLeft, colors.text, 18.dp) }
             Spacer(Modifier.width(12.dp))
-            Text("剪贴板历史", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(tr("剪贴板历史"), color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
             Box(Modifier.width(50.dp).fillMaxHeight().tap(c) { if (recent.isNotEmpty()) c.clearClipboard() }, contentAlignment = Alignment.Center) {
-                Text("清空", color = if (recent.isNotEmpty()) colors.accent else colors.accent.copy(alpha = 0.35f), fontSize = 15.sp)
+                Text(tr("清空"), color = if (recent.isNotEmpty()) colors.accent else colors.accent.copy(alpha = 0.35f), fontSize = 15.sp)
             }
         }
         Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-            FitText(c.clipboardNotice ?: "最近 24 小时 · 固定的条目不过期 · 仅本机保存", faded, 12.sp, 0.8f, textAlign = TextAlign.Start)
+            FitText(tr(c.clipboardNotice ?: "最近 24 小时 · 固定的条目不过期 · 仅本机保存"), faded, 12.sp, 0.8f, textAlign = TextAlign.Start)
         }
         if (entries.isEmpty()) Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
             Icon(KeyIcon.Clipboard, colors.text.copy(alpha = 0.35f), 32.dp)
             Spacer(Modifier.height(8.dp))
-            Text(if (c.prefs.clipboardHistory) "暂无剪贴板历史\n近期复制的文字会保留在这里" else "请先在 Vime App 开启剪贴板功能", color = faded, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(tr(if (c.prefs.clipboardHistory) "暂无剪贴板历史\n近期复制的文字会保留在这里" else "请先在 Vime App 开启剪贴板功能"), color = faded, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             fun section(title: String, list: List<com.voltline.vime.ime.ClipboardEntry>) {
                 if (pinned.isNotEmpty() && list.isNotEmpty()) item(key = title) {
-                    Text(title, color = faded, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
+                    Text(tr(title), color = faded, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
                 }
                 items(list, key = { it.id }) { entry -> ClipboardCard(c, colors, entry, faded) }
             }
@@ -476,8 +476,8 @@ private fun ClipboardCard(c: KeyboardController, colors: Palette, entry: com.vol
     val age = System.currentTimeMillis() - entry.time
     val time = when {
         entry.pinned -> "已固定"
-        age < 60_000 -> "刚刚"
-        age < 3_600_000 -> "${age / 60_000} 分钟前"
+        age < 60_000 -> tr("刚刚")
+        age < 3_600_000 -> trFmt("%d 分钟前", age / 60_000)
         else -> java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(entry.time))
     }
     Box(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(colors.key).tap(c) { c.pasteEntry(entry) }) {
@@ -487,12 +487,12 @@ private fun ClipboardCard(c: KeyboardController, colors: Palette, entry: com.vol
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(time, color = faded, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text("点击输入", color = faded, fontSize = 12.sp)
+                Text(tr("点击输入"), color = faded, fontSize = 12.sp)
                 Spacer(Modifier.width(6.dp))
                 Icon(KeyIcon.ChevronRight, faded, 12.dp)
             }
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp).tap(c) { c.pinEntry(entry) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp).spokenLabel(if (entry.pinned) "取消固定" else "固定").tap(c) { c.pinEntry(entry) }, contentAlignment = Alignment.Center) {
             Icon(if (entry.pinned) KeyIcon.PinOn else KeyIcon.Pin, if (entry.pinned) colors.accent else colors.text.copy(alpha = 0.4f), 16.dp)
         }
     }
@@ -553,7 +553,7 @@ private fun BoxScope.Rail(
         items(entries.size) { index ->
             val entry = entries[index]
             Box(Modifier.fillMaxWidth().height(m.v(item)).tap(c) { onSelect(entry) }, contentAlignment = Alignment.Center) {
-                FitText(entry, if (entry == highlighted) colors.accent else colors.text, m.sp(minOf(19f, 17f * m.scale) / minOf(m.scale, 1.1f)), 0.5f,
+                FitText(if (entry == "编辑 ↗") tr(entry) else entry, if (entry == highlighted) colors.accent else colors.text, m.sp(minOf(19f, 17f * m.scale) / minOf(m.scale, 1.1f)), 0.5f,
                     Modifier.padding(horizontal = 4.dp))
                 Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp).fillMaxWidth().height(0.5.dp)
                     .background(colors.text.copy(alpha = 0.12f)))
@@ -576,7 +576,7 @@ fun BoxScope.NineKeyRail(c: KeyboardController, m: Metrics, colors: Palette) {
 /** The number pad's rail: user-editable symbols with an "编辑 ↗" entry at the end. */
 @Composable
 fun BoxScope.OperatorRail(c: KeyboardController, m: Metrics, colors: Palette) {
-    val entries = c.prefs.numberRailSymbols + "编辑 ↗"
+    val entries = if (c.editorField.phone) listOf("-", "(", ")", ",", ";") else c.prefs.numberRailSymbols + "编辑 ↗"
     Rail(c, m, colors, entries, Metrics.numberX[0], Metrics.numberW[0], "编辑 ↗") { entry ->
         if (entry == "编辑 ↗") c.openAppSettings("NumberSymbols") else c.literal(entry)
     }

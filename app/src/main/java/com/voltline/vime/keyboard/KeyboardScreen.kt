@@ -15,6 +15,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.voltline.vime.ime.CustomFontStore
 import com.voltline.vime.ime.CustomSkinStore
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,27 +51,57 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.voltline.vime.ime.PortableSkin
+import com.voltline.vime.ime.SkinArt
+import com.voltline.vime.app.tr
+import com.voltline.vime.app.AppLocale
+import com.voltline.vime.app.LocalAppLocale
+import com.voltline.vime.app.resolveAppLocale
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.Panel
+
+internal val LocalSkinArt = androidx.compose.runtime.staticCompositionLocalOf<SkinArt?> { null }
+internal val LocalCandidateFont = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.text.font.FontFamily?> { null }
 
 /** The keyboard: shell B, rounded on top, with the navigation bar in the
  *  keyboard's colour below it. */
 @Composable
 fun KeyboardScreen(c: KeyboardController) {
     val context = LocalContext.current
-    val customPalette = remember(c.prefs.customSkinId) {
+    val id = c.prefs.customSkinId
+    val revision = c.prefs.skinRevision
+    val art by androidx.compose.runtime.key(id, revision) {
+        androidx.compose.runtime.produceState<SkinArt?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { PortableSkin.art(context, id) }.getOrNull()
+            }
+        }
+    }
+    val customPalette = remember(id, revision) {
         CustomSkinStore.find(context, c.prefs.customSkinId)?.toPalette()
     }
-    val colors = customPalette ?: palette(c.prefs.theme)
+    val normal = customPalette ?: palette(c.prefs.theme)
+    val colors = if (com.voltline.vime.app.highContrastEnabled()) normal.withContrast() else normal
     val customFont = remember(c.prefs.customFontFile) {
         CustomFontStore.loadFontFamily(context, c.prefs.customFontFile)
+    } ?: when (art?.font) {
+        "rounded" -> androidx.compose.ui.text.font.FontFamily.SansSerif
+        "handwritten" -> androidx.compose.ui.text.font.FontFamily.Cursive
+        else -> null
+    }
+    val candidateFont = remember(c.prefs.candidateFontFile, customFont) {
+        if (c.prefs.candidateFontFile == c.prefs.customFontFile) customFont
+        else CustomFontStore.loadFontFamily(context, c.prefs.candidateFontFile)
     }
     val baseTextStyle = LocalTextStyle.current
     val textStyle = remember(baseTextStyle, customFont) {
         if (customFont != null) baseTextStyle.copy(fontFamily = customFont) else baseTextStyle
     }
-    CompositionLocalProvider(LocalTextStyle provides textStyle) {
-    val overlay = remember { KeyOverlay() }
+    CompositionLocalProvider(LocalTextStyle provides textStyle,
+        LocalSkinArt provides art,
+        LocalCandidateFont provides (candidateFont ?: androidx.compose.ui.text.font.FontFamily.Default),
+        LocalAppLocale provides resolveAppLocale(AppLocale.fromCode(c.prefs.appLanguage))) {
+    val overlay = remember(c.state.language, c.layout, c.panel) { KeyOverlay() }
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     overlay.onCursor = c::moveCursor
     overlay.allowsSwipeCursor = { !c.composing }
@@ -87,23 +118,42 @@ fun KeyboardScreen(c: KeyboardController) {
         val oneHanded = if (isPortrait && c.panel == Panel.Keyboard) c.prefs.oneHanded else 0
         val gutter = if (oneHanded != 0) minOf(maxWidth * 0.18f, 72.dp) else 0.dp
         val contentWidth = (maxWidth - gutter).coerceAtLeast(240.dp)
-        // At most 40% of the screen in portrait and 65% in landscape, the
-        // navigation bar below the keys included.
+        // Leave room for the editor. Only an explicit height over 120%
+        // raises the portrait cap, up to half the available screen.
         val configuration = LocalConfiguration.current
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         // The display's height in this orientation; the IME window's own size
         // is the keyboard's, so it cannot say how tall the screen is.
-        val display = LocalContext.current.resources.displayMetrics
+        val display = LocalResources.current.displayMetrics
         val screenHeight = with(LocalDensity.current) { display.heightPixels.toDp() }
-        val maxHeight = screenHeight * (if (landscape) 0.65f else 0.4f) - bottomSafeArea()
-        val m = Metrics.of(contentWidth, c.prefs.keyboardHeightScale, maxHeight)
-        val fullM = Metrics.of(maxWidth, c.prefs.keyboardHeightScale, maxHeight)
+        val tablet = configuration.smallestScreenWidthDp >= 600 && contentWidth >= 600.dp
+        val full = tablet && configuration.smallestScreenWidthDp >= 1000
+        val height = c.prefs.keyboardHeightScale * (if (full) 1.19f else 1f)
+        val portraitCap = 0.4f + (height - 1.2f).coerceAtLeast(0f) * 0.25f
+        val maxHeight = screenHeight * (if (landscape) 0.65f else portraitCap) - bottomSafeArea()
+        val radius = if (customPalette == null) c.prefs.keyCornerRadius else art?.radius ?: KEY_RADIUS
+        val m = Metrics.of(contentWidth, height, maxHeight).copy(keyRadius = radius)
+        val fullM = Metrics.of(maxWidth, height, maxHeight).copy(keyRadius = radius)
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(colors.board).padding(bottom = bottomSafeArea())
                 .onSizeChanged { overlay.rootWidth = it.width.toFloat() }
                 .onGloballyPositioned { origin = it.positionInRoot() },
         ) {
+            art?.background?.let {
+                androidx.compose.foundation.Image(it, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            }
+            art?.diamonds?.let { tint ->
+                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                    val step = 32.dp.toPx()
+                    var x = -size.height
+                    while (x < size.width + size.height) {
+                        for (sign in listOf(1, -1)) drawLine(Color(tint), androidx.compose.ui.geometry.Offset(x, 0f),
+                            androidx.compose.ui.geometry.Offset(x + sign * size.height, size.height))
+                        x += step
+                    }
+                }
+            }
             Column(Modifier.fillMaxWidth()) {
                 val feedback = { sound: com.voltline.vime.ime.KeySound -> c.feedback(sound) }
                 when (c.panel) {
@@ -121,10 +171,13 @@ fun KeyboardScreen(c: KeyboardController) {
                             }
                             Box(Modifier.size(m.width, m.planeHeight)) {
                                 when (c.panel) {
-                                    Panel.Numbers -> if (c.prefs.nineKeyNumbers) Plane(numberPlane(c), m, colors, overlay, feedback) { OperatorRail(c, m, colors) }
+                                    Panel.Numbers -> if (tablet && !c.prefs.nineKeyNumbers && !c.editorField.phone) Plane(tabletPlane(c, full), m, colors, overlay, feedback)
+                                        else if (c.prefs.nineKeyNumbers || c.editorField.phone) Plane(numberPlane(c), m, colors, overlay, feedback) { OperatorRail(c, m, colors) }
                                         else Plane(fullNumberPlane(c), m, colors, overlay, feedback)
                                     Panel.EmojiSearch -> Plane(qwertyPlane(c, search = true), m, colors, overlay, feedback)
                                     else -> when {
+                                        tablet && (c.state.english || !(c.usesKana || c.usesNineKey || c.usesKoreanTenKey)) ->
+                                            Plane(tabletPlane(c, full), m, colors, overlay, feedback)
                                         c.state.english -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
                                         c.usesNineKey -> Plane(nineKeyPlane(c), m, colors, overlay, feedback) { NineKeyRail(c, m, colors) }
                                         c.usesKana -> Plane(kanaPlane(c), m, colors, overlay, feedback)
@@ -159,7 +212,7 @@ fun KeyboardScreen(c: KeyboardController) {
 private fun OneHandedRestoreRail(c: KeyboardController, width: Dp, height: Dp, colors: Palette, left: Boolean) {
     Box(
         Modifier.size(width, height)
-            .semantics { contentDescription = "恢复全宽键盘" }
+            .spokenLabel("恢复全宽键盘")
             .tap(c) { c.leaveOneHanded() },
         contentAlignment = Alignment.Center,
     ) {
@@ -178,7 +231,7 @@ private fun BoxScope.NoticeBanner(text: String, colors: Palette) {
             .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = colors.text, fontSize = 13.sp, maxLines = 1)
+        Text(tr(text), color = colors.text, fontSize = 13.sp, maxLines = 1)
     }
 }
 
@@ -245,7 +298,7 @@ private fun BoxScope.ForgetPromptLayer(c: KeyboardController, prompt: KeyboardCo
                 if (prompt.forget != null) Box(
                     Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) { detectTapGestures { c.confirmForget() } },
                     contentAlignment = Alignment.Center,
-                ) { Text("删除学习记录", color = Color(0xFFFF3B30), fontSize = 16.sp, maxLines = 1) }
+                ) { Text(tr("删除学习记录"), color = Color(0xFFFF3B30), fontSize = 16.sp, maxLines = 1) }
             }
         }
     }

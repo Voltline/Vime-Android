@@ -41,11 +41,14 @@ enum class HapticPreset(val rawValue: String, val title: String) {
  *  setting one saves it. The keyboard calls `reload` each time it opens, so
  *  what the app changed applies then, as on iOS. */
 class KeyboardPrefs(context: Context) {
+    private val appContext = context.applicationContext
     private val store: SharedPreferences = context.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
     private val prefs = ArrayList<Pref<*>>()
     private val engineDefaults = LinkedHashMap<String, Boolean>()
 
     var theme by Pref({ KeyboardTheme.entries.getOrElse(getInt("theme", 0)) { KeyboardTheme.System } }) { putInt("theme", it.ordinal) }
+    // Only the time the input view opened. Never store editor or input content.
+    var lastKeyboardUse by Pref({ getLong("lastKeyboardUse", 0L) }) { putLong("lastKeyboardUse", it) }
     var keySound by bool("keySound", true)
     /** Key sound scheme (iOS key: vime.keySound). */
     var keySoundScheme by Pref({ KeySoundScheme.fromRaw(getString("vime.keySound", null)) }) { putString("vime.keySound", it.rawValue) }
@@ -58,24 +61,40 @@ class KeyboardPrefs(context: Context) {
     var nineKeyNumbers by bool("nineKeyNumbers", true)
     /** 单手模式: 0 关闭, 1 靠左, 2 靠右 (KeyboardView+OneHanded). */
     var oneHanded by Pref({ getInt("oneHanded", 0).coerceIn(0, 2) }) { putInt("oneHanded", it.coerceIn(0, 2)) }
-    /** 键盘高度缩放: 0.85..1.20, default 1.0 (KeyboardHeightEditor). */
-    var keyboardHeightScale by Pref({ getFloat("keyboardHeightScale", 1.0f).coerceIn(0.85f, 1.20f) }) {
-        putFloat("keyboardHeightScale", it.coerceIn(0.85f, 1.20f))
+    var keyboardHeightScale by Pref({ getFloat("keyboardHeightScale", 1f).coerceIn(HEIGHT_RANGE) }) {
+        putFloat("keyboardHeightScale", it.coerceIn(HEIGHT_RANGE))
+    }
+    val heightSlider: Float get() = (keyboardHeightScale - HEIGHT_RANGE.start) / HEIGHT_SPAN
+    fun adjustHeight(progress: Float) {
+        val height = HEIGHT_RANGE.start + progress.coerceIn(0f, 1f) * HEIGHT_SPAN
+        keyboardHeightScale = if (kotlin.math.abs(height - 1f) <= 0.025f) 1f else height
+    }
+    var keyCornerRadius by Pref({ getFloat("vime.keyCornerRadius", DEFAULT_RADIUS).coerceIn(0f, MAX_RADIUS) }) {
+        putFloat("vime.keyCornerRadius", it.coerceIn(0f, MAX_RADIUS))
     }
     var previews by bool("previews", true)
-    /** 按键预览停留时间 (ms): 0..500, default 60. */
-    var previewDwellMs by Pref({ getInt("previewDwellMs", 60).coerceIn(0, 500) }) { putInt("previewDwellMs", it.coerceIn(0, 500)) }
+    /** 按键预览停留时间 (ms): 0..500, default 0. */
+    var previewDwellMs by Pref({ getInt("previewDwellMs", 0).coerceIn(0, 500) }) { putInt("previewDwellMs", it.coerceIn(0, 500)) }
     /** 英文句首自动大写 / 双空格句号. */
-    var englishAutoCapitalize by bool("englishAutoCapitalize", true)
-    var englishDoubleSpacePeriod by bool("englishDoubleSpacePeriod", true)
+    var autoPairBrackets by bool("autoPairBrackets", true)
+    var prolongedKey by bool("prolongedKey", true)
+    var englishCompletion by bool("englishCompletion", true)
+    var englishContractions by bool("englishContractions", false)
+    var englishAutoCapitalize by bool("englishAutoCapitalize", false)
+    var englishDoubleSpacePeriod by bool("englishDoubleSpacePeriod", false)
     /** 滑行输入 (vime.glideTyping): off by default, so the sideways caret swipe people know stays. */
     var glideTyping by bool("glideTyping", false)
     /** 首启引导是否已完成 (FirstLaunchView). */
     var hasCompletedOnboarding by bool("hasCompletedOnboarding", false)
     /** 当前启用的自定义皮肤 ID（空表示使用内置主题）. */
     var customSkinId by Pref({ getString("customSkinId", null) ?: "" }) { putString("customSkinId", it) }
+    var skinRevision by Pref({ getInt("skinRevision", 0) }) { putInt("skinRevision", it) }
     /** 当前启用的自定义字体文件名（空表示使用系统默认字体）. */
     var customFontFile by Pref({ getString("customFontFile", null) ?: "" }) { putString("customFontFile", it) }
+    // Missing on legacy installs. Keep the old font on both surfaces until edited.
+    var candidateFontFile by Pref({
+        getString("candidateFontFile", null) ?: getString("customFontFile", null).orEmpty()
+    }) { putString("candidateFontFile", it) }
     /** 主 App 界面语言代码 ("system", "zh-Hans", "zh-Hant", "ja", "en", "ko"). */
     var appLanguage by Pref({ getString("appLanguage", null) ?: "system" }) { putString("appLanguage", it) }
     /** 用户自定义的 26 键上滑符号映射. */
@@ -89,6 +108,13 @@ class KeyboardPrefs(context: Context) {
         val obj = JSONObject()
         for ((k, v) in map) obj.put(k, v)
         putString("customSwipeSymbols", obj.toString())
+    }
+    var bottomRow by Pref({
+        val raw = getString("bottomRow", null) ?: return@Pref KeyboardLayout.standard
+        runCatching { KeyboardLayout.parse(org.json.JSONArray(raw)) }.getOrDefault(KeyboardLayout.standard)
+    }) { row ->
+        require(KeyboardLayout.valid(row))
+        putString("bottomRow", org.json.JSONArray(row).toString())
     }
     /** 数字左栏符号列表. */
     var numberRailSymbols by Pref({
@@ -105,7 +131,7 @@ class KeyboardPrefs(context: Context) {
     /** Off until turned on in the app, with its explanation (iOS's opt-in). */
     var clipboardHistory by bool("clipboardHistory", false)
     /** The language the keyboard opens in: 0 Chinese, 1 Japanese, 2 Korean. */
-    var language by Pref({ getInt("language", 0) }) { putInt("language", it) }
+    var language by Pref({ getInt("language", 1) }) { putInt("language", it) }
     /** The Chinese layout (ChineseLayout.code): 0 全拼, 1 九键, 2 双拼, 3 注音, 4 仓颉, 5 速成, 6 五笔, 7 粤拼. */
     var layout by Pref({ getInt("layout", 0) }) { putInt("layout", it) }
     /** The input methods turned on (iOS's vime.*InputEnabled). One always stays on. */
@@ -123,8 +149,16 @@ class KeyboardPrefs(context: Context) {
     var phraseSuggestions by engine("vime.phraseSuggestions", true)
     var chineseLanguageModel by engine("vime.chineseLanguageModel", true)
     /** Japanese 智能排序 (iOS's vime.candidateRanking = languageModel). */
+    fun requestModelRetry() {
+        store.edit().putString("neuralRetryID", java.util.UUID.randomUUID().toString()).apply()
+    }
+
     var japaneseRanking by bool("japaneseRanking", true)
     var undoConversion by engine("vime.undoConversionOnBackspace", false)
+    var katakanaEnglish by engine("vime.katakanaEnglish", true)
+    var koreanEnglish by engine("vime.koreanEnglish", true)
+    var traditionalChineseTraditionalLayouts by engine("vime.traditionalChineseTraditionalLayouts", true)
+    var japaneseNumberForms by engine("vime.japaneseNumberForms", false)
     var pinyinLookup by engine("vime.pinyinLookupInJapanese", true)
     var fullWidthSpace by engine("vime.fullWidthSpace", false)
     var japaneseFullWidthSymbols by engine("vime.japaneseFullWidthSymbols", true)
@@ -136,6 +170,14 @@ class KeyboardPrefs(context: Context) {
     var chinesePunctuation by engine("vime.chinesePunctuation", true)
     var traditionalChinese by engine("vime.traditionalChinese", false)
     /** 句读点: 、。 ，． 、． ，。 */
+    val chineseDateFormats = listOf("chinese", "hyphen", "slash")
+    var chineseDateFormat by Pref({
+        getString("vime.chineseDateFormat", null)?.takeIf { it in chineseDateFormats } ?: chineseDateFormats.first()
+    }) { putString("vime.chineseDateFormat", it) }
+    val chineseTimeFormats = listOf("colon", "chinese")
+    var chineseTimeFormat by Pref({
+        getString("vime.chineseTimeFormat", null)?.takeIf { it in chineseTimeFormats } ?: chineseTimeFormats.first()
+    }) { putString("vime.chineseTimeFormat", it) }
     var japanesePunctuation by Pref({ getString("vime.japanesePunctuation", null) ?: "、。" }) { putString("vime.japanesePunctuation", it) }
 
     /** Last chosen skin-tone variant per base emoji (KeyboardEmojiTones on iOS). */
@@ -149,6 +191,19 @@ class KeyboardPrefs(context: Context) {
         val obj = JSONObject()
         for ((k, v) in map) obj.put(k, v)
         putString("vime.emojiTones", obj.toString())
+    }
+
+    /** Local history only. Keep it out of settings backups. */
+    var emojiRecents by Pref({
+        runCatching {
+            val values = org.json.JSONArray(getString("emojiRecents", null) ?: "[]")
+            List(minOf(30, values.length())) { values.getString(it) }
+        }.getOrDefault(emptyList())
+    }) { putString("emojiRecents", org.json.JSONArray(it).toString()) }
+        private set
+
+    fun recordEmoji(value: String) {
+        emojiRecents = listOf(value) + emojiRecents.filter { it != value }.take(29)
     }
 
     fun chooseEmojiTone(base: String, chosen: String) {
@@ -178,10 +233,14 @@ class KeyboardPrefs(context: Context) {
     /** Reads what the app saved since. */
     fun reload() = prefs.forEach { it.reload() }
 
-    /** Exports all user settings (excluding ephemeral clipboard history) as JSON for backup. */
+    /** Portable settings only. Clipboard contents and device-specific file paths stay local. */
     fun exportBackupJson(): String {
         val obj = JSONObject()
             .put("format", "vime_android_settings_backup_v1")
+            .put("appLanguage", appLanguage)
+            .put("customSwipeSymbols", JSONObject(customSwipeSymbols))
+            .put("bottomRow", org.json.JSONArray(bottomRow))
+            .put("numberRailSymbols", org.json.JSONArray(numberRailSymbols))
             .put("theme", theme.ordinal)
             .put("keySound", keySound)
             .put("vime.keySound", keySoundScheme.rawValue)
@@ -191,12 +250,12 @@ class KeyboardPrefs(context: Context) {
             .put("nineKeyNumbers", nineKeyNumbers)
             .put("oneHanded", oneHanded)
             .put("keyboardHeightScale", keyboardHeightScale.toDouble())
+            .put("vime.keyCornerRadius", keyCornerRadius.toDouble())
             .put("previews", previews)
             .put("previewDwellMs", previewDwellMs)
             .put("englishAutoCapitalize", englishAutoCapitalize)
             .put("glideTyping", glideTyping)
             .put("englishDoubleSpacePeriod", englishDoubleSpacePeriod)
-            .put("clipboardHistory", clipboardHistory)
             .put("language", language)
             .put("layout", layout)
             .put("chineseInputEnabled", chineseInputEnabled)
@@ -206,6 +265,12 @@ class KeyboardPrefs(context: Context) {
             .put("shuangpinScheme", shuangpinScheme)
             .put("japaneseRanking", japaneseRanking)
             .put("japanesePunctuation", japanesePunctuation)
+            .put("autoPairBrackets", autoPairBrackets)
+            .put("prolongedKey", prolongedKey)
+            .put("englishCompletion", englishCompletion)
+            .put("englishContractions", englishContractions)
+            .put("chineseDateFormat", chineseDateFormat)
+            .put("chineseTimeFormat", chineseTimeFormat)
         val engine = JSONObject()
         for ((key, initial) in engineDefaults) engine.put(key, store.getBoolean(key, initial))
         obj.put("engine", engine)
@@ -217,50 +282,37 @@ class KeyboardPrefs(context: Context) {
 
     /** Restores settings from a JSON backup exported by [exportBackupJson]. */
     fun importBackupJson(raw: String): Boolean = runCatching {
-        val obj = JSONObject(raw)
-        if (obj.optString("format") != "vime_android_settings_backup_v1") return false
-        if (obj.has("theme")) theme = KeyboardTheme.entries.getOrElse(obj.getInt("theme")) { KeyboardTheme.System }
-        if (obj.has("keySound")) keySound = obj.getBoolean("keySound")
-        if (obj.has("vime.keySound")) keySoundScheme = KeySoundScheme.fromRaw(obj.getString("vime.keySound"))
-        if (obj.has("haptic")) haptic = obj.getDouble("haptic").toFloat().coerceIn(0f, 1f)
-        if (obj.has("vime.hapticPreset")) hapticPreset = HapticPreset.fromRaw(obj.getString("vime.hapticPreset"))
-        if (obj.has("kanaLayout")) kanaLayout = obj.getBoolean("kanaLayout")
-        if (obj.has("nineKeyNumbers")) nineKeyNumbers = obj.getBoolean("nineKeyNumbers")
-        if (obj.has("oneHanded")) oneHanded = obj.getInt("oneHanded").coerceIn(0, 2)
-        if (obj.has("keyboardHeightScale")) keyboardHeightScale = obj.getDouble("keyboardHeightScale").toFloat().coerceIn(0.85f, 1.20f)
-        if (obj.has("previews")) previews = obj.getBoolean("previews")
-        if (obj.has("previewDwellMs")) previewDwellMs = obj.getInt("previewDwellMs").coerceIn(0, 500)
-        if (obj.has("englishAutoCapitalize")) englishAutoCapitalize = obj.getBoolean("englishAutoCapitalize")
-        if (obj.has("glideTyping")) glideTyping = obj.getBoolean("glideTyping")
-        if (obj.has("englishDoubleSpacePeriod")) englishDoubleSpacePeriod = obj.getBoolean("englishDoubleSpacePeriod")
-        if (obj.has("clipboardHistory")) clipboardHistory = obj.getBoolean("clipboardHistory")
-        if (obj.has("language")) language = obj.getInt("language").coerceIn(0, 2)
-        if (obj.has("layout")) layout = obj.getInt("layout").coerceIn(0, 7)
-        if (obj.has("chineseInputEnabled")) chineseInputEnabled = obj.getBoolean("chineseInputEnabled")
-        if (obj.has("japaneseInputEnabled")) japaneseInputEnabled = obj.getBoolean("japaneseInputEnabled")
-        if (obj.has("koreanInputEnabled")) koreanInputEnabled = obj.getBoolean("koreanInputEnabled")
-        if (obj.has("koreanTenKey")) koreanTenKey = obj.getBoolean("koreanTenKey")
-        if (obj.has("shuangpinScheme")) shuangpinScheme = obj.getString("shuangpinScheme")
-        if (obj.has("japaneseRanking")) japaneseRanking = obj.getBoolean("japaneseRanking")
-        if (obj.has("japanesePunctuation")) japanesePunctuation = obj.getString("japanesePunctuation")
-        obj.optJSONObject("engine")?.let { eng ->
-            val edit = store.edit()
-            for (key in engineDefaults.keys) {
-                if (eng.has(key)) edit.putBoolean(key, eng.getBoolean(key))
-            }
-            edit.apply()
+        val file = JSONObject(raw)
+        if (file.optString("format") == "vime-settings-backup") {
+            val prepared = PortableSettings.prepare(raw, engineDefaults.keys)
+            val values = decodeSettings(prepared.settings, engineDefaults.keys, chineseDateFormats, chineseTimeFormats)
+            PortableSettings.mergeDictionaries(raw)
+            restore(values, prepared.reset)
+        } else {
+            restore(decodeSettings(file, engineDefaults.keys, chineseDateFormats, chineseTimeFormats), emptySet())
         }
-        obj.optJSONObject("emojiTones")?.let { t ->
-            val map = LinkedHashMap<String, String>()
-            t.keys().forEach { k -> map[k] = t.getString(k) }
-            emojiTones = map
-        }
-        reload()
         true
     }.getOrDefault(false)
 
+    private fun restore(values: Map<String, Any>, reset: Set<String>) {
+        // Validate the full file first. A malformed late entry must not partially restore settings.
+        val edit = store.edit()
+        reset.forEach { edit.remove(it) }
+        for ((key, value) in values) when (value) {
+            is Boolean -> edit.putBoolean(key, value)
+            is String -> edit.putString(key, value)
+            is Int -> edit.putInt(key, value)
+            is Float -> edit.putFloat(key, value)
+            else -> error("Unsupported setting")
+        }
+        edit.apply()
+        reload()
+    }
+
     /** Resets all preferences back to factory defaults. */
     fun resetToDefaults() {
+        // Reset turns history off. Apply the same deletion policy as the switch.
+        ClipboardStore(appContext).use { it.clearAll() }
         store.edit().clear().apply()
         reload()
     }
@@ -269,11 +321,21 @@ class KeyboardPrefs(context: Context) {
     fun engineJSON(): String {
         val flags = JSONObject()
         for ((key, initial) in engineDefaults) flags.put(key, store.getBoolean(key, initial))
+        flags.put("vime.pinyinLookupInJapanese", chineseInputEnabled && pinyinLookup)
+        flags.put("vime.koreanEnglish", koreanEnglish && !koreanTenKey)
         val strings = JSONObject()
             .put("vime.candidateRanking", if (japaneseRanking) "languageModel" else "engine")
             .put("vime.japanesePunctuation", japanesePunctuation)
+            .put("vime.chineseDateFormat", chineseDateFormat)
+            .put("vime.chineseTimeFormat", chineseTimeFormat)
             .put("vime.shuangpinScheme", shuangpinScheme)
-        return JSONObject().put("bool", flags).put("string", strings).toString()
+        // Android's zone ID is unambiguous. Swift Foundation can read CST as US Central.
+        val zone = java.util.TimeZone.getDefault()
+        return JSONObject().put("bool", flags).put("string", strings)
+            .put("region", java.util.Locale.getDefault().country)
+            .put("retry", store.getString("neuralRetryID", ""))
+            .put("zoneID", zone.id).put("offsetSeconds", zone.getOffset(System.currentTimeMillis()) / 1000)
+            .toString()
     }
 
     private fun bool(key: String, initial: Boolean) = Pref({ getBoolean(key, initial) }) { putBoolean(key, it) }
@@ -294,6 +356,10 @@ class KeyboardPrefs(context: Context) {
     }
 
     companion object {
+        val HEIGHT_RANGE = 0.85f..1.60f
+        private val HEIGHT_SPAN = HEIGHT_RANGE.endInclusive - HEIGHT_RANGE.start
+        const val DEFAULT_RADIUS = 6.2f
+        const val MAX_RADIUS = 16f
         val DEFAULT_NUMBER_RAIL_SYMBOLS = listOf("+", "−", "×", "÷", "=", "%", ".", ",", "：", "￥", "$", "#", "@", "(", ")")
     }
 }

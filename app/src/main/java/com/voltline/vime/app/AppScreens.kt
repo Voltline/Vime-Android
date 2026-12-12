@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -48,19 +50,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voltline.vime.BuildConfig
-import com.voltline.vime.ime.ClipboardStore
 import com.voltline.vime.ime.HapticPreset
 import com.voltline.vime.ime.KeyFeedback
 import com.voltline.vime.ime.KeySoundScheme
 import com.voltline.vime.ime.KeyboardPrefs
-import com.voltline.vime.ime.KeyboardTheme
 import com.voltline.vime.engine.ChineseLayout
 import com.voltline.vime.engine.InputLanguage
 import com.voltline.vime.engine.shuangpinSchemes
 import com.voltline.vime.keyboard.Icon
 import com.voltline.vime.keyboard.KeyIcon
 import com.voltline.vime.keyboard.VimeLogo
-import com.voltline.vime.keyboard.palette
 import org.json.JSONArray
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -69,10 +68,10 @@ enum class Tab(val title: String) { Typing("试打"), Customize("定制"), Setti
 
 /** The pages a settings row opens, as iOS's NavigationStack does. */
 enum class Page(val title: String) {
-    InputMethods("输入法"), Conversion("转换与联想"), Feel("手感与布局"), Clipboard("剪贴板"),
-    Skins("皮肤编辑器"), Fonts("自定义字体"), UserDict("用户词典"), LearnedWords("学习记录"),
-    KeyLayout("按键上滑自定义"), NumberSymbols("数字左栏符号"), AppLanguage("界面语言"),
-    Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), About("关于 Vime"), Licenses("开源许可"),
+    InputMethods("输入法"), Conversion("转换与联想"), FuzzyPinyin("模糊音"), Feel("手感与布局"), Clipboard("剪贴板"),
+    Fonts("字体"), UserDict("用户词典"), LearnedWords("学习记录"),
+    KeyLayout("键位"), NumberSymbols("符号与括号"), AppLanguage("界面语言"),
+    Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), Diagnostics("问题诊断"), About("关于 Vime"), Licenses("开源许可"),
 }
 
 /** Whether Vime is turned on in the system's keyboard list, and chosen. */
@@ -89,32 +88,41 @@ data class SetupState(val enabled: Boolean, val selected: Boolean) {
 
 @Composable
 fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage: String? = null) {
-    val colors = AppColors.of(dark)
+    val base = AppColors.of(dark)
+    val colors = if (highContrastEnabled()) base.copy(secondary = base.text.copy(alpha = .85f),
+        tint = if (dark) Color(0xFF97CEFF) else Color(0xFF003EAD)) else base
     val locale = AppLocale.fromCode(prefs.appLanguage)
     ProvideAppStrings(locale) {
         if (!prefs.hasCompletedOnboarding && (!setup.enabled || !setup.selected)) {
             FirstLaunchFlow(setup, colors) { prefs.hasCompletedOnboarding = true }
             return@ProvideAppStrings
         }
-        var tab by rememberSaveable { mutableStateOf(Tab.Typing) }
+        var tab by rememberSaveable { mutableStateOf(if (initialPage == "Skins") Tab.Customize else Tab.Typing) }
         val pages = remember {
             mutableStateListOf<Page>().apply {
-                initialPage?.let { name -> Page.entries.firstOrNull { it.name == name }?.let { add(it) } }
+                initialPage?.let { name -> Page.entries.firstOrNull { it.name == name && (it != Page.Diagnostics || BuildConfig.DEBUG) }?.let { add(it) } }
             }
         }
-        BackHandler(enabled = pages.isNotEmpty()) { pages.removeAt(pages.lastIndex) }
+        // Keep the parent at the row the user opened, and start new destinations at the top.
+        val settingsScroll = rememberScrollState()
+        val pageScroll = remember { mutableMapOf<Page, ScrollState>() }
+        fun goBack() {
+            if (pages.isNotEmpty()) pageScroll.remove(pages.removeAt(pages.lastIndex))
+        }
+        BackHandler(enabled = pages.isNotEmpty(), onBack = ::goBack)
         Box(Modifier.fillMaxSize()) {
             VimeSkyBackdrop(dark)
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     val page = pages.lastOrNull()
-                    if (page != null) PageScaffold(tr(page.title), colors, backLabel = tr("返回"), onBack = { pages.removeAt(pages.lastIndex) }) {
+                    if (page != null) PageScaffold(tr(page.title), colors,
+                        scroll = pageScroll.getOrPut(page) { ScrollState(0) }, backLabel = tr("返回"), onBack = ::goBack) {
                         when (page) {
                             Page.InputMethods -> InputMethodsPage(prefs, colors)
-                            Page.Conversion -> ConversionPage(prefs, colors)
+                            Page.Conversion -> ConversionPage(prefs, colors) { pages += Page.FuzzyPinyin }
+                            Page.FuzzyPinyin -> FuzzyPage(prefs, colors)
                             Page.Feel -> FeelPage(prefs, colors)
                             Page.Clipboard -> ClipboardPage(prefs, colors)
-                            Page.Skins -> SkinsPage(prefs, colors)
                             Page.Fonts -> FontsPage(prefs, colors)
                             Page.UserDict -> UserDictionaryPage(colors)
                             Page.LearnedWords -> LearnedWordsPage(colors)
@@ -125,13 +133,14 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                             Page.Privacy -> PrivacyPage(colors) { pages += it }
                             Page.PrivacyPolicy -> PrivacyPolicyPage(colors)
                             Page.Guide -> GuidePage(setup, colors) { prefs.hasCompletedOnboarding = false }
+                            Page.Diagnostics -> DiagnosticsPage(colors, setup)
                             Page.About -> AboutPage(colors) { pages += it }
                             Page.Licenses -> LicensesPage(colors)
                         }
                     } else when (tab) {
                         Tab.Typing -> TabScaffold(tr("试打"), colors) { TypingPage(prefs, setup, colors) { pages += Page.Guide } }
                         Tab.Customize -> TabScaffold(tr("定制"), colors) { CustomizePage(prefs, colors) { pages += it } }
-                        Tab.Settings -> TabScaffold(tr("设置"), colors) { SettingsPage(prefs, setup, colors) { pages += it } }
+                        Tab.Settings -> TabScaffold(tr("设置"), colors, settingsScroll) { SettingsPage(prefs, setup, colors) { pages += it } }
                     }
                 }
                 if (pages.isEmpty()) TabBar(tab, colors) { tab = it }
@@ -141,15 +150,18 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
 }
 
 @Composable
-private fun TabScaffold(title: String, colors: AppColors, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-        Text(title, color = colors.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
-        content()
+private fun TabScaffold(title: String, colors: AppColors, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text(title, color = colors.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+            content()
+        }
     }
 }
 
 @Composable
-private fun PageScaffold(title: String, colors: AppColors, backLabel: String = "返回", onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun PageScaffold(title: String, colors: AppColors, scroll: ScrollState, backLabel: String = "返回", onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(48.dp)) {
             Row(Modifier.align(Alignment.CenterStart).clickable(onClick = onBack).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -159,7 +171,7 @@ private fun PageScaffold(title: String, colors: AppColors, backLabel: String = "
             }
             Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+        Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 712.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             content()
         }
     }
@@ -188,7 +200,9 @@ private fun TabBar(selected: Tab, colors: AppColors, onSelect: (Tab) -> Unit) {
 @Composable
 private fun TypingPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppColors, openGuide: () -> Unit) {
     val context = LocalContext.current
-    val chinese = prefs.language == 0
+    val primary = prefs.openingLanguage
+    val chinese = primary.code == 0
+    val korean = primary.code == 2
     if (!setup.enabled || !setup.selected) {
         // The banner until the system reports Vime turned on and chosen.
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(colors.card).clickable(onClick = openGuide).padding(16.dp),
@@ -209,17 +223,18 @@ private fun TypingPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppColor
                 textStyle = TextStyle(color = colors.text, fontSize = 17.sp, lineHeight = 24.sp), cursorBrush = SolidColor(colors.tint))
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr(if (chinese) "试试输入 nihao" else "试试输入 nihongo"), color = colors.secondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(tr(if (korean) "한글 · gksrmf" else if (chinese) "试试输入 nihao" else "试试输入 nihongo"), color = colors.secondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Text(tr("清空"), color = if (text.isEmpty()) colors.secondary.copy(alpha = 0.4f) else colors.text, fontSize = 15.sp,
                 modifier = Modifier.clickable(enabled = text.isNotEmpty()) { text = "" }.padding(8.dp))
             if (setup.enabled && !setup.selected) Text(tr("切换键盘"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable { context.getSystemService(InputMethodManager::class.java).showInputMethodPicker() }.padding(8.dp))
         }
     }
-    PracticeCard(chinese, text, colors) { text = "" }
+    PracticeCard(primary.code, text, colors) { text = "" }
     SectionTitle("键位速查", colors)
     Group(colors) {
-        val rows = if (chinese) listOf("空格" to "输入第一个候选", "回车" to "输入打出的字母，再按换行", "简 / 繁" to "切换简体与繁体", "中 / 英" to "切换中文与英文")
+        val rows = if (korean) listOf("한글" to "gksrmf", "Shift" to "ㄲ ㄸ ㅃ ㅆ ㅉ ㅒ ㅖ", "韩 / 英" to "切换韩语与英文")
+        else if (chinese) listOf("空格" to "输入第一个候选", "回车" to "输入打出的字母，再按换行", "简 / 繁" to "切换简体与繁体", "中 / 英" to "切换中文与英文")
         else listOf("空格" to (if (prefs.liveConversion) "显示下一个候选" else "开始转换，再按切换候选"),
             "回车" to (if (prefs.liveConversion) "确认显示的文字，再按换行" else "确认输入，再按换行"),
             "あ / ア" to "切换平假名与片假名", "日 / 英" to "切换日语与英文")
@@ -240,96 +255,7 @@ private fun TypingPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppColor
 
 // 定制
 
-@Composable
-private fun CustomizePage(prefs: KeyboardPrefs, colors: AppColors, open: (Page) -> Unit) {
-    SectionTitle("内置主题", colors)
-    val themes = KeyboardTheme.entries
-    for (row in themes.chunked(2)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (theme in row) {
-                val on = prefs.customSkinId.isEmpty() && prefs.theme == theme
-                val p = palette(theme)
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(colors.card)
-                    .border(2.dp, if (on) colors.tint else Color.Transparent, RoundedCornerShape(16.dp))
-                    .clickable { prefs.customSkinId = ""; prefs.theme = theme }.padding(10.dp)) {
-                    MiniKeyboardPreview(p)
-                    Text(tr(theme.title), color = colors.text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.padding(top = 8.dp, start = 2.dp))
-                }
-            }
-        }
-    }
-    SectionTitle("进阶定制", colors)
-    Group(colors) {
-        LinkRow("皮肤编辑器与 .vimeskin", colors, value = if (prefs.customSkinId.isNotEmpty()) "已启用" else null) { open(Page.Skins) }
-        RowDivider(colors)
-        LinkRow("自定义字体", colors, value = prefs.customFontFile.ifEmpty { "系统默认" }) { open(Page.Fonts) }
-        RowDivider(colors)
-        LinkRow("按键上滑符号", colors, value = if (prefs.customSwipeSymbols.isEmpty()) tr("默认") else trFmt("%d 项", prefs.customSwipeSymbols.size)) { open(Page.KeyLayout) }
-        RowDivider(colors)
-        LinkRow("数字左栏符号", colors, value = trFmt("%d 个", prefs.numberRailSymbols.size)) { open(Page.NumberSymbols) }
-    }
-    Footnote("主题也可在键盘左上角的快捷设置中切换。", colors)
-}
-
 // 设置
-
-@Composable
-private fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppColors, open: (Page) -> Unit) {
-    val context = LocalContext.current
-    // The keyboard's status, as iOS's header card shows it.
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(colors.card).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        VimeLogo(colors.tint, 34.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(tr(when { setup.enabled && setup.selected -> "键盘运行正常"; setup.enabled -> "已启用，尚未切换"; else -> "还没启用键盘" }),
-                color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(tr(if (setup.enabled) "Vime 已在系统键盘列表中" else "在系统设置中启用 Vime"), color = colors.secondary, fontSize = 13.sp)
-        }
-        if (!setup.enabled) Text(tr("打开设置"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) })
-    }
-    SectionTitle("更多设置", colors)
-    // The layout of each language on (KeyboardSettingsSummary.inputMethodsDetail).
-    val locale = LocalAppLocale.current
-    val layouts = prefs.enabledLanguages.joinToString(" · ") {
-        translate(when (it) {
-            InputLanguage.Japanese -> if (prefs.kanaLayout) "假名九宫格" else "罗马字"
-            InputLanguage.Chinese -> ChineseLayout.of(prefs.layout).title
-            InputLanguage.Korean -> if (prefs.koreanTenKey) "天地人" else "两套式"
-        }, locale)
-    }
-    val tiles = listOf(
-        Triple(Page.InputMethods, layouts, "中" to Color(0xFF007AFF)),
-        Triple(Page.Conversion, if (prefs.phraseSuggestions) tr("下一词联想 开") else tr("下一词联想 关"), "联" to Color(0xFF5856D6)),
-        Triple(Page.Feel, (if (prefs.keySound) tr("声音开") else tr("声音关")) + " · " + tr("振动") + " " + hapticDescription(prefs.haptic, locale), "触" to Color(0xFFFF9500)),
-        Triple(Page.Clipboard, if (prefs.clipboardHistory) tr("历史记录已开启") else tr("历史记录已关闭"), "贴" to Color(0xFF34C759)),
-    )
-    for (row in tiles.chunked(2)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((page, detail, glyph) in row) Tile(page.title, detail, glyph.first, glyph.second, colors, Modifier.weight(1f)) { open(page) }
-        }
-    }
-    SectionTitle("词库与工具", colors)
-    Group(colors) {
-        LinkRow("用户词典", colors) { open(Page.UserDict) }
-        RowDivider(colors)
-        LinkRow("学习记录", colors) { open(Page.LearnedWords) }
-        RowDivider(colors)
-        LinkRow("备份与恢复", colors) { open(Page.Backup) }
-        RowDivider(colors)
-        LinkRow("界面语言", colors, value = AppLocale.fromCode(prefs.appLanguage).label) { open(Page.AppLanguage) }
-    }
-    Spacer(Modifier.height(12.dp))
-    Group(colors) {
-        LinkRow("学习与隐私", colors) { open(Page.Privacy) }
-        RowDivider(colors)
-        LinkRow("启用指南", colors) { open(Page.Guide) }
-    }
-    Spacer(Modifier.height(12.dp))
-    Group(colors) { LinkRow("关于 Vime", colors, value = BuildConfig.VERSION_NAME) { open(Page.About) } }
-}
 
 /** iOS's KeyboardInputMethodsView: the languages on, each one's layout, and
  *  the language the keyboard opens in. One language always stays on. */
@@ -434,46 +360,87 @@ private fun ChoiceRow(title: String, detail: String?, selected: Boolean, colors:
 }
 
 @Composable
-private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors) {
-    SectionTitle("所有语言", colors)
+private fun FuzzyPage(prefs: KeyboardPrefs, colors: AppColors) {
+    SectionTitle("模糊音", colors)
     Group(colors) {
-        ToggleRow("下一词联想", colors, prefs.phraseSuggestions, "确认文字后建议接下来的词") { prefs.phraseSuggestions = it }
-    }
-    SectionTitle("日语", colors)
-    Group(colors) {
-        ToggleRow("智能排序", colors, prefs.japaneseRanking, "用本地模型调整候选顺序") { prefs.japaneseRanking = it }
-        RowDivider(colors)
-        ToggleRow("实时转换", colors, prefs.liveConversion, "边打假名边显示转换结果，回车确认") { prefs.liveConversion = it }
-        RowDivider(colors)
-        ToggleRow("退格撤销转换", colors, prefs.undoConversion, "刚转换完按退格回到读音") { prefs.undoConversion = it }
-        RowDivider(colors)
-        ToggleRow("用拼音查词", colors, prefs.pinyinLookup, "输入普通话拼音也能找到日语词") { prefs.pinyinLookup = it }
-        RowDivider(colors)
-        SegmentRow("空格宽度", colors, listOf("半角", "全角"), if (prefs.fullWidthSpace) 1 else 0, "Shift + 空格输入另一种") { prefs.fullWidthSpace = it == 1 }
-        RowDivider(colors)
-        val marks = listOf("、。", "，．", "、．", "，。")
-        SegmentRow("句读点", colors, marks, marks.indexOf(prefs.japanesePunctuation).coerceAtLeast(0), "键盘输入的逗号和句号") { prefs.japanesePunctuation = marks[it] }
-        RowDivider(colors)
-        ToggleRow("上滑输入全角符号", colors, prefs.japaneseFullWidthSymbols, "！？（）：；") { prefs.japaneseFullWidthSymbols = it }
-    }
-    SectionTitle("中文", colors)
-    Group(colors) {
-        ToggleRow("智能排序", colors, prefs.chineseLanguageModel, "用本地模型调整候选顺序") { prefs.chineseLanguageModel = it }
-        RowDivider(colors)
         ToggleRow("平翘舌 z/zh、c/ch、s/sh", colors, prefs.fuzzyRetroflex) { prefs.fuzzyRetroflex = it }
         RowDivider(colors)
         ToggleRow("前后鼻音 an/ang、en/eng、in/ing", colors, prefs.fuzzyNasal) { prefs.fuzzyNasal = it }
         RowDivider(colors)
         ToggleRow("声母 n/l、f/h、r/l", colors, prefs.fuzzyInitials) { prefs.fuzzyInitials = it }
-        RowDivider(colors)
-        ToggleRow("纠错时显示正确拼音", colors, prefs.spellingHints, "在纠错候选上方标出改正后的拼音") { prefs.spellingHints = it }
-        RowDivider(colors)
-        ToggleRow("u 拆字", colors, prefs.radicalLookup, "先打 u，再打各部件的拼音查字，如 uwuniao 得到“鹜”") { prefs.radicalLookup = it }
-        RowDivider(colors)
-        ToggleRow("上滑输入中文标点", colors, prefs.chinesePunctuation, "！？（）：；") { prefs.chinesePunctuation = it }
+    }
+}
+
+@Composable
+private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors, fuzzy: () -> Unit) {
+    SectionTitle("所有语言", colors)
+    Group(colors) {
+        ToggleRow("下一词联想", colors, prefs.phraseSuggestions, "确认文字后建议接下来的词") { prefs.phraseSuggestions = it }
+    }
+    if (prefs.japaneseInputEnabled) {
+        SectionTitle("日语", colors)
+        Group(colors) {
+            ToggleRow("智能排序", colors, prefs.japaneseRanking, "用本地模型调整候选顺序") { prefs.japaneseRanking = it; if (it) prefs.requestModelRetry() }
+            RowDivider(colors)
+            ToggleRow("实时转换", colors, prefs.liveConversion, "边打假名边显示转换结果，回车确认") { prefs.liveConversion = it }
+            RowDivider(colors)
+            ToggleRow("退格撤销转换", colors, prefs.undoConversion, "刚转换完按退格回到读音") { prefs.undoConversion = it }
+            RowDivider(colors)
+            if (prefs.chineseInputEnabled) {
+                ToggleRow("用拼音查词", colors, prefs.pinyinLookup, "输入普通话拼音也能找到日语词") { prefs.pinyinLookup = it }
+                RowDivider(colors)
+            }
+            ToggleRow("外来语英文候选", colors, prefs.katakanaEnglish) { prefs.katakanaEnglish = it }
+            RowDivider(colors)
+            SegmentRow("空格宽度", colors, listOf("半角", "全角"), if (prefs.fullWidthSpace) 1 else 0, "Shift + 空格输入另一种") { prefs.fullWidthSpace = it == 1 }
+            RowDivider(colors)
+            val marks = listOf("、。", "，．", "、．", "，。")
+            SegmentRow("句读点", colors, marks, marks.indexOf(prefs.japanesePunctuation).coerceAtLeast(0), "键盘输入的逗号和句号") { prefs.japanesePunctuation = marks[it] }
+            RowDivider(colors)
+            ToggleRow("上滑输入全角符号", colors, prefs.japaneseFullWidthSymbols, "！？（）：；") { prefs.japaneseFullWidthSymbols = it }
+        }
+    }
+    if (prefs.chineseInputEnabled) {
+        SectionTitle("中文", colors)
+        Group(colors) {
+            val layout = ChineseLayout.of(prefs.layout)
+            if (!layout.shapeCode && layout != ChineseLayout.Jyutping) {
+                ToggleRow("智能排序", colors, prefs.chineseLanguageModel, "用本地模型调整候选顺序") { prefs.chineseLanguageModel = it; if (it) prefs.requestModelRetry() }
+                RowDivider(colors)
+                val count = listOf(prefs.fuzzyRetroflex, prefs.fuzzyNasal, prefs.fuzzyInitials).count { it }
+                LinkRow("模糊音", colors, if (count == 0) tr("关闭") else trFmt("%d 项", count),
+                    "平翘舌、前后鼻音、n/l 等", fuzzy)
+                RowDivider(colors)
+                ToggleRow("纠错时显示正确拼音", colors, prefs.spellingHints, "在纠错候选上方标出改正后的拼音") { prefs.spellingHints = it }
+                RowDivider(colors)
+            }
+            if (layout == ChineseLayout.FullPinyin) {
+                ToggleRow("u 拆字", colors, prefs.radicalLookup, "先打 u，再打各部件的拼音查字，如 uwuniao 得到“鹜”") { prefs.radicalLookup = it }
+                RowDivider(colors)
+            }
+            ToggleRow("上滑输入中文标点", colors, prefs.chinesePunctuation, "！？（）：；") { prefs.chinesePunctuation = it }
+            RowDivider(colors)
+            SegmentRow("日期格式", colors, listOf("12月8日", "12-08", "12/08"), prefs.chineseDateFormats.indexOf(prefs.chineseDateFormat)) {
+                prefs.chineseDateFormat = prefs.chineseDateFormats[it]
+            }
+            RowDivider(colors)
+            SegmentRow("时间格式", colors, listOf("09:05", "9时05分"), prefs.chineseTimeFormats.indexOf(prefs.chineseTimeFormat)) {
+                prefs.chineseTimeFormat = prefs.chineseTimeFormats[it]
+            }
+        }
+    }
+    if (prefs.koreanInputEnabled && !prefs.koreanTenKey) {
+        SectionTitle("韩语", colors)
+        Group(colors) {
+            ToggleRow("韩英混输", colors, prefs.koreanEnglish, "ㅗㄷㅣㅣㅐ → hello") { prefs.koreanEnglish = it }
+        }
     }
     SectionTitle("英文", colors)
     Group(colors) {
+        ToggleRow("英文单词补全", colors, prefs.englishCompletion) { prefs.englishCompletion = it }
+        RowDivider(colors)
+        ToggleRow("空格自动补撇号", colors, prefs.englishContractions, "dont → don't") { prefs.englishContractions = it }
+        RowDivider(colors)
         ToggleRow("句首自动大写", colors, prefs.englishAutoCapitalize, "在行首或句末标点后自动大写首字母") { prefs.englishAutoCapitalize = it }
         RowDivider(colors)
         ToggleRow("双空格输入句号", colors, prefs.englishDoubleSpacePeriod, "快速连按两次空格自动转为句号加空格") { prefs.englishDoubleSpacePeriod = it }
@@ -538,11 +505,7 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
         RowDivider(colors)
         SegmentRow("单手模式", colors, listOf("关闭", "靠左", "靠右"), prefs.oneHanded, "竖屏时将按键区收窄至一侧") { prefs.oneHanded = it }
         RowDivider(colors)
-        val heightNorm = ((prefs.keyboardHeightScale - 0.85f) / 0.35f).coerceIn(0f, 1f)
-        SliderRow("键盘高度", colors, heightNorm, "${(prefs.keyboardHeightScale * 100).roundToInt()}%") { raw ->
-            val v = 0.85f + raw * 0.35f
-            prefs.keyboardHeightScale = if (abs(v - 1.0f) <= 0.025f) 1.0f else v
-        }
+        SliderRow("键盘高度", colors, prefs.heightSlider, "${(prefs.keyboardHeightScale * 100).roundToInt()}%", prefs::adjustHeight)
         RowDivider(colors)
         ToggleRow("按键预览", colors, prefs.previews, "按下字母时在上方放大显示") { prefs.previews = it }
         if (prefs.previews) {
@@ -551,6 +514,16 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
             SliderRow("预览停留时间", colors, dwellNorm, "${prefs.previewDwellMs} ms") { raw ->
                 prefs.previewDwellMs = ((raw * 500f) / 10f).roundToInt() * 10
             }
+        }
+    }
+    if (prefs.japaneseInputEnabled) {
+        SectionTitle("日语", colors)
+        Group(colors) {
+            if (!prefs.kanaLayout) {
+                ToggleRow("显示长音键", colors, prefs.prolongedKey) { prefs.prolongedKey = it }
+                RowDivider(colors)
+            }
+            ToggleRow("数字转汉字", colors, prefs.japaneseNumberForms, "123 → 百二十三、一二三、壱百弐拾参") { prefs.japaneseNumberForms = it }
         }
     }
     Footnote("声音、振动、单手模式、键盘高度和数字布局也可在键盘左上角快速调整，修改后重新打开键盘即可读取更新。", colors)
@@ -605,15 +578,8 @@ private fun <T> ChoiceChipRow(
 
 @Composable
 private fun ClipboardPage(prefs: KeyboardPrefs, colors: AppColors) {
-    val context = LocalContext.current
     SectionTitle("剪贴板", colors)
-    Group(colors) {
-        ToggleRow("剪贴板历史", colors, prefs.clipboardHistory, "记录复制过的文字，可在键盘里再次输入") { on ->
-            prefs.clipboardHistory = on
-            // Turning it off deletes every record, pinned ones too, as on iOS.
-            if (!on) ClipboardStore(context).use { it.clearAll() }
-        }
-    }
+    Group(colors) { ClipboardToggle(prefs, colors) }
     Footnote("键盘显示时会读取你复制的文本，可能包含敏感信息。最近 24 小时的记录和你固定的条目仅保存在本机，不上传；密码管理器标记为敏感的内容不会记录。关闭功能会删除全部记录。", colors)
     if (prefs.clipboardHistory) {
         ClipboardPinsSection(colors)
@@ -634,6 +600,16 @@ private fun PrivacyPage(colors: AppColors, open: (Page) -> Unit) {
         InfoBlock("剪贴板", colors, "剪贴板历史默认关闭；开启后仅保留最近 24 小时的记录和你固定的条目。")
         RowDivider(colors)
         InfoBlock("按键校准", colors, "只保存每个键的点按偏移统计，不保存打过的文字或单次点按。")
+    }
+    SectionTitle("管理与删除", colors)
+    Group(colors) {
+        LinkRow("学习记录", colors) { open(Page.LearnedWords) }
+        RowDivider(colors)
+        LinkRow("剪贴板", colors) { open(Page.Clipboard) }
+        RowDivider(colors)
+        LinkRow("用户词典", colors) { open(Page.UserDict) }
+        RowDivider(colors)
+        LinkRow("备份与恢复", colors) { open(Page.Backup) }
     }
     LearningDataSection(colors)
     Spacer(Modifier.height(12.dp))

@@ -20,10 +20,11 @@ android {
     compileSdkMinor = 1
     defaultConfig {
         applicationId = "com.voltline.vime"
+        testInstrumentationRunner = "com.voltline.vime.ParityInstrumentation"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1 beta 1"
+        versionCode = 2
+        versionName = "1.0 beta 1"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -41,9 +42,16 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (providers.gradleProperty("parityDevice").orNull == "true") applicationIdSuffix = ".parity"
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            val releaseKey = signingConfigs.findByName("release")
+            if (providers.gradleProperty("distribution").orNull == "true") {
+                check(releaseKey != null) { "Distribution requires release signing credentials" }
+            }
+            signingConfig = releaseKey ?: signingConfigs.getByName("debug")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -52,6 +60,8 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     val bom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(bom)
     implementation("androidx.compose.ui:ui")

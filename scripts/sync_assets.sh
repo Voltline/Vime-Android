@@ -17,6 +17,7 @@ bundle=$out/AzooKeyKanaKanjiConverter_KanaKanjiConverterModuleWithDefaultDiction
 mkdir -p "$bundle"
 rsync -a "$azookey/azooKey_dictionary_storage/Dictionary/" "$bundle/Dictionary/"
 rsync -a "$azookey/azooKey_emoji_dictionary_storage/EmojiDictionary/" "$bundle/EmojiDictionary/"
+python3 "$root/scripts/build_kana_index.py" "$bundle/Dictionary" "$out/KanaReading.bin"
 for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv ChineseEmojiHant.tsv \
          ChineseEmojiPinyin.tsv PinyinFalseFriends.tsv SupplementalLexicon.json OrthographyPreferences.json \
          EmojiCatalog.json KatakanaEnglish.tsv LearningExclusions.bin PredictionBlocklist.bin \

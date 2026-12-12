@@ -1,0 +1,12 @@
+--- a/Candidates/Engine/JapaneseCandidateEngine+Sources.swift
++++ b/Candidates/Engine/JapaneseCandidateEngine+Sources.swift
+@@ -109,3 +109,4 @@
+         if let offset = Self.relativeDays[builder.kana] {
+-            let gregorian = Calendar(identifier: .gregorian)
++            var gregorian = Calendar(identifier: .gregorian)
++            gregorian.timeZone = AndroidConversionZone.shared.current
+             guard let day = gregorian.date(byAdding: .day, value: offset, to: now) else { return [] }
+@@ -144,2 +145,3 @@
+         formatter.calendar = calendar
++        formatter.timeZone = AndroidConversionZone.shared.current
+         formatter.dateFormat = pattern

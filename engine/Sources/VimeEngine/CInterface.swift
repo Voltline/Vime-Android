@@ -1,7 +1,7 @@
 import Foundation
 import VimeCore
 
-// The C interface jni.c calls. All calls come on the app's main thread, which
+// EngineHost runs on the app's main thread, which
 // is the thread Swift's main actor runs on (jni.c drains the main queue there).
 // Each returns the keyboard state as a malloc'd JSON string; the caller frees it.
 
@@ -107,9 +107,16 @@ public func vime_engine_free(_ text: UnsafeMutablePointer<CChar>?) { free(text) 
 public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ text: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     let command = string(name), argument = string(text), number = Int(value)
     // The app's pages work on the stores without a keyboard running.
+    if command == "settingsArchive" { return result(AndroidSettingsArchive.call(number, argument)) }
+    if command == "hanReading" { return result(AndroidHanReading.resolve(argument)) }
+    if command == "kanaReading" { return result(AndroidKanaReading.resolve(argument)) }
+    if command == "learned" { return result(AndroidLearnedWords.call(argument)) }
     if command == "dictionary" { return MainActor.assumeIsolated { result(EngineHost.dictionary(argument)) } }
     return host { host in
         switch command {
+        case "privateInput": { host.setPrivateInput(number != 0); return "{}" }()
+        case "selectionReading": host.selectionReading(argument, begin: number == 1)
+        case "restoreSelection": host.restoreSelection(argument)
         case "toggleEnglish": host.toggleEnglish()
         case "togglePrimaryVariant": host.togglePrimaryVariant()
         case "dismissSuggestions": host.dismissSuggestions()
@@ -120,7 +127,7 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "expandedCandidates": host.expandedCandidates(limit: number)
         case "selectExpanded": host.selectExpanded(number)
         case "adjustRange": host.adjustRange(number)
-        case "keyInfo": host.keyInfo()
+        case "keyInfo": host.keyInfo(argument)
         case "catalogs": host.catalogs()
         case "emojiSearch": host.emojiSearch(argument)
         case "state": host.hostChanged()
@@ -147,6 +154,8 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "cheonjiinPunctuation": host.cheonjiinPunctuation()
         case "cheonjiinNext": host.cheonjiinNext()
         case "englishWord": host.englishWord(argument)
+        case "contraction": host.contraction(argument)
+        case "calculation": host.calculation(argument)
         case "glide": host.glide(argument)
         default: "{}"
         }

@@ -10,6 +10,10 @@
 
 </div>
 
+**1.0 beta 1** · Android 9+ · arm64-v8a
+
+設定顯示鍵盤、模型與詞庫狀態，可直接切換下一詞聯想、按鍵聲音與剪貼簿讀取。備份與還原位於「學習與隱私」。
+
 Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的 Android 用戶端，一款完全離線的中日英輸入法。它與 iOS 版共用同一套輸入引擎：將 iOS 鍵盤的 `Shared/` 核心程式碼（排序、糾錯、學習、聯想）交叉編譯為 `libVimeEngine.so`，透過 JNI 供 Android 鍵盤呼叫；中文輸入基於 [librime](https://github.com/rime/librime)，日語假名漢字轉換基於 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。鍵盤介面以 Jetpack Compose 撰寫，外觀與手勢逐項對齊 iOS 版。所有轉換、糾錯、學習與聯想均於本機完成，App 不申請任何網路權限。
 
 ## 亮點
@@ -28,14 +32,16 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的 Android 用戶
 - **簡繁切換與本機學習**：工具列一鍵切換簡繁（OpenCC）；長按候選可逐字選取或刪除該筆學習紀錄。
 
 ### 效率工具與主 App
-- **單手模式與鍵盤高度**：直向支援靠左/靠右單手模式，鍵盤高度支援 85%–120% 連續調整。
+- **單手模式與鍵盤高度**：直向支援靠左/靠右單手模式，鍵盤高度支援 85%–160% 連續調整。
 - **剪貼簿與編輯面板**：剪貼簿歷史（預設關閉）保留最近 24 小時紀錄與固定項目；內建方向鍵、跳詞、行首行尾編輯面板。
 - **符號與表情**：分類符號、Emoji 與顏文字，自動記住每個表情上次選擇的膚色。
-- **主 App 完整功能**：夜空視覺設計、五種介面語言（簡/繁/日/英/韓）、首啟 4 步引導與互動跟打練習、皮膚編輯器（支援 `.vimeskin` 匯入匯出）、自訂 `.ttf`/`.otf` 字體、中/日文使用者詞典、學習紀錄管理、按鍵上滑與數字左欄自訂、設定 JSON 備份/還原與完整隱私權政策。
+- **主 App 完整功能**：夜空視覺設計、五種介面語言（簡/繁/日/英/韓）、首啟 4 步引導與互動跟打練習、皮膚編輯器（支援 `.vimeskin` 匯入匯出）、自訂 `.ttf`/`.otf` 字體、中/日文使用者詞典、學習紀錄管理、按鍵上滑與數字左欄自訂、設定 `.vimebackup` 備份/還原與完整隱私權政策。
 
-## 尚未支援
-- 雙拼、五筆、注音、倉頡、速成、粵拼與韓語鍵盤佈局（詳見 [docs/UIAlignmentPlan.md](../../docs/UIAlignmentPlan.md)）。
-- 英文滑行輸入、橫向與平板專用佈局、多套按鍵音效方案與震動風格。
+## 更多輸入與裝置支援
+
+支援六種雙拼、五筆、注音、倉頡、速成、粵拼、韓語兩套式與天地人、英文滑行輸入、橫向與平板配置，以及多種按鍵音與振動預設。
+
+[功能對照與待驗收項目](../FunctionalParity.md)
 
 ## 安裝與開發
 需要 Android 9（API 28）或以上版本（`arm64-v8a`）。從原始碼建置需準備 JDK 21、Android SDK（platform 37.1、NDK r30）、Swift 6.4.3 與 Swift SDK for Android：

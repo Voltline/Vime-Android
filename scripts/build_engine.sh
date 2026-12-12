@@ -6,6 +6,16 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 . ~/.swiftly/env.sh
 export ANDROID_HOME=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
 export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/30.0.16248370}
+# Build the Android-only phrase query in the generated CRime target.
+cr_default="$root/vendor/VimeRime/Sources/CRime"
+for pair in "VimeReading.cc" "include/VimeReading.h"; do
+    src="$root/engine/Reading/$(basename "$pair")"
+    cmp -s "$src" "$cr_default/$pair" || cp "$src" "$cr_default/$pair"
+done
+# Also invalidate a previously cached Clang umbrella module.
+if ! grep -q 'include "VimeReading.h"' "$cr_default/include/VimeRime.h"; then
+    echo '#include "VimeReading.h"' >> "$cr_default/include/VimeRime.h"
+fi
 cd "$root/engine"
 swift build -c release --product VimeEngine --swift-sdk swift-6.4.3-RELEASE_android \
     --triple aarch64-unknown-linux-android28 --static-swift-stdlib

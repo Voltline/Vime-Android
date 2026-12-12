@@ -41,20 +41,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.onClick as semanticClick
+import androidx.compose.ui.semantics.onLongClick as semanticHold
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.voltline.vime.engine.Candidate
+import com.voltline.vime.app.tr
+import com.voltline.vime.app.trFmt
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.Panel
 import kotlinx.coroutines.launch
 
-/** A tap without a ripple, with the key feedback. */
-fun Modifier.tap(c: KeyboardController, onLongPress: (() -> Unit)? = null, action: () -> Unit) = pointerInput(action, onLongPress) {
-    detectTapGestures(onPress = { c.feedback() }, onTap = { action() }, onLongPress = onLongPress?.let { { _ -> it() } })
+@Composable
+internal fun Modifier.spokenLabel(label: String): Modifier {
+    val localized = tr(label)
+    return semantics { contentDescription = localized }
 }
+
+/** A tap without a ripple, with the key feedback. */
+fun Modifier.tap(c: KeyboardController, onLongPress: (() -> Unit)? = null, action: () -> Unit) =
+    semantics(mergeDescendants = true) {
+        role = Role.Button
+        semanticClick { c.feedback(); action(); true }
+        onLongPress?.let { callback -> semanticHold { callback(); true } }
+    }.pointerInput(action, onLongPress) {
+        detectTapGestures(onPress = { c.feedback() }, onTap = { action() }, onLongPress = onLongPress?.let { { _ -> it() } })
+    }
 
 /** The row above the keys: the toolbar, candidates, or suggestions. */
 @Composable
@@ -64,8 +78,19 @@ fun Strip(c: KeyboardController, m: Metrics, colors: Palette) {
         when {
             c.failed -> StripNote("引擎启动失败", colors, m)
             !c.ready -> StripNote("正在准备词库…", colors, m)
+            c.selectedForConversion != null -> {
+                val selected = c.selectedForConversion.orEmpty()
+                val shown = if (selected.codePointCount(0, selected.length) > 8)
+                    selected.substring(0, selected.offsetByCodePoints(0, 8)) + "…" else selected
+                Row(Modifier.fillMaxSize().tap(c) { c.convertSelection() }.padding(horizontal = m.toolbarInset),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(trFmt("重新转换「%s」", shown), color = colors.accent, fontSize = m.sp(17f), maxLines = 1)
+                }
+            }
             c.panel == Panel.EmojiSearch -> EmojiSearchStrip(c, m, colors)
-            state.composing && state.candidates.isNotEmpty() ->
+            c.panel == Panel.Numbers && (state.numberForms.isNotEmpty() || c.assistance.calculations.isNotEmpty()) ->
+                PunctuationRow(c, m, colors)
+            state.composing && (state.candidates.isNotEmpty() || c.originalSelection != null) ->
                 CandidateRow(c, m, colors, state.candidates, composing = true, trailing = KeyIcon.ChevronDown) { c.open(Panel.Candidates) }
             // quickCandidateItems: a glide's other words come first.
             !state.composing && c.glideAlternatives.isNotEmpty() -> {
@@ -73,6 +98,13 @@ fun Strip(c: KeyboardController, m: Metrics, colors: Palette) {
                 CandidateRow(c, m, colors, remember(words) { words.mapIndexed { i, w -> Candidate(w, null, i, suggestion = true) } },
                     composing = false, trailing = KeyIcon.Close, onPick = { c.chooseGlideAlternative(it.text) }, forgettable = false) {
                     c.dismissGlideAlternatives()
+                }
+            }
+            !state.composing && c.assistance.words.isNotEmpty() -> {
+                val words = c.assistance.words
+                CandidateRow(c, m, colors, remember(words) { words.mapIndexed { i, w -> Candidate(w, null, i, suggestion = true) } },
+                    composing = false, trailing = KeyIcon.Close, onPick = { c.assistance.pick(it.text) }, forgettable = false) {
+                    c.assistance.dismiss()
                 }
             }
             !state.composing && state.candidates.isNotEmpty() ->
@@ -86,7 +118,7 @@ fun Strip(c: KeyboardController, m: Metrics, colors: Palette) {
 @Composable
 private fun StripNote(text: String, colors: Palette, m: Metrics) {
     Box(Modifier.fillMaxSize().padding(horizontal = m.toolbarInset), contentAlignment = Alignment.CenterStart) {
-        Text(text, color = colors.secondary, fontSize = m.sp(15f))
+        Text(tr(text), color = colors.secondary, fontSize = m.sp(15f))
     }
 }
 
@@ -101,10 +133,14 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
         if (showBrand) {
             Box(
                 Modifier.size(m.toolbarButton).clip(CircleShape)
-                    .semantics { contentDescription = if (c.panel == Panel.Settings) "返回键盘" else "快捷设置" }
+                    .spokenLabel(if (c.panel == Panel.Settings) "返回键盘" else "快捷设置")
                     .tap(c) { c.toggleSettings() },
                 contentAlignment = Alignment.Center,
-            ) { VimeLogo(if (colors.dark && c.prefs.theme == com.voltline.vime.ime.KeyboardTheme.System) VimeBlue else colors.accent, m.toolbarButton * 0.82f) }
+            ) {
+                val brand = LocalSkinArt.current?.images?.get("brand")
+                if (brand != null) androidx.compose.foundation.Image(brand, null, Modifier.fillMaxSize())
+                else VimeLogo(if (colors.dark && c.prefs.theme == com.voltline.vime.ime.KeyboardTheme.System) VimeBlue else colors.accent, m.toolbarButton * 0.82f)
+            }
         }
         if (offer != null) {
             ClipboardOffer(c, m, colors, offer)
@@ -118,7 +154,7 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
         Spacer(Modifier.weight(1f))
         if (c.deletedLine != null) {
             Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
-                .semantics { contentDescription = "撤销整行删除" }
+                .spokenLabel("撤销整行删除")
                 .tap(c) { c.undoLineDeletion() },
                 contentAlignment = Alignment.Center) { Icon(KeyIcon.Undo, colors.accent, m.toolbarButton * 0.6f) }
             Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
@@ -129,7 +165,7 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
             Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
         }
         Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
-            .semantics { contentDescription = "收起键盘" }
+            .spokenLabel("收起键盘")
             .tap(c) { c.hideKeyboard() }, contentAlignment = Alignment.Center) {
             Icon(KeyIcon.ChevronDown, colors.secondary, m.toolbarButton * 0.7f)
         }
@@ -157,6 +193,14 @@ private fun androidx.compose.foundation.layout.RowScope.ClipboardOffer(c: Keyboa
 private fun ToolbarButton(c: KeyboardController, m: Metrics, colors: Palette, content: @Composable () -> Unit) {
     Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).tap(c) { c.togglePrimaryVariant() },
         contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+private fun RestoreOriginal(c: KeyboardController, m: Metrics, colors: Palette) {
+    if (c.originalSelection != null) {
+        Text(tr("原文"), color = colors.accent, fontSize = m.sp(16f),
+            modifier = Modifier.tap(c) { c.restoreSelection() }.padding(m.h(8f)))
+    }
 }
 
 /** The reconversion button: ↶ and the reading in the accent, no backing. */
@@ -197,6 +241,7 @@ private fun CandidateRow(
     // A stale list keeps its look, but a tap on it must not discard the newer letters.
     val current = !c.state.stale || !forgettable
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        RestoreOriginal(c, m, colors)
         LazyRow(Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp), state = list, verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = m.h(4f))) {
@@ -218,7 +263,7 @@ private fun CandidateRow(
         Spacer(Modifier.width(m.h(22f) - m.toolbarButton / 2))
         // No backing while composing or offering suggestions; the ⌄ and ✕ in secondary ink.
         Box(Modifier.size(m.toolbarButton).clip(CircleShape)
-            .semantics { contentDescription = if (trailing == KeyIcon.Close) "关闭联想" else "展开候选词" }
+            .spokenLabel(if (trailing == KeyIcon.Close) "关闭联想" else "展开候选词")
             .tap(c, action = onTrailing), contentAlignment = Alignment.Center) {
             Icon(trailing, colors.secondary, if (trailing == KeyIcon.Close) m.v(13f) else m.toolbarButton * 0.7f)
         }
@@ -252,6 +297,22 @@ private fun CandidateCell(
     Box(
         modifier.defaultMinSize(minWidth = minWidth)
             .onGloballyPositioned { bounds = it.boundsInRoot() }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (!enabled) disabled()
+                else {
+                    semanticClick {
+                        val current = enabledNow && stillNow(shown)
+                        if (current) tapNow()
+                        current
+                    }
+                    semanticHold {
+                        val current = enabledNow && stillNow(shown)
+                        if (current) longPressNow(bounds)
+                        current
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -276,9 +337,9 @@ private fun CandidateCell(
                 .padding(horizontal = m.h(7f), vertical = m.v(5f)),
             horizontalAlignment = if (start && ruby == null) Alignment.Start else Alignment.CenterHorizontally,
         ) {
-            if (ruby != null) Text(ruby, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (ruby != null) Text(ruby, fontFamily = LocalCandidateFont.current, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             CandidateTitle(m, colors, shown, first, lines, if (ruby != null) 17f else 18f)
-            if (ruby == null && shown.note != null) Text(shown.note, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1,
+            if (ruby == null && shown.note != null) Text(shown.note, fontFamily = LocalCandidateFont.current, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
     }
@@ -291,7 +352,7 @@ private fun CandidateTitle(m: Metrics, colors: Palette, candidate: Candidate, fi
     val weight = if (first) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal
     val id = candidate.lateId?.takeIf { !candidate.suggestion }
     if (id == null) {
-        Text(candidate.text, color = colors.text, fontSize = m.sp(points), maxLines = lines, overflow = TextOverflow.Ellipsis, fontWeight = weight)
+        Text(candidate.text, fontFamily = LocalCandidateFont.current, color = colors.text, fontSize = m.sp(points), maxLines = lines, overflow = TextOverflow.Ellipsis, fontWeight = weight)
         return
     }
     // Only the lead plays; other cells show the settled colours.
@@ -321,7 +382,7 @@ private fun CandidateTitle(m: Metrics, colors: Palette, candidate: Candidate, fi
         }
     }
     Box {
-        Text(title, fontSize = m.sp(points), maxLines = lines, overflow = TextOverflow.Ellipsis, fontWeight = weight)
+        Text(title, fontSize = m.sp(points), fontFamily = LocalCandidateFont.current, maxLines = lines, overflow = TextOverflow.Ellipsis, fontWeight = weight)
         if (first) CorrectionMark(play = fresh, Modifier.align(Alignment.TopEnd).offset(x = CorrectionMarkSide - 1.dp, y = -CorrectionMarkSide / 2))
     }
 }
@@ -340,13 +401,21 @@ private fun numberSymbols(nineKey: Boolean, language: String): List<String> = wh
  *  divider and ⌄ on its key backing. */
 @Composable
 private fun PunctuationRow(c: KeyboardController, m: Metrics, colors: Palette) {
-    val symbols = numberSymbols(c.prefs.nineKeyNumbers, if (c.state.english) "english" else c.state.language)
+    val symbols = if (c.editorField.phone) listOf("+", "*", "#", "-", "(", ")", ",", ";")
+        else numberSymbols(c.prefs.nineKeyNumbers, if (c.state.english) "english" else c.state.language)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = m.h(4f))) {
+            itemsIndexed(c.state.numberForms + c.assistance.calculations) { _, choice ->
+                Box(Modifier.defaultMinSize(minWidth = m.h(44f)).fillMaxHeight().tap(c) {
+                    if (c.composing) c.chooseNumberForm(choice) else c.assistance.pick(choice)
+                }.padding(horizontal = m.h(10f)), contentAlignment = Alignment.Center) {
+                    Text(choice, color = colors.accent, fontSize = m.sp(18f), maxLines = 1)
+                }
+            }
             itemsIndexed(symbols) { index, mark ->
-                Box(Modifier.defaultMinSize(minWidth = m.h(44f)).fillMaxHeight().tap(c) { c.literal(mark) }.padding(horizontal = m.h(12f)),
+                Box(Modifier.defaultMinSize(minWidth = m.h(44f)).fillMaxHeight().tap(c) { c.numberKey(mark) }.padding(horizontal = m.h(12f)),
                     contentAlignment = Alignment.Center) {
                     Text(mark, color = colors.text, fontSize = m.sp(18f), maxLines = 1,
                         fontWeight = if (index == 0) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal)
@@ -369,7 +438,8 @@ fun ExpandedCandidates(c: KeyboardController, m: Metrics, colors: Palette) {
     val state = c.state
     Column(Modifier.fillMaxWidth().height(m.header + m.planeHeight)) {
         Row(Modifier.fillMaxWidth().height(m.header).padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
-            Text(state.range ?: "候选词", color = colors.text, fontSize = m.sp(16f), maxLines = 1,
+            RestoreOriginal(c, m, colors)
+            Text(state.range ?: tr("候选词"), color = colors.text, fontSize = m.sp(16f), maxLines = 1,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                 overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f).padding(end = m.h(8f)))
             if (state.range != null) {
@@ -381,7 +451,7 @@ fun ExpandedCandidates(c: KeyboardController, m: Metrics, colors: Palette) {
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                     ) {
                         if (delta < 0) { Icon(KeyIcon.LineStart, colors.accent, m.v(13f)); Spacer(Modifier.width(m.h(3f))) }
-                        Text(title, color = colors.accent, fontSize = m.sp(15f), maxLines = 1,
+                        Text(tr(title), color = colors.accent, fontSize = m.sp(15f), maxLines = 1,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                         if (delta > 0) { Spacer(Modifier.width(m.h(3f))); Icon(KeyIcon.LineEnd, colors.accent, m.v(13f)) }
                     }
@@ -389,39 +459,38 @@ fun ExpandedCandidates(c: KeyboardController, m: Metrics, colors: Palette) {
             }
             Box(
                 Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
-                    .semantics { contentDescription = "收起候选词" }
+                    .spokenLabel("收起候选词")
                     .tap(c) { c.close() },
                 contentAlignment = Alignment.Center,
             ) { Icon(KeyIcon.ChevronUp, colors.secondary, m.toolbarButton * 0.7f) }
         }
-        val showSyllableRail = c.usesNineKey && state.syllables.isNotEmpty()
-        if (showSyllableRail) {
+        if (state.syllables.isNotEmpty()) {
             val railWidth = m.h(64f)
             Row(Modifier.fillMaxWidth().weight(1f)) {
-                Column(
-                    Modifier.width(railWidth).fillMaxHeight()
-                        .padding(start = m.h(6f), bottom = m.v(6f))
-                        .clip(RoundedCornerShape(m.h(KEY_RADIUS)))
-                        .background(colors.utility)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    state.syllables.forEachIndexed { index, syllable ->
-                        val active = syllable == state.syllable || (state.syllable == null && index == 0)
-                        Box(
-                            Modifier.fillMaxWidth().height(m.v(40f)).tap(c) { c.chooseSyllable(syllable) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                syllable,
-                                color = if (active) colors.accent else colors.text,
-                                fontSize = m.sp(15f),
-                                maxLines = 1,
-                                fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.SemiBold
-                                else androidx.compose.ui.text.font.FontWeight.Normal,
-                            )
+                val scroll = rememberScrollState()
+                LaunchedEffect(state.syllables) { scroll.scrollTo(0) }
+                Column(Modifier.width(railWidth).fillMaxHeight().verticalScroll(scroll)) {
+                    state.syllables.forEach { syllable ->
+                        val active = syllable == state.syllable
+                        val color = when {
+                            active -> colors.accent
+                            syllable in state.correctedSyllables -> colors.secondary
+                            else -> colors.text
+                        }
+                        val action = if (state.stale || active) Modifier.semantics {
+                            role = Role.Button
+                            if (state.stale) disabled()
+                        } else Modifier.tap(c) { c.chooseSyllable(syllable) }
+                        Box(Modifier.fillMaxWidth().height(m.v(46f)).padding(horizontal = m.h(3f), vertical = m.v(2f))
+                            .clip(RoundedCornerShape(m.h(6f)))
+                            .background(if (active) colors.key else Color.Transparent)
+                            .semantics(mergeDescendants = true) { selected = active }.then(action),
+                            contentAlignment = Alignment.Center) {
+                            FitText(syllable, color, m.sp(17f), 0.7f)
                         }
                     }
                 }
+                Box(Modifier.width(0.5.dp).fillMaxHeight().background(colors.separator))
                 CandidateFlow(c, m, colors, Modifier.weight(1f).fillMaxHeight(), availableWidth = m.width - railWidth)
             }
         } else {
@@ -470,6 +539,7 @@ private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, mo
     // selectCandidate: a pick that leaves input open lists the rest from
     // its top, not at the depth the old list was scrolled to.
     val listState = rememberLazyListState()
+    LaunchedEffect(c.state.syllable) { listState.scrollToItem(0) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.foundation.lazy.LazyColumn(modifier.padding(start = m.h(8f)), state = listState) {
         itemsIndexed(rows) { rowIndex, row ->
@@ -485,6 +555,8 @@ private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, mo
                     val candidate = candidates[index]
                     CandidateCell(c, m, colors, candidate, highlighted = index == 0, first = index == 0, minWidth = 0.dp,
                         modifier = Modifier.width(width).height(m.v(41f) + extra), lines = itemLines,
+                        enabled = !c.state.stale,
+                        stillShown = { !c.state.stale && c.expanded.getOrNull(index) == it },
                         onLongPress = { c.promptForget(candidate.index, expanded = true, it) }) {
                         scope.launch { listState.scrollToItem(0) }
                         c.selectExpanded(candidate.index)

@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +52,16 @@ data class AppColors(
     }
 }
 
+@Composable
+internal fun highContrastEnabled(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val bold = android.os.Build.VERSION.SDK_INT >= 31 && config.fontWeightAdjustment in 1..1000
+    val contrast = android.os.Build.VERSION.SDK_INT >= 34 &&
+        context.getSystemService(android.app.UiModeManager::class.java).contrast > 0f
+    return bold || contrast || android.provider.Settings.Secure.getInt(context.contentResolver, "high_text_contrast_enabled", 0) == 1
+}
+
 /** A section's small title above its group (AppSectionTitle). */
 @Composable
 fun SectionTitle(text: String, colors: AppColors) {
@@ -65,7 +78,7 @@ fun Footnote(text: String, colors: AppColors) {
 /** Rows on one rounded card, with hairlines between them. */
 @Composable
 fun Group(colors: AppColors, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card)) { content() }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.card)) { content() }
 }
 
 @Composable
@@ -148,20 +161,8 @@ fun SliderRow(title: String, colors: AppColors, value: Float, label: String, onC
             Text(tr(title), color = colors.text, fontSize = 17.sp, modifier = Modifier.weight(1f))
             Text(tr(label), color = colors.secondary, fontSize = 15.sp)
         }
-        Slider(value, onChange, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = colors.tint, inactiveTrackColor = colors.fill))
-    }
-}
-
-/** A tile of the settings grid: its title and the current state. */
-@Composable
-fun Tile(title: String, detail: String, glyph: String, tint: Color, colors: AppColors, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(colors.card).clickable(onClick = onClick).padding(14.dp)) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(tint), contentAlignment = Alignment.Center) {
-            Text(glyph, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(tr(title), color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(tr(detail), color = colors.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val labelText = tr(title)
+        Slider(value, onChange, modifier = Modifier.semantics { contentDescription = labelText; stateDescription = label }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = colors.tint, inactiveTrackColor = colors.fill))
     }
 }
 

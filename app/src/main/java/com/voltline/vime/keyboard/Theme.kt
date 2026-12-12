@@ -7,22 +7,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.voltline.vime.ime.KeyboardTheme
+import com.voltline.vime.ime.KeyboardPrefs
 
 /** Colours of iOS's KeyboardTheme+Colors.swift. */
 @Immutable
 data class Palette(
     val board: Color, val key: Color, val utility: Color, val pressed: Color,
     val text: Color, val accent: Color, val divider: Color, val dark: Boolean,
+    val highContrast: Boolean = false,
 ) {
+    fun withContrast(): Palette {
+        val ink = if (dark) Color.White else Color.Black
+        return copy(text = ink, divider = ink.copy(alpha = 0.8f), highContrast = true,
+            accent = if (dark) Color(0xFF97CEFF) else Color(0xFF003EAD))
+    }
+
     /** UIKit's secondaryLabel (KeyboardPalette.secondaryText). */
-    val secondary: Color get() = if (dark) Color(235, 235, 245).copy(alpha = 0.6f) else Color(60, 60, 67).copy(alpha = 0.6f)
+    val secondary: Color get() = if (highContrast) text.copy(alpha = .88f) else if (dark) Color(235, 235, 245).copy(alpha = 0.6f) else Color(60, 60, 67).copy(alpha = 0.6f)
     /** UIKit's separator (KeyboardPalette.separator). */
     val separator: Color get() = if (dark) Color(84, 84, 88).copy(alpha = 0.6f) else Color(60, 60, 67).copy(alpha = 0.29f)
     /** The swipe-up symbol in a letter key's corner (KeyboardKey.hintLabel). */
-    val hint: Color get() = Color(0.63f, 0.63f, 0.63f)
+    val hint: Color get() = if (highContrast) text else Color(0.63f, 0.63f, 0.63f)
     /** The kana pad's four flick hints (KeyboardKey.layoutFlickLabels). */
-    val flickHint: Color get() = text.copy(alpha = 0.45f)
-    val onAccent: Color get() = Color.White
+    val flickHint: Color get() = if (highContrast) text else text.copy(alpha = 0.45f)
+    val onAccent: Color get() = if (highContrast && dark) Color.Black else Color.White
 }
 
 private fun white(level: Float) = Color(level, level, level)
@@ -61,7 +69,7 @@ fun palette(theme: KeyboardTheme): Palette {
  *  `shrink` is how far a height limit pressed the rows below their natural
  *  size; key titles shrink with it, a little less. */
 @Immutable
-data class Metrics(val width: Dp, val scale: Float, val vertical: Float, val shrink: Float = 1f) {
+data class Metrics(val width: Dp, val scale: Float, val vertical: Float, val shrink: Float = 1f, val keyRadius: Float = KEY_RADIUS) {
     fun h(units: Float): Dp = (units * scale).dp
     fun v(units: Float): Dp = (units * vertical).dp
     val header: Dp get() = maxOf(44f, 56f * vertical).dp
@@ -93,7 +101,7 @@ data class Metrics(val width: Dp, val scale: Float, val vertical: Float, val shr
         fun of(width: Dp, heightScale: Float = 1.0f, maxHeight: Dp? = null): Metrics {
             val scale = width.value / 440f
             val natural = minOf(scale, 1.1f)
-            var vertical = natural * heightScale.coerceIn(0.85f, 1.20f)
+            var vertical = natural * heightScale.coerceIn(KeyboardPrefs.HEIGHT_RANGE)
             if (maxHeight != null) {
                 // header = max(44, 56 v); plane = 225.5 v.
                 val cap = maxHeight.value
@@ -115,4 +123,4 @@ data class Metrics(val width: Dp, val scale: Float, val vertical: Float, val shr
     }
 }
 
-const val KEY_RADIUS = 6.2f
+const val KEY_RADIUS = KeyboardPrefs.DEFAULT_RADIUS
