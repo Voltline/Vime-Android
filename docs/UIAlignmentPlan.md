@@ -30,7 +30,8 @@
 | # | 项目 | iOS 来源 | 当前差异与说明 |
 | --- | --- | --- | --- |
 | 1.5 | 候选纠错标记与扫光动画 | `Candidates/VimeCorrectionMarkView.swift`、`VimeCorrectionRingView.swift` | 尚未绘制纠错 V 标记与五色扫光动效 |
-| 2.9 | 假名注音与释义分开显示 | `Candidates/KeyboardCandidateButton.swift` | 需引擎 JSON 将 `ruby` 与 `note` 拆分为独立字段并重编 `.so` |
+| 2.9 | 假名注音与释义分开显示 | `Candidates/KeyboardCandidateButton.swift` | 引擎已给出独立的 `ruby` 字段（feat/engine-schemes），候选条还要把它画在字上方 |
+| 1.6 | 候选条防跳动（界面层） | `Keyboard/KeyboardView+Refresh.swift` `refreshCandidateStrip`、`KeyboardView.swift` `onCandidatesChange` | 引擎层的防跳动（日文 V6 连续性、中文连续锚点）是共享代码，已一致；界面层未对齐：iOS 原地复用按钮，新列表只是旧列表的延长时保留滚动位置，只在列表真正变了时回到开头；候选尚未更新时保留旧列表的外观但禁止点击（`candidatesAreCurrent`）；同一次按键里同步发出的候选更新合并成一次刷新。安卓 `Strip.kt` 用没有 key 的 LazyRow，首个候选一变就滚回开头，也没有禁止点击过期候选。已有用户反馈候选跳动明显 |
 
 ### 2. 进阶输入与大屏适配
 

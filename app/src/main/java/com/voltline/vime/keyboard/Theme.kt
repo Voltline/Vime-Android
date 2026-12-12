@@ -57,9 +57,11 @@ fun palette(theme: KeyboardTheme): Palette {
 }
 
 /** iOS's KeyboardMetrics on its 440-point basis: `h` converts horizontal
- *  units, `v` vertical ones (capped so landscape keys stay a usable height). */
+ *  units, `v` vertical ones (capped so landscape keys stay a usable height).
+ *  `shrink` is how far a height limit pressed the rows below their natural
+ *  size; key titles shrink with it, a little less. */
 @Immutable
-data class Metrics(val width: Dp, val scale: Float, val vertical: Float) {
+data class Metrics(val width: Dp, val scale: Float, val vertical: Float, val shrink: Float = 1f) {
     fun h(units: Float): Dp = (units * scale).dp
     fun v(units: Float): Dp = (units * vertical).dp
     val header: Dp get() = maxOf(44f, 56f * vertical).dp
@@ -81,9 +83,23 @@ data class Metrics(val width: Dp, val scale: Float, val vertical: Float) {
         /** Four rows of keys, in vertical units. */
         const val PLANE_HEIGHT = 56f * 4 + 1.5f
 
-        fun of(width: Dp, heightScale: Float = 1.0f): Metrics {
+        /** The toolbar and four rows, in vertical units (the toolbar is at least 44 dp). */
+        private const val HEADER_UNITS = 56f
+
+        /** `maxHeight` limits the toolbar and the key rows together (the
+         *  keyboard's height without the navigation bar below it). */
+        fun of(width: Dp, heightScale: Float = 1.0f, maxHeight: Dp? = null): Metrics {
             val scale = width.value / 440f
-            return Metrics(width, scale, minOf(scale, 1.1f) * heightScale.coerceIn(0.85f, 1.20f))
+            val natural = minOf(scale, 1.1f)
+            var vertical = natural * heightScale.coerceIn(0.85f, 1.20f)
+            if (maxHeight != null) {
+                // header = max(44, 56 v); plane = 225.5 v.
+                val cap = maxHeight.value
+                var fit = cap / (HEADER_UNITS + PLANE_HEIGHT)
+                if (HEADER_UNITS * fit < 44f) fit = (cap - 44f) / PLANE_HEIGHT
+                vertical = minOf(vertical, fit.coerceAtLeast(0.4f))
+            }
+            return Metrics(width, scale, vertical, minOf(1f, vertical / natural))
         }
 
         /** Letter rows: x positions on the 440 basis. */

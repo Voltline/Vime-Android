@@ -761,10 +761,5 @@ private fun JSONArray?.strings(): List<String> = this?.let { list -> List(list.l
 private fun JSONObject?.stringMap(): Map<String, String> = this?.let { obj -> obj.keys().asSequence().associateWith { obj.getString(it) } }.orEmpty()
 private fun JSONObject?.listMap(): Map<String, List<String>> = this?.let { obj -> obj.keys().asSequence().associateWith { obj.getJSONArray(it).strings() } }.orEmpty()
 private fun parseCandidates(json: String): List<Candidate> = JSONObject(json).optJSONArray("candidates")?.let { list ->
-    (0 until list.length()).mapNotNull { i ->
-        val item = list.getJSONObject(i)
-        val text = item.getString("text")
-        if (!GlyphSupport.canDisplayText(text)) null
-        else Candidate(text, if (item.has("note")) item.getString("note") else null, index = i)
-    }
+    (0 until list.length()).mapNotNull { i -> Candidate.parse(list.getJSONObject(i), i) }
 }.orEmpty()

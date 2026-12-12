@@ -651,4 +651,5 @@ fun FitText(
 )
 
 @Composable
-fun Metrics.sp(points: Float): TextUnit = with(LocalDensity.current) { (points * minOf(scale, 1.1f)).dp.toSp() }
+fun Metrics.sp(points: Float): TextUnit =
+    with(LocalDensity.current) { (points * minOf(scale, 1.1f) * maxOf(shrink, 0.8f)).dp.toSp() }

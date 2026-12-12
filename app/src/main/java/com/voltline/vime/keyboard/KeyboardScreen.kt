@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,8 +75,17 @@ fun KeyboardScreen(c: KeyboardController) {
         val oneHanded = if (isPortrait && c.panel == Panel.Keyboard) c.prefs.oneHanded else 0
         val gutter = if (oneHanded != 0) minOf(maxWidth * 0.18f, 72.dp) else 0.dp
         val contentWidth = (maxWidth - gutter).coerceAtLeast(240.dp)
-        val m = Metrics.of(contentWidth, c.prefs.keyboardHeightScale)
-        val fullM = Metrics.of(maxWidth, c.prefs.keyboardHeightScale)
+        // At most 40% of the screen in portrait and 50% in landscape, the
+        // navigation bar below the keys included.
+        val configuration = LocalConfiguration.current
+        val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        // The display's height in this orientation; the IME window's own size
+        // is the keyboard's, so it cannot say how tall the screen is.
+        val display = LocalContext.current.resources.displayMetrics
+        val screenHeight = with(LocalDensity.current) { display.heightPixels.toDp() }
+        val maxHeight = screenHeight * (if (landscape) 0.5f else 0.4f) - bottomSafeArea()
+        val m = Metrics.of(contentWidth, c.prefs.keyboardHeightScale, maxHeight)
+        val fullM = Metrics.of(maxWidth, c.prefs.keyboardHeightScale, maxHeight)
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(colors.board).padding(bottom = bottomSafeArea())
