@@ -10,7 +10,7 @@
 
 </div>
 
-Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端，一款在本机完成输入的中日英韩输入法，目前仍在开发中。它和 iOS 版共用同一套输入引擎：iOS 键盘的 `Shared/` 代码（排序、纠错、学习、联想）交叉编译成 `libVimeEngine.so`，通过 JNI 供安卓键盘调用；中文输入基于 [librime](https://github.com/rime/librime)，假名汉字转换基于 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。键盘界面用 Jetpack Compose 编写，外观和手势以 iOS 版源码为准逐项对齐。转换、纠错、学习和联想都在本机完成，键盘从不联网。
+Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端，一款在本机完成输入的中日英韩输入法，目前仍在开发中。它和 iOS 版共用同一套输入引擎：共享包 `VimeEngine` 的 Swift 代码（排序、纠错、学习、联想）交叉编译成 `libVimeEngine.so`，通过 JNI 供安卓键盘调用；中文输入基于 [librime](https://github.com/rime/librime)，假名汉字转换基于 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。键盘界面用 Jetpack Compose 编写，外观和手势以 iOS 版源码为准逐项对齐。转换、纠错、学习和联想都在本机完成，键盘从不联网。
 
 **当前版本为 1.0 beta 2**（Android 9 及以上，arm64-v8a，`versionCode 3`）。
 
@@ -88,29 +88,33 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 | --- | --- |
 | `app/` | 安卓 App 与键盘（InputMethodService + Jetpack Compose）：按键交给引擎，再把引擎返回的编辑应用到输入框 |
 | `engine/` | `libVimeEngine.so`：Vime 的输入会话，经 C 接口和 JNI 提供给安卓 |
-| `engine/Sources/VimeCore` | 从 Vime 的 `Shared/` 复制而来（不入库，见「开发」） |
-| `engine/Sources/VimeMLRuntime` | 轻量 C++17 + ARM64 NEON 端侧推理运行时，驱动 VimeML 中文 v2 与日文 v6 模型 |
-| `engine/Platform` | `EngineHost.swift` 为安卓驱动输入会话；`AndroidFoundation.swift` 补齐安卓上缺少的 Foundation 接口 |
-| `engine/Sources/AndroidShims` | 代替 VimeCore 引用的 Apple 框架（含基于 `VimeMLRuntime` 的 `CoreML` shim 与接入 `logcat` 的 `os.Logger`） |
-| `scripts/` | 同步 Vime 源码与资源、转换 VimeML 模型（`convert_vimeml.py`）、构建引擎、安装到模拟器 |
+| `engine/VimeEngine.sha256` | 共享引擎源码指纹，由构建脚本校验 |
+| 外部包 `VimeEngine` | VimeCore、Rime、SentencePiece、Android 会话适配与 VimeMLRuntime |
+| `scripts/` | 校验引擎、同步宿主资源、转换 VimeML 模型（`convert_vimeml.py`）、构建引擎、安装到模拟器 |
 | `docs/` | 功能与 UI 对齐计划（`UIAlignmentPlan.md`）及多语言 README（`docs/i18n/`） |
 
 `jni.c` 把 Swift 的主队列接到安卓主线程的 Looper 上，输入会话和 iOS 一样在主线程运行。
 
 ## 开发
 
-需要把 Vime 仓库放在本仓库旁边，并准备 JDK 21、Android SDK（platform 37.1、NDK r30），以及 Swift 6.4.3 和 Swift SDK for Android。
+需要准备 JDK 21、Android SDK（platform 37.1、NDK r30），以及 Swift 6.4.3 和 Swift SDK for Android。
 
 ```bash
-scripts/sync_vime_rime.sh   # 从 ../Vime 同步 vendor/VimeRime，并打上安卓补丁
-scripts/sync_vime_shared.sh # 从 Vime 的 Shared/ 同步 engine/Sources/VimeCore
+python3 scripts/verify_engine.py
 scripts/build_engine.sh     # 构建 libVimeEngine.so，输出到 app/src/main/jniLibs
 scripts/sync_assets.sh      # Rime 数据、azooKey 词典、词表与 VimeML 模型 → App 资源
 scripts/test_input_parity.sh # 键盘、输入框、选中框位置和备份规则单元测试，无需设备
 scripts/install.sh          # 安装到正在运行的模拟器并选中 Vime
 ```
 
-共享源码和资源脚本默认读取 `../Vime`。如需指定其他兼容的工作区，请在运行所有同步脚本前设置 `VIME`。
+本次试验对应 Vime-Engine 本地提交 `3ec8b44`。构建默认使用相邻 Vime 工作树的 `Packages/VimeEngine` 与 `Shared/Resources`，可通过 `VIME` 指定其他 Vime 工作树。单独检出引擎时，在执行上面命令前分别设置以下路径。
+
+```bash
+export VIME_ENGINE_PATH=/absolute/path/to/Vime-Engine
+export VIME_RESOURCES=/absolute/path/to/Resources
+```
+
+引擎包直接交给 SwiftPM 编译，不再复制 Swift 文件或构建时打补丁。包内已有安卓的学习策略、词表刷新、时区和 C++ 平台适配。引擎更新后，先审查上游改动，再执行 `python3 scripts/verify_engine.py --update` 更新源码指纹，并复核 `engine/Package.resolved`。指纹覆盖包内构建输入，不包含测试、文档、宿主资源和外部依赖版本。单独的资源目录须包含预编译词库及本地生成的过滤表。
 
 `sync_assets.sh` 会在本地 `vendor/vimeml-models/` 缓存转换后的 `.vimeml` 权重；若缓存不存在且 `../VimeML-kvbatch4`（或 `VIMEML_ROOT` 指定的目录）存在源权重，会自动调用 `scripts/convert_vimeml.py` 转换中文 v2 与日文 v6 模型并打包进 App 资源。
 
@@ -137,8 +141,6 @@ keyPassword=...
 - `release/*`：版本稳定分支，接收 `fix/`、`docs/`、`chore/`、`build/` 的 PR。
 - `beta`：测试版发布分支，仅接收 `build/` 的 PR。
 - `main`：正式发布主线，受保护，仅由发布流程推进：发布后手动运行 Actions 里的 “Advance main”，填入发布标签（如 `v1.0-beta.2`），工作流用部署密钥把 `main` 快进到该标签。
-
-librime 交叉编译需要两处修补，`sync_vime_rime.sh` 会自动打上：Boost 补上 `boost/config/platform/linux.hpp`；LevelDB 的 `HAVE_FULLFSYNC` 只在 Apple 平台开启，其他平台改用 `fdatasync`。
 
 ## 许可与致谢
 

@@ -14,7 +14,7 @@
 
 設定顯示鍵盤、模型與詞庫狀態，可直接切換下一詞聯想、按鍵聲音與剪貼簿讀取。備份與還原位於「學習與隱私」。
 
-Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的 Android 用戶端，一款在本機完成輸入的中日英輸入法。它與 iOS 版共用同一套輸入引擎：將 iOS 鍵盤的 `Shared/` 核心程式碼（排序、糾錯、學習、聯想）交叉編譯為 `libVimeEngine.so`，透過 JNI 供 Android 鍵盤呼叫；中文輸入基於 [librime](https://github.com/rime/librime)，日語假名漢字轉換基於 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。鍵盤介面以 Jetpack Compose 撰寫，外觀與手勢逐項對齊 iOS 版。所有轉換、糾錯、學習與聯想均於本機完成，App 不申請任何網路權限。
+Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的 Android 用戶端，一款在本機完成輸入的中日英輸入法。它與 iOS 版共用同一套輸入引擎：將 iOS 鍵盤的 `VimeEngine` 核心程式碼（排序、糾錯、學習、聯想）交叉編譯為 `libVimeEngine.so`，透過 JNI 供 Android 鍵盤呼叫；中文輸入基於 [librime](https://github.com/rime/librime)，日語假名漢字轉換基於 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。鍵盤介面以 Jetpack Compose 撰寫，外觀與手勢逐項對齊 iOS 版。所有轉換、糾錯、學習與聯想均於本機完成，App 不申請任何網路權限。
 
 ## 亮點
 
@@ -47,8 +47,9 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的 Android 用戶
 需要 Android 9（API 28）或以上版本（`arm64-v8a`）。從原始碼建置需準備 JDK 21、Android SDK（platform 37.1、NDK r30）、Swift 6.4.3 與 Swift SDK for Android：
 
 ```bash
-scripts/sync_vime_rime.sh
-scripts/sync_vime_shared.sh
+# VIME_ENGINE_PATH=/path/to/Vime-Engine
+# VIME_RESOURCES=/path/to/Resources
+python3 scripts/verify_engine.py
 scripts/build_engine.sh
 scripts/sync_assets.sh
 scripts/install.sh

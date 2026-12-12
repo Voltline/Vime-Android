@@ -14,7 +14,7 @@
 
 Settings shows keyboard status, model availability and vocabulary counts. Quick switches control predictions, sound and clipboard access. Find backups under Learning & Privacy.
 
-Vime for Android is the Android client of [Vime](https://github.com/Voltline/Vime), a Chinese, Japanese, and English keyboard that does its input work on your device. It shares the same core input engine as Vime for iOS: the platform-neutral `Shared/` Swift code (ranking, correction, learning, and prediction) is cross-compiled into `libVimeEngine.so` and bridged to Android via JNI, backed by [librime](https://github.com/rime/librime) for Chinese and [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) for Japanese kana-kanji conversion. The keyboard UI is built with Jetpack Compose and aligned with iOS look and gestures. All conversion, ranking, learning, and prediction run strictly on-device with zero network permissions.
+Vime for Android is the Android client of [Vime](https://github.com/Voltline/Vime), a Chinese, Japanese, and English keyboard that does its input work on your device. It shares the same core input engine as Vime for iOS: the platform-neutral `VimeEngine` Swift code (ranking, correction, learning, and prediction) is cross-compiled into `libVimeEngine.so` and bridged to Android via JNI, backed by [librime](https://github.com/rime/librime) for Chinese and [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) for Japanese kana-kanji conversion. The keyboard UI is built with Jetpack Compose and aligned with iOS look and gestures. All conversion, ranking, learning, and prediction run strictly on-device with zero network permissions.
 
 ## Highlights
 
@@ -45,8 +45,9 @@ Choose from six Shuangpin schemes, Wubi, Zhuyin, Cangjie, Quick, Jyutping, and K
 Requires Android 9+ (`arm64-v8a`), JDK 21, Android SDK (platform 37.1, NDK r30), Swift 6.4.3, and Swift SDK for Android, with `Vime` checked out beside this repo:
 
 ```bash
-scripts/sync_vime_rime.sh
-scripts/sync_vime_shared.sh
+# VIME_ENGINE_PATH=/path/to/Vime-Engine
+# VIME_RESOURCES=/path/to/Resources
+python3 scripts/verify_engine.py
 scripts/build_engine.sh
 scripts/sync_assets.sh
 scripts/install.sh
