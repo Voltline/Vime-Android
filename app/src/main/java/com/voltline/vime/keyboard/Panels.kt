@@ -59,6 +59,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.font.FontWeight
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.voltline.vime.ime.HapticPreset
+import com.voltline.vime.ime.KeySoundScheme
 import com.voltline.vime.ime.KeyboardTheme
 import com.voltline.vime.ime.Panel
 import com.voltline.vime.ime.SymbolGroup
@@ -123,11 +125,35 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                     SettingRow(colors, KeyIcon.Sliders, 44f) { RowLabel("App 设置", colors) }
                 }
             }
+            var soundMenu by remember { mutableStateOf(false) }
+            var hapticMenu by remember { mutableStateOf(false) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Group(colors, Modifier.weight(1f)) {
-                    SettingRow(colors, KeyIcon.Speaker, 44f, compact = true) {
-                        RowLabel("按键声音", colors, modifier = Modifier.weight(1f))
-                        Switch(prefs.keySound, { prefs.keySound = it }, colors = switchColors(colors))
+                    Column {
+                        SettingRow(colors, KeyIcon.Speaker, 44f, compact = true) {
+                            RowLabel("按键声音", colors, modifier = Modifier.weight(1f))
+                            Switch(prefs.keySound, { prefs.keySound = it; if (!it) soundMenu = false }, colors = switchColors(colors))
+                        }
+                        if (prefs.keySound) {
+                            Box(Modifier.fillMaxWidth().padding(start = 12.dp).height(0.5.dp).background(colors.separator))
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 38.dp).tap(c) { soundMenu = !soundMenu }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("声音方案", color = colors.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(prefs.keySoundScheme.title, color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(KeyIcon.UpDown, colors.accent, 11.dp)
+                            }
+                            if (soundMenu) {
+                                val cols = if (c.language == InputLanguage.Japanese) 2 else 3
+                                PanelChipGrid(KeySoundScheme.entries, prefs.keySoundScheme, { it.title }, cols, colors) { scheme ->
+                                    prefs.keySoundScheme = scheme
+                                    c.previewSoundScheme(scheme)
+                                }
+                            }
+                        }
                     }
                 }
                 if (c.language == InputLanguage.Japanese) Group(colors, Modifier.weight(1f)) {
@@ -138,11 +164,32 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                 }
             }
             Group(colors) {
-                SettingRow(colors, KeyIcon.Vibration, 46f) {
-                    RowLabel("振动", colors)
-                    ThinSlider(prefs.haptic, { prefs.haptic = snappedHaptic(it) }, colors, Modifier.weight(1f).height(32.dp))
-                    Text(hapticDescription(prefs.haptic), color = colors.text.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(56.dp))
+                Column {
+                    SettingRow(colors, KeyIcon.Vibration, 46f) {
+                        RowLabel("振动", colors)
+                        ThinSlider(prefs.haptic, { prefs.haptic = snappedHaptic(it); if (prefs.haptic <= 0f) hapticMenu = false }, colors, Modifier.weight(1f).height(32.dp))
+                        Text(hapticDescription(prefs.haptic), color = colors.text.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(56.dp))
+                    }
+                    if (prefs.haptic > 0f) {
+                        Box(Modifier.fillMaxWidth().padding(start = 12.dp).height(0.5.dp).background(colors.separator))
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 38.dp).tap(c) { hapticMenu = !hapticMenu }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("振动风格", color = colors.text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text(prefs.hapticPreset.title, color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(KeyIcon.UpDown, colors.accent, 11.dp)
+                        }
+                        if (hapticMenu) {
+                            PanelChipGrid(HapticPreset.entries, prefs.hapticPreset, { it.title }, 3, colors) { preset ->
+                                prefs.hapticPreset = preset
+                                c.previewHapticPreset(preset)
+                            }
+                        }
+                    }
                 }
             }
             Group(colors, onTap = { c.feedback(); c.open(Panel.Edit) }) {
@@ -226,6 +273,44 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
 @Composable
 private fun RowLabel(text: String, colors: Palette, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier) {
     Text(text, color = colors.text, fontSize = 15.sp, fontWeight = weight, maxLines = 1, softWrap = false, modifier = modifier)
+}
+
+@Composable
+private fun <T> PanelChipGrid(
+    values: List<T>,
+    selected: T,
+    title: (T) -> String,
+    columns: Int,
+    colors: Palette,
+    onSelect: (T) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (row in values.chunked(columns)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (item in row) {
+                    val chosen = item == selected
+                    Box(
+                        Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp))
+                            .background(if (chosen) colors.accent else colors.text.copy(alpha = 0.08f))
+                            .pointerInput(item) { detectTapGestures { onSelect(item) } },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            title(item),
+                            color = if (chosen) Color.White else colors.text,
+                            fontSize = 13.sp,
+                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
 
 /** HapticIntensity: 关闭, 中 · 60%, 强 · 100%, or a bare percentage. */
