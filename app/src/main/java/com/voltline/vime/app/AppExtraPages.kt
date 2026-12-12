@@ -303,24 +303,3 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
     Footnote("备份不含学习记录、剪贴板、字体和皮肤。请妥善保管含用户词典的文件。", colors)
 }
 
-/** Local learning & calibration reset controls inside PrivacyPage (UIAlignmentPlan 4.7). */
-/** Full privacy policy page aligned with iOS PrivacyPolicyView (UIAlignmentPlan 4.11). */
-@Composable
-fun PrivacyPolicyPage(colors: AppColors) {
-    val sections = listOf(
-        "核心承诺" to "Vime for Android 是一款完全离线的输入法应用。本应用不申请网络权限（INTERNET），不会将你的任何输入内容、剪贴板记录、学习词库或按键统计上传至任何服务器。",
-        "端侧语言模型" to "中文 v2 与日文 v6 端侧语言模型直接打包在应用内，所有候选重排、整句生成、纠错与下词联想均在设备 CPU 本地完成。",
-        "本地学习与用户词典" to "你确认的词语、读音与常用搭配仅保存在应用私有存储空间中，用于提升后续输入准确率。你可随时在「设置 → 学习与隐私」中清除全部本地学习数据。",
-        "剪贴板历史" to "剪贴板历史默认关闭。开启后仅记录最近 24 小时的普通文本及你手动固定的条目；密码管理器标记为敏感（IS_SENSITIVE）的内容会被自动忽略。关闭开关会立即删除所有记录。",
-        "按键触控校准" to "仅在本地保存各字母键的统计点击偏移量，用于改善 26 键邻键误触，不保存单次击键序列或输入文本。",
-        "开源可审计" to "Vime for Android 以 GPL-3.0-or-later 许可开源，完整源码公开于 GitHub，可供随时审计。",
-    )
-    Spacer(Modifier.height(8.dp))
-    Group(colors) {
-        sections.forEachIndexed { index, (title, body) ->
-            if (index > 0) RowDivider(colors)
-            InfoBlock(title, colors, body)
-        }
-    }
-    Footnote("隐私政策与 Vime iOS 版保持一致。", colors)
-}

@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,9 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
     val colors = if (highContrastEnabled()) base.copy(secondary = base.text.copy(alpha = .85f),
         tint = if (dark) Color(0xFF97CEFF) else Color(0xFF003EAD)) else base
     val locale = AppLocale.fromCode(prefs.appLanguage)
+    val context = LocalContext.current
+    // Android has no store to bring updates: look once a day when the app opens.
+    LaunchedEffect(Unit) { com.voltline.vime.update.UpdateManager.checkIfDue(context) }
     ProvideAppStrings(locale) {
         if (!prefs.hasCompletedOnboarding && (!setup.enabled || !setup.selected)) {
             FirstLaunchFlow(setup, colors) { prefs.hasCompletedOnboarding = true }
@@ -594,7 +598,7 @@ private fun ClipboardPage(prefs: KeyboardPrefs, colors: AppColors) {
 private fun PrivacyPage(colors: AppColors, open: (Page) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(colors.card).padding(16.dp)) {
         Text(tr("输入数据留在本机"), color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(tr("转换、纠错、排序和联想在设备上完成，不上传输入或剪贴板内容。Vime 不申请网络权限。"), color = colors.secondary, fontSize = 14.sp,
+        Text(tr("转换、纠错、排序和联想在设备上完成，不上传输入或剪贴板内容。键盘不联网，主 App 只在检查和下载更新时连接 GitHub。"), color = colors.secondary, fontSize = 14.sp,
             lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
     }
     Spacer(Modifier.height(12.dp))
@@ -645,7 +649,7 @@ private fun GuidePage(setup: SetupState, colors: AppColors, onRestartOnboarding:
     }
     Spacer(Modifier.height(12.dp))
     Group(colors) {
-        InfoBlock("系统提示", colors, "启用时系统会提示输入法可能收集你输入的文字。Vime 没有网络权限，输入内容只在本机处理。")
+        InfoBlock("系统提示", colors, "启用时系统会提示输入法可能收集你输入的文字。Vime 键盘不联网，输入内容只在本机处理。")
         RowDivider(colors)
         InfoBlock("系统限制", colors, "密码输入框和部分 App 会使用系统自带的键盘。修改 App 设置后，重新打开键盘即可读取更新。")
     }
@@ -659,6 +663,7 @@ private fun AboutPage(colors: AppColors, open: (Page) -> Unit) {
         Text("Vime", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
         Text(trFmt("版本 %s（安卓测试版）", BuildConfig.VERSION_NAME), color = colors.secondary, fontSize = 14.sp)
     }
+    UpdateCard(colors)
     Group(colors) {
         LinkRow("源代码", colors, value = "GitHub") {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Voltline/Vime-Android")))
@@ -667,6 +672,7 @@ private fun AboutPage(colors: AppColors, open: (Page) -> Unit) {
         LinkRow("开源许可", colors) { open(Page.Licenses) }
     }
     Footnote("Vime 以 GPLv3 许可开源。", colors)
+    UpdateSettings(colors)
 }
 
 @Composable

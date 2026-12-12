@@ -363,12 +363,11 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     // First launch
     "跳过" to t("略過", "スキップ", "Skip", "건너뛰기"),
     "欢迎使用 Vime" to t("歡迎使用 Vime", "Vime へようこそ", "Welcome to Vime", "Vime에 오신 것을 환영합니다"),
-    "完全离线的端侧中日英输入法。\n内置中文 v2 与日文 v6 语言模型，不申请网络权限，输入内容始终留在本机。" to t(
-        "完全離線的端側中日英輸入法。\n內建中文 v2 與日文 v6 語言模型，不申請網路權限，輸入內容始終留在本機。",
-        "完全オフラインの中・日・英キーボード。\n端末内言語モデルを搭載し、ネットワーク権限は一切使用しません。",
-        "A completely offline Chinese, Japanese & English keyboard.\nPowered by on-device language models with zero network permissions.",
-        "완전 오프라인 중·일·영 키보드입니다.\n온디바이스 언어 모델을 내장했으며 네트워크 권한을 요청하지 않습니다."
-    ),
+    "端侧运行的中日英输入法。\n内置中文 v2 与日文 v6 语言模型，键盘不联网，输入内容始终留在本机。" to t(
+        "在裝置上運行的中日英輸入法。\n內建中文 v2 與日文 v6 語言模型，鍵盤不連網，輸入內容始終留在本機。",
+        "端末内で動く中・日・英キーボード。\n端末内言語モデルを搭載し、キーボードはネットワークに接続しません。",
+        "A Chinese, Japanese & English keyboard that runs on your device.\nPowered by on-device language models. The keyboard never goes online.",
+        "기기에서 실행되는 중국어·일본어·영어 키보드입니다.\n기기 내 언어 모델을 사용하며 키보드는 네트워크에 연결하지 않습니다."),
     "第 2 步 · 启用键盘" to t("第 2 步 · 啟用鍵盤", "ステップ 2 · キーボードを有効化", "Step 2 · Enable Keyboard", "2단계 · 키보드 활성화"),
     "在系统设置中打开 Vime" to t("在系統設定中開啟 Vime", "システム設定で Vime をオンにする", "Turn on Vime in System Settings", "시스템 설정에서 Vime 켜기"),
     "点击下方按钮前往系统「屏幕键盘」列表并启用 Vime。" to t("點擊下方按鈕前往系統「螢幕鍵盤」列表並啟用 Vime。", "下のボタンからシステム設定を開き、Vime を有効にしてください。", "Tap below to open system keyboard settings and enable Vime.", "아래 버튼을 눌러 시스템 키보드 설정에서 Vime를 활성화하세요."),
@@ -601,12 +600,11 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
 
     // Privacy, Learning, Backup & Guide
     "输入数据留在本机" to t("輸入資料留在本機", "入力データは端末内に", "Your Input Stays on Device", "입력 내용은 기기에만 남습니다"),
-    "转换、纠错、排序和联想在设备上完成，不上传输入或剪贴板内容。Vime 不申请网络权限。" to t(
-        "轉換、糾錯、排序和聯想在裝置上完成，不上傳輸入或剪貼簿內容。Vime 不申請網路權限。",
-        "変換・補正・並び替え・予測はすべて端末内で行われ、入力やクリップボードの内容は送信されません。Vime はネットワーク権限を要求しません。",
-        "Conversion, correction, ranking, and predictions run entirely on device without uploading input or clipboard content. Vime requests no network permission.",
-        "변환, 교정, 정렬 및 추천은 기기에서 처리되며 입력 내용이나 클립보드를 업로드하지 않습니다. Vime는 네트워크 권한을 요청하지 않습니다."
-    ),
+    "转换、纠错、排序和联想在设备上完成，不上传输入或剪贴板内容。键盘不联网，主 App 只在检查和下载更新时连接 GitHub。" to t(
+        "轉換、糾錯、排序和聯想在裝置上完成，不上傳輸入或剪貼簿內容。鍵盤不連網，主 App 只在檢查和下載更新時連線至 GitHub。",
+        "変換・補正・並び替え・予測はすべて端末内で行われ、入力やクリップボードの内容は送信されません。キーボードはネットワークに接続せず、アプリはアップデートの確認とダウンロードのときだけ GitHub に接続します。",
+        "Conversion, correction, ranking, and predictions run on device without uploading input or clipboard content. The keyboard never goes online; the app connects to GitHub only to check for and download updates.",
+        "변환, 교정, 정렬, 추천은 모두 기기에서 처리되며 입력 내용이나 클립보드 내용은 업로드되지 않습니다. 키보드는 네트워크에 연결하지 않으며, 앱은 업데이트를 확인하고 다운로드할 때만 GitHub에 연결합니다."),
     "输入与学习" to t("輸入與學習", "入力と学習", "Input and Learning", "입력 및 학습"),
     "确认的词语、读音和使用情况用于本地学习，帮助调整候选。关闭智能排序或下一词联想会保留已有学习数据。" to t(
         "確認的詞語、讀音和使用情況用於本機學習，協助調整候選。關閉智慧排序或下一詞聯想會保留已有學習資料。",
@@ -700,12 +698,11 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "当前键盘是 Vime" to t("目前鍵盤是 Vime", "現在のキーボードは Vime です", "Vime is currently active", "현재 키보드가 Vime입니다"),
     "也可以在打字时点导航栏的键盘按钮切换" to t("也可以在打字時點導覽列的鍵盤按鈕切換", "入力中にナビゲーションバーのキーボードボタンからも切替できます", "You can also tap the keyboard button in the navigation bar while typing", "입력 중 내비게이션 바의 키보드 버튼을 눌러 전환할 수도 있습니다"),
     "系统提示" to t("系統提示", "システムの警告について", "System Warning", "시스템 안내"),
-    "启用时系统会提示输入法可能收集你输入的文字。Vime 没有网络权限，输入内容只在本机处理。" to t(
-        "啟用時系統會提示輸入法可能收集你輸入的文字。Vime 沒有網路權限，輸入內容只在本機處理。",
-        "有効化時にシステムが入力収集の警告を表示することがありますが、Vime はネットワーク権限を持たず、入力はすべて端末内で処理されます。",
-        "Android shows a standard warning when enabling any keyboard. Vime has no network permission and processes everything locally.",
-        "키보드를 활성화할 때 시스템이 기본 경고를 표시할 수 있으나, Vime는 네트워크 권한이 없으며 모든 입력을 기기 내에서만 처리합니다."
-    ),
+    "启用时系统会提示输入法可能收集你输入的文字。Vime 键盘不联网，输入内容只在本机处理。" to t(
+        "啟用時系統會提示輸入法可能收集你輸入的文字。Vime 鍵盤不連網，輸入內容只在本機處理。",
+        "有効化時にシステムが入力収集の警告を表示することがありますが、Vime のキーボードはネットワークに接続せず、入力はすべて端末内で処理されます。",
+        "Android shows a standard warning when enabling any keyboard. Vime's keyboard never goes online and processes everything locally.",
+        "키보드를 활성화할 때 시스템이 입력 내용 수집 가능성을 경고할 수 있습니다. Vime 키보드는 네트워크에 연결하지 않으며 입력은 기기에서만 처리됩니다."),
     "系统限制" to t("系統限制", "システムの制限", "System Limits", "시스템 제한"),
     "密码输入框和部分 App 会使用系统自带的键盘。修改 App 设置后，重新打开键盘即可读取更新。" to t(
         "密碼輸入框和部分 App 會使用系統內建鍵盤。修改 App 設定後，重新開啟鍵盤即可讀取更新。",
@@ -945,4 +942,39 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "字体文件不能超过 64 MB" to t("字體檔案不能超過 64 MB", "フォントファイルは 64 MB 以下にしてください", "Font files can't be larger than 64 MB.", "글꼴 파일은 64MB를 넘을 수 없습니다"),
     "最多保留 10 个字体，请先删除不需要的字体" to t("最多保留 10 個字體，請先刪除不需要的字體", "フォントは 10 個まで保存できます。不要なフォントを先に削除してください", "You can keep up to 10 fonts. Delete one you don't need first.", "글꼴은 최대 10개까지 보관할 수 있습니다. 필요 없는 글꼴을 먼저 삭제하세요"),
     "%d 张" to t("%d 張", "%d 枚", "%d", "%d개"),
+    // Full privacy policy (iOS PrivacyPolicyView)
+    "Vime 隐私政策" to t("Vime 隱私權政策", "Vime プライバシーポリシー", "Vime Privacy Policy", "Vime 개인정보 처리방침"),
+    "更新日期：%@\n生效日期：%@" to t("更新日期：%@\n生效日期：%@", "更新日：%@\n施行日：%@", "Updated: %@\nEffective: %@", "업데이트: %@\n시행: %@"),
+    "要点速览" to t("重點摘要", "要点", "Key Points", "핵심 요약"),
+    "目录" to t("目錄", "目次", "Contents", "목차"),
+    "联系开发者" to t("聯絡開發者", "開発者に連絡", "Contact the Developer", "개발자에게 문의"),
+    "隐私政策文件未找到" to t("找不到隱私權政策檔案", "プライバシーポリシーのファイルが見つかりません", "Privacy policy file not found", "개인정보 처리방침 파일을 찾을 수 없음"),
+    // In-app updates
+    "发现新版本" to t("發現新版本", "新しいバージョンがあります", "Update Available", "새 버전이 있습니다"),
+    "版本 %s · 安装包 %s" to t("版本 %s · 安裝檔 %s", "バージョン %s・%s", "Version %s · %s", "버전 %s · %s"),
+    "下载并安装" to t("下載並安裝", "ダウンロードしてインストール", "Download and Install", "다운로드 및 설치"),
+    "稍后" to t("稍後", "後で", "Later", "나중에"),
+    "安装" to t("安裝", "インストール", "Install", "설치"),
+    "正在下载 %s / %s" to t("正在下載 %s / %s", "ダウンロード中 %s / %s", "Downloading %s of %s", "다운로드 중 %s / %s"),
+    "正在校验安装包…" to t("正在驗證安裝檔…", "パッケージを確認しています…", "Verifying the package…", "설치 파일 확인 중…"),
+    "已下载并校验，可以安装" to t("已下載並驗證，可以安裝", "ダウンロードと確認が完了しました", "Downloaded and verified", "다운로드 및 확인 완료"),
+    "查看发布页" to t("查看發布頁面", "リリースページを開く", "View Release Page", "릴리스 페이지 보기"),
+    "无法连接 GitHub，请稍后再试" to t("無法連線至 GitHub，請稍後再試", "GitHub に接続できません。しばらくしてからもう一度お試しください", "Couldn't reach GitHub. Try again later.", "GitHub에 연결할 수 없습니다. 잠시 후 다시 시도하세요"),
+    "安装包校验失败，已删除，请重新下载" to t("安裝檔驗證失敗，已刪除，請重新下載", "パッケージの確認に失敗したため削除しました。もう一度ダウンロードしてください", "The package failed verification and was deleted. Download it again.", "설치 파일 확인에 실패해 삭제했습니다. 다시 다운로드하세요"),
+    "安装包的签名与当前安装的 Vime 不同，无法覆盖安装" to t("安裝檔的簽章與目前安裝的 Vime 不同，無法覆蓋安裝", "パッケージの署名がインストール済みの Vime と異なるため、上書きインストールできません", "The package is signed differently from the installed Vime, so it can't update it.", "설치 파일의 서명이 설치된 Vime과 달라 덮어 설치할 수 없습니다"),
+    "下载的文件不是更新版本的 Vime" to t("下載的檔案不是較新版本的 Vime", "ダウンロードしたファイルは新しいバージョンの Vime ではありません", "The downloaded file isn't a newer version of Vime.", "다운로드한 파일이 최신 버전의 Vime이 아닙니다"),
+    "无法保存安装包，请检查存储空间" to t("無法儲存安裝檔，請檢查儲存空間", "パッケージを保存できません。空き容量を確認してください", "Couldn't save the package. Check your free storage.", "설치 파일을 저장할 수 없습니다. 저장 공간을 확인하세요"),
+    "正在使用按流量计费的网络" to t("正在使用計量網路", "従量制のネットワークに接続しています", "You're on a Metered Network", "데이터 요금이 부과되는 네트워크 사용 중"),
+    "安装包约 %s，确定现在下载吗？" to t("安裝檔約 %s，確定現在下載嗎？", "パッケージは約 %s です。今すぐダウンロードしますか？", "The package is about %s. Download now?", "설치 파일은 약 %s입니다. 지금 다운로드할까요?"),
+    "下载" to t("下載", "ダウンロード", "Download", "다운로드"),
+    "更新" to t("更新", "アップデート", "Updates", "업데이트"),
+    "检查更新" to t("檢查更新", "アップデートを確認", "Check for Updates", "업데이트 확인"),
+    "正在检查…" to t("正在檢查…", "確認中…", "Checking…", "확인 중…"),
+    "已是最新版本" to t("已是最新版本", "最新バージョンです", "You're Up to Date", "최신 버전입니다"),
+    "自动检查更新" to t("自動檢查更新", "自動でアップデートを確認", "Check Automatically", "자동으로 업데이트 확인"),
+    "打开 App 时检查，每天最多一次。只连接 GitHub，不发送任何个人信息。" to t("開啟 App 時檢查，每天最多一次。只連線至 GitHub，不傳送任何個人資訊。", "アプリを開いたときに 1 日 1 回まで確認します。接続先は GitHub のみで、個人情報は送信しません。", "Checks when you open the app, at most once a day. Connects only to GitHub and sends no personal information.", "앱을 열 때 하루에 한 번까지 확인합니다. GitHub에만 연결하며 개인 정보는 보내지 않습니다."),
+    "接收测试版" to t("接收測試版", "ベータ版も受け取る", "Include Beta Versions", "베타 버전 받기"),
+    "也提示新的测试版，测试版可能不够稳定" to t("也提示新的測試版，測試版可能不夠穩定", "新しいベータ版もお知らせします。ベータ版は不安定な場合があります", "Also offer beta builds, which may be less stable.", "새 베타 버전도 알려 줍니다. 베타 버전은 불안정할 수 있습니다."),
+    "安装包从 GitHub 下载，校验 SHA-256 和签名后交给系统安装。键盘本身从不联网。" to t("安裝檔從 GitHub 下載，驗證 SHA-256 與簽章後交由系統安裝。鍵盤本身從不連網。", "パッケージは GitHub からダウンロードし、SHA-256 と署名を確認してからシステムでインストールします。キーボード自体はネットワークに接続しません。", "Packages download from GitHub and are checked against their SHA-256 and signature before the system installs them. The keyboard itself never goes online.", "설치 파일은 GitHub에서 다운로드하며 SHA-256과 서명을 확인한 뒤 시스템이 설치합니다. 키보드 자체는 네트워크에 연결하지 않습니다."),
+    "允许 Vime 安装应用后会继续安装" to t("允許 Vime 安裝應用程式後會繼續安裝", "Vime によるアプリのインストールを許可すると、インストールを続けます", "Allow Vime to install apps and the update continues.", "Vime의 앱 설치를 허용하면 설치가 계속됩니다"),
 )

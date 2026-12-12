@@ -69,6 +69,7 @@ internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCo
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         val stacked = LocalDensity.current.fontScale > 1.3f || maxWidth < 308.dp
         Column {
+            UpdateCard(colors)
             StatusCard(prefs, setup, stacked, open)
             SectionTitle("常用开关", colors)
             Group(colors) {

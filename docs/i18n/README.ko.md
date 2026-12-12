@@ -14,7 +14,7 @@
 
 설정에서 키보드와 모델 상태, 사전 항목 수를 확인하고 다음 단어 추천, 키 소리, 클립보드 읽기를 전환할 수 있습니다. 백업은 학습 및 개인정보 메뉴에 있습니다.
 
-Vime for Android는 완전 오프라인 중·일·영 키보드 [Vime](https://github.com/Voltline/Vime)의 안드로이드 클라이언트입니다. iOS 버전과 동일한 핵심 입력 엔진(`Shared/` Swift 코드: 정렬, 오타 교정, 학습, 다음 단어 추천)을 `libVimeEngine.so`로 크로스 컴파일해 JNI로 연결하며, 중국어 입력은 [librime](https://github.com/rime/librime), 일본어 가나-한자 변환은 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)를 사용합니다. 키보드 UI는 Jetpack Compose로 구현되었고 모든 변환·학습·추천은 기기 내부에서만 실행되며 네트워크 권한을 요청하지 않습니다.
+Vime for Android는 기기에서 입력을 처리하는 중·일·영 키보드 [Vime](https://github.com/Voltline/Vime)의 안드로이드 클라이언트입니다. iOS 버전과 동일한 핵심 입력 엔진(`Shared/` Swift 코드: 정렬, 오타 교정, 학습, 다음 단어 추천)을 `libVimeEngine.so`로 크로스 컴파일해 JNI로 연결하며, 중국어 입력은 [librime](https://github.com/rime/librime), 일본어 가나-한자 변환은 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)를 사용합니다. 키보드 UI는 Jetpack Compose로 구현되었고 모든 변환·학습·추천은 기기 내부에서만 실행되며 네트워크 권한을 요청하지 않습니다.
 
 ## 주요 기능
 
@@ -55,4 +55,4 @@ scripts/install.sh
 릴리스 서명은 git 제외 파일인 `keystore.properties` 또는 환경 변수로 설정하며, 브랜치 보호 규칙은 [Voltline/Vime](https://github.com/Voltline/Vime)와 동일합니다(기본 브랜치: `dev`).
 
 ## 개인정보 및 라이선스
-[GPL-3.0-or-later](../../LICENSE) 라이선스로 배포됩니다. 네트워크 권한을 사용하지 않으며, 자세한 내용은 [개인정보 처리방침](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)을 참고하세요.
+[GPL-3.0-or-later](../../LICENSE) 라이선스로 배포됩니다. 키보드는 네트워크에 연결하지 않습니다. 앱은 실행할 때(하루 한 번까지, "Vime 정보"에서 끌 수 있음) GitHub Releases에서 새 버전을 확인하고 앱 안에서 다운로드할 수 있습니다. 자세한 내용은 [개인정보 처리방침](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)을 참고하세요.

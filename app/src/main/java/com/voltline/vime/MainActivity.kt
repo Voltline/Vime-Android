@@ -32,6 +32,8 @@ class MainActivity : ComponentActivity() {
         // Back from the system's keyboard settings, or the keyboard changed something.
         prefs.reload()
         setup = SetupState.read(this)
+        // Back from allowing Vime to install apps: carry on with the update.
+        com.voltline.vime.update.UpdateManager.resume(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
