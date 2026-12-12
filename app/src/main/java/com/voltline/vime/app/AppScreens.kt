@@ -477,6 +477,8 @@ private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors) {
         ToggleRow("句首自动大写", colors, prefs.englishAutoCapitalize, "在行首或句末标点后自动大写首字母") { prefs.englishAutoCapitalize = it }
         RowDivider(colors)
         ToggleRow("双空格输入句号", colors, prefs.englishDoubleSpacePeriod, "快速连按两次空格自动转为句号加空格") { prefs.englishDoubleSpacePeriod = it }
+        RowDivider(colors)
+        ToggleRow("滑行输入", colors, prefs.glideTyping, "划过字母输入单词，字母键横划不再移动光标") { prefs.glideTyping = it }
     }
     Footnote("模糊音：读音相近也能打出想要的字，例如 zi 也能打出“知”。修改后重新打开键盘即可读取更新。", colors)
 }

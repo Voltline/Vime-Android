@@ -261,4 +261,7 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "键面标出各键的韵母" to t("鍵面標出各鍵的韻母", "キーに韻母を表示します", "Keys show the finals they type", "키에 운모를 표시합니다"),
     "打开键盘时使用的语言；在键盘上，向上斜滑语言键可在已启用的语言间切换" to t("開啟鍵盤時使用的語言；在鍵盤上，向上斜滑語言鍵即可在已啟用的語言間切換", "キーボードを開いたときの言語です。言語キーを斜め上にスワイプすると、有効な言語を切り替えられます", "Language used when the keyboard opens. Swipe diagonally up on the language key to switch among enabled languages.", "키보드를 열 때 사용하는 언어입니다. 언어 키를 대각선 위로 밀어 활성화된 언어 간에 전환할 수 있습니다."),
     "打开键盘时使用的语言；在键盘上，向上滑动语言键即可在已启用的语言之间切换" to t("開啟鍵盤時使用的語言；在鍵盤上，向上滑動語言鍵即可在已啟用的語言之間切換", "キーボードを開いたときの言語です。言語キーを上にスワイプすると、有効な言語を切り替えられます", "Language used when the keyboard opens. Swipe up on the language key to switch between enabled languages.", "키보드를 열 때 사용하는 언어입니다. 언어 키를 위로 밀어 활성화된 언어 간에 전환할 수 있습니다."),
+    // Glide typing (strings from iOS's Localizable.xcstrings).
+    "滑行输入" to t("滑動輸入", "スライドで入力", "Slide to Type", "밀어서 입력"),
+    "划过字母输入单词，字母键横划不再移动光标" to t("在字母上滑過以輸入單字，字母鍵橫滑不再移動游標", "文字をなぞって単語を入力。文字キーの横スワイプでカーソルは移動しなくなります", "Slide across the letters to type a word; swiping sideways on a letter no longer moves the cursor", "글자 위를 밀어서 단어를 입력합니다. 글자 키를 옆으로 밀어도 커서가 움직이지 않습니다"),
 )

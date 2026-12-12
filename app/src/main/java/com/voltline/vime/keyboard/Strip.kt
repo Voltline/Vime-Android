@@ -67,6 +67,14 @@ fun Strip(c: KeyboardController, m: Metrics, colors: Palette) {
             c.panel == Panel.EmojiSearch -> EmojiSearchStrip(c, m, colors)
             state.composing && state.candidates.isNotEmpty() ->
                 CandidateRow(c, m, colors, state.candidates, composing = true, trailing = KeyIcon.ChevronDown) { c.open(Panel.Candidates) }
+            // quickCandidateItems: a glide's other words come first.
+            !state.composing && c.glideAlternatives.isNotEmpty() -> {
+                val words = c.glideAlternatives
+                CandidateRow(c, m, colors, remember(words) { words.mapIndexed { i, w -> Candidate(w, null, i, suggestion = true) } },
+                    composing = false, trailing = KeyIcon.Close, onPick = { c.chooseGlideAlternative(it.text) }, forgettable = false) {
+                    c.dismissGlideAlternatives()
+                }
+            }
             !state.composing && state.candidates.isNotEmpty() ->
                 CandidateRow(c, m, colors, state.candidates, composing = false, trailing = KeyIcon.Close) { c.dismissSuggestions() }
             c.panel == Panel.Numbers && !state.composing -> PunctuationRow(c, m, colors)
@@ -171,7 +179,7 @@ private fun ReconvertChip(c: KeyboardController, m: Metrics, colors: Palette, re
 @Composable
 private fun CandidateRow(
     c: KeyboardController, m: Metrics, colors: Palette, candidates: List<Candidate>, composing: Boolean,
-    trailing: KeyIcon, onTrailing: () -> Unit,
+    trailing: KeyIcon, onPick: (Candidate) -> Unit = { c.select(it.index) }, forgettable: Boolean = true, onTrailing: () -> Unit,
 ) {
     val list = rememberLazyListState()
     // refreshCandidateStrip: at most 20 on the strip; a list that only
@@ -187,7 +195,7 @@ private fun CandidateRow(
         previous.value = shown
     }
     // A stale list keeps its look, but a tap on it must not discard the newer letters.
-    val current = !c.state.stale
+    val current = !c.state.stale || !forgettable
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp), state = list, verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -201,7 +209,7 @@ private fun CandidateRow(
                     CandidateCell(c, m, colors, candidate, highlighted = composing && index == 0, first = composing && index == 0,
                         minWidth = if (composing) 0.dp else m.h(56f), modifier = Modifier.fillMaxHeight(), enabled = current,
                         stillShown = { shown.getOrNull(index)?.text == it.text },
-                        onLongPress = { c.promptForget(candidate.index, expanded = false, it) }) { c.select(candidate.index) }
+                        onLongPress = { if (forgettable) c.promptForget(candidate.index, expanded = false, it) }) { onPick(candidate) }
                 }
             }
         }
