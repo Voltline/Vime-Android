@@ -209,10 +209,12 @@ internal fun returnKey(c: KeyboardController, x: Float, y: Float, w: Float, h: F
     ))
 }
 
-/** ⌫: repeats while held; a swipe up clears the line (or what is being typed), as on iOS. */
+/** ⌫: repeats while held; one swipe clears the line (or what is being typed)
+ *  and the other deletes character by character, left and up by 删除键滑动. */
 internal fun backspace(c: KeyboardController, x: Float, y: Float, w: Float, h: Float) = Placed(x, y, w, h,
     KeySpec(icon = KeyIcon.Backspace, utility = true, repeats = true, sound = KeySound.Delete,
-        hint = null, onSwipeUp = { c.deleteLine() }, onWordRepeat = { c.deleteWordBackward() }) { c.backspace() })
+        hint = null, onSwipeUp = { c.deleteLine() }, onWordRepeat = { c.deleteWordBackward() },
+        onDeleteStepsBegin = { c.deleteStepsBegin() }, onDeleteStep = { c.deleteStep(it) }) { c.backspace() })
 
 private val gx = Metrics.gridX
 private val gw = Metrics.gridW

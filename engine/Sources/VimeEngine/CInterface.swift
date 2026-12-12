@@ -133,6 +133,8 @@ public func vime_engine_call(_ name: UnsafePointer<CChar>?, _ value: Int32, _ te
         case "state": host.hostChanged()
         case "spaceAlternate": host.spaceAlternate()
         case "clearComposition": host.clearComposition()
+        case "deleteStepsBegin": host.deleteStepsBegin()
+        case "deleteStep": host.deleteStep(Int(number))
         case "kanaAdvance": host.kanaAdvance()
         case "kanaUndo": host.kanaUndo()
         case "resolveLetterTap": host.resolveLetterTap(argument)

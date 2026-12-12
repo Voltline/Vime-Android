@@ -170,6 +170,13 @@ class KeyboardPrefs(context: Context) {
     var radicalLookup by engine("vime.chineseRadicalLookup", true)
     var chinesePunctuation by engine("vime.chinesePunctuation", true)
     var traditionalChinese by engine("vime.traditionalChinese", false)
+    /** 繁体样式 台湾: Taiwan forms and words (软件 as 軟體, OpenCC s2twp) for
+     *  全拼, 九宫格, 双拼 and 五笔; 注音 is in Taiwan forms either way. */
+    var taiwanTraditional by engine("vime.taiwanTraditional", false)
+    /** 删除键滑动: up deletes character by character and left clears when
+     *  true; left steps and up clears otherwise (iOS vime.deleteSwipeSwapped).
+     *  Kept with the engine's settings so backups carry it under iOS's key. */
+    var deleteSwipeSwapped by engine("vime.deleteSwipeSwapped", false)
     /** 句读点: 、。 ，． 、． ，。 */
     val chineseDateFormats = listOf("chinese", "hyphen", "slash")
     var chineseDateFormat by Pref({

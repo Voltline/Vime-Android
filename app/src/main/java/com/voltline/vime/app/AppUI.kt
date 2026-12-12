@@ -145,8 +145,9 @@ fun Segmented(options: List<String>, selected: Int, colors: AppColors, modifier:
 
 /** A row with a segmented control under its title. */
 @Composable
-fun SegmentRow(title: String, colors: AppColors, options: List<String>, selected: Int, subtitle: String? = null, onSelect: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+fun SegmentRow(title: String, colors: AppColors, options: List<String>, selected: Int, subtitle: String? = null,
+               inset: Boolean = true, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().then(if (inset) Modifier.padding(horizontal = 16.dp, vertical = 12.dp) else Modifier.padding(bottom = 12.dp))) {
         Text(tr(title), color = colors.text, fontSize = 17.sp)
         if (subtitle != null) Text(tr(subtitle), color = colors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(10.dp))
