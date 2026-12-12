@@ -211,7 +211,7 @@ fun FirstLaunchFlow(setup: SetupState, colors: AppColors, onFinish: () -> Unit) 
                         Modifier.fillMaxWidth().heightIn(min = 84.dp).clip(RoundedCornerShape(14.dp))
                             .background(colors.card).padding(14.dp),
                     ) {
-                        if (sampleText.isEmpty()) Text("试试输入 nihao 或 kyouhaiitenki", color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
+                        if (sampleText.isEmpty()) Text(tr("试试输入 nihao 或 kyouhaiitenki"), color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
                         BasicTextField(sampleText, { sampleText = it }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
                             textStyle = TextStyle(color = colors.text, fontSize = 16.sp), cursorBrush = SolidColor(colors.tint))
                     }
