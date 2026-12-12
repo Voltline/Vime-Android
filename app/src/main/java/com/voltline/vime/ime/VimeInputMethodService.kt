@@ -59,7 +59,10 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onFinishInputView(finishingInput: Boolean) {
         controller.finishInput()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        // Also reached from super.onDestroy() while the keyboard is showing;
+        // a destroyed lifecycle can't move back.
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED))
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         super.onFinishInputView(finishingInput)
     }
 
@@ -74,8 +77,10 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        // Switching to another keyboard while this one shows: super.onDestroy()
+        // finishes the input view first, which needs the controller and a live lifecycle.
+        super.onDestroy()
         controller.stop()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-        super.onDestroy()
     }
 }
