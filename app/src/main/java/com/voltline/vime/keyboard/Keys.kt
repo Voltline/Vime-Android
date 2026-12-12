@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
 import com.voltline.vime.ime.KeySound
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -81,6 +83,14 @@ class KeySpec(
     val holds: List<String> = emptyList(),
     val onHold: ((String) -> Unit)? = null,
     val onSwipeUp: (() -> Unit)? = null,
+    /** Two swipe-up targets, up-left and up-right (the language key with
+     *  three languages on); a swipe up then calls `onSwipeOption`. */
+    val swipeOptions: List<String>? = null,
+    val onSwipeOption: ((Int) -> Unit)? = null,
+    /** Small text along the bottom edge: a 双拼 key's initial and finals. */
+    val footnote: String? = null,
+    /** The Latin letter in the bottom-right corner of a 仓颉/五笔 key. */
+    val corner: String? = null,
     /** Kana flicks: centre, left, up, right, down. */
     val flicks: List<String>? = null,
     val onFlick: ((Int) -> Unit)? = null,
@@ -153,10 +163,14 @@ class KeyOverlay {
             return
         }
         clearJob?.cancel()
-        clearJob = scope.launch {
-            delay(dwellMs.toLong())
-            clear()
+        // The scope is the key's: when the tap swaps the plane (a language
+        // swipe), the key leaves and cancels the wait, and the bubble still
+        // goes. A newer bubble clears clearJob first, so it stays.
+        var job: Job? = null
+        job = scope.launch {
+            try { delay(dwellMs.toLong()) } finally { if (clearJob === job) clear() }
         }
+        clearJob = job
     }
 
     /** Caret steps from the space bar held, or a sideways swipe on a key. */
@@ -176,6 +190,28 @@ class KeyOverlay {
     var lastLetterDown: Long? = null
     /** Count of currently held keys for rolling-overlap detection (LanguageSwitchGuard). */
     var activePointers = 0
+
+    /** Glide typing (KeyboardTouchSurface's glide gesture): whether a lone
+     *  letter press may become a glide, and the path, in root pixels, when
+     *  the finger lifts. */
+    var allowsGlide: () -> Boolean = { false }
+    var onGlideEnd: (List<Offset>) -> Unit = {}
+    /** The glide trail: points the finger passed, with when (uptime ms). */
+    val trail = androidx.compose.runtime.mutableStateListOf<Pair<Offset, Long>>()
+    fun glidePoint(point: Offset) { trail.add(point to android.os.SystemClock.uptimeMillis()) }
+
+    /** KeyboardTouchSurface.startsGlide: a letter press becomes a glide once
+     *  the finger is on another letter key. A move straight up stays the
+     *  key's swipe-up symbol, though it may reach the key above; a glide to
+     *  that key leans sideways, as each row is offset by half a key. */
+    fun startsGlide(body: Rect, origin: Offset, point: Offset, own: Char?, touched: Char?, unit: Float): Boolean {
+        if (body.isEmpty || body.inflate(2 * unit).contains(point)) return false
+        val target = letters.entries.firstOrNull { it.value.rect.contains(point) }?.key ?: return false
+        if (target == own || target == touched) return false
+        val dx = point.x - origin.x
+        val dy = point.y - origin.y
+        return !(dy < 0 && abs(dx) < body.width * 0.35f)
+    }
 
     /** KeyHoldOptionsPopup's geometry, `pt` being one 440-basis point in pixels. */
     fun holdCell(pt: Float) = rect.width.coerceIn(30 * pt, 44 * pt)
@@ -308,6 +344,11 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     val slot = hit?.let { overlay.letters[it.letter] }
                     val current = slot?.spec ?: touched
                     val keyRect = slot?.rect ?: bounds
+                    // A lone letter press keeps its path while it may become a glide.
+                    var glidePath: MutableList<Offset>? =
+                        if (!hadOtherHeldKey && touched.letter != null && overlay.allowsGlide()) mutableListOf(point) else null
+                    var gliding = false
+                    var lifted = false
                     pressed = true
                     if (!touched.guardedTap || allowGuardedTap) feedback(current.sound)
                     if ((current.preview && overlay.previews)) overlay.bubble(keyRect, current.label)
@@ -322,6 +363,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     var offering = false
                     var held = false
                     var swiped = false
+                    var swipeSide = 0
                     var moved = false
                     // ⌫ pulled up: iOS's line-clearing gesture.
                     var pulling = false
@@ -362,8 +404,10 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
-                        if (!change.pressed) break
+                        if (!change.pressed) { lifted = true; break }
                         val delta = change.position - start
+                        val rootPoint = bounds.topLeft + change.position
+                        if (gliding) { glidePath?.add(rootPoint); overlay.glidePoint(rootPoint); continue }
                         if (cursor) {
                             val x = ((change.position.x - anchor.x) / (8 * unit)).toInt()
                             val y = if (isSpace) ((change.position.y - anchor.y) / (24 * unit)).toInt() else 0
@@ -384,6 +428,20 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         }
                         if (held) continue
                         if (kotlin.math.hypot(delta.x, delta.y) > 12 * unit) moved = true
+                        val path = glidePath
+                        if (path != null) {
+                            if (overlay.activePointers == 1) {
+                                path.add(rootPoint)
+                                if (overlay.startsGlide(keyRect, point, rootPoint, current.letter, touched.letter, unit)) {
+                                    gliding = true
+                                    pressed = false
+                                    overlay.clear()
+                                    overlay.trail.clear()
+                                    path.forEach(overlay::glidePoint)
+                                    continue
+                                }
+                            } else glidePath = null // A second finger makes this a tap.
+                        }
                         if (current.flicks != null) {
                             flick = flickDirection(delta, threshold)
                             val shown = current.flicks.getOrNull(flick)?.takeIf { it.isNotBlank() }
@@ -391,14 +449,23 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             continue
                         }
                         // A sideways swipe on any other key moves the caret, as on iOS.
-                        if (!current.repeats && !swiped && abs(delta.x) >= 60 * unit && abs(delta.x) > abs(delta.y) * 1.6f
+                        if (!current.repeats && !swiped && glidePath == null && abs(delta.x) >= 60 * unit && abs(delta.x) > abs(delta.y) * 1.6f
                             && overlay.allowsSwipeCursor()) {
                             cursor = true; anchor = change.position
                             overlay.clear()
                             overlay.onCursor(if (delta.x > 0) 1 else -1, 0)
                             continue
                         }
-                        if (current.onSwipeUp != null) {
+                        val options = current.swipeOptions
+                        if (options != null) {
+                            // Up-left or up-right: steeper than flat, either side.
+                            val up = delta.y < -threshold && abs(delta.y) * 1.6f > abs(delta.x)
+                            val side = if (delta.x > 0) 1 else 0
+                            if (up != swiped || (up && side != swipeSide)) {
+                                swiped = up; swipeSide = side
+                                if (up) overlay.bubble(keyRect, options.getOrElse(side) { "" }, alternate = true) else overlay.clear()
+                            }
+                        } else if (current.onSwipeUp != null) {
                             val up = delta.y < -threshold && abs(delta.y) > abs(delta.x)
                             if (up != swiped) {
                                 swiped = up
@@ -406,6 +473,11 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                                 if (!up && !(current.preview && overlay.previews)) overlay.clear()
                             }
                         }
+                    }
+                    if (gliding) {
+                        overlay.activePointers = (overlay.activePointers - 1).coerceAtLeast(0)
+                        if (lifted) glidePath?.let { overlay.onGlideEnd(it.toList()) }
+                        return@awaitEachGesture
                     }
                     pressed = false
                     overlay.activePointers = (overlay.activePointers - 1).coerceAtLeast(0)
@@ -420,6 +492,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         cursor || held -> {}
                         offering -> option?.let { current.onHold?.invoke(it) }
                         current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
+                        swiped && current.swipeOptions != null -> current.onSwipeOption?.invoke(swipeSide)
                         swiped -> current.onSwipeUp?.invoke()
                         repeated -> {}
                         touched.guardedTap && !allowGuardedTap -> {}
@@ -468,7 +541,13 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
     }
     Box(Modifier.fillMaxSize()) {
         // With a hint above it, the label sits a little lower, as on iOS.
-        val nudge = if (spec.hint != null) Modifier.padding(top = metrics.v(7f)) else Modifier
+        val nudge = when {
+            spec.hint != null && spec.footnote != null -> Modifier
+            spec.hint != null -> Modifier.padding(top = metrics.v(7f))
+            // KeyboardKey.layoutSubviews: the title centre at 42% with a footnote below.
+            spec.footnote != null -> Modifier.padding(bottom = metrics.v(7f))
+            else -> Modifier
+        }
         val toggle = spec.toggle
         when {
             toggle != null -> LanguageCapsule(toggle.first, toggle.second, metrics, colors, Modifier.align(Alignment.Center).then(nudge))
@@ -490,6 +569,16 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
         if (spec.hint != null) Text(
             spec.hint, Modifier.align(Alignment.TopCenter).padding(top = metrics.v(2f)),
             color = colors.hint, fontSize = metrics.sp(9f), maxLines = 1,
+        )
+        // KeyboardKey.footnoteLabel: 9 pt along the bottom, shrinking to fit.
+        if (spec.footnote != null) FitText(
+            spec.footnote, colors.hint, metrics.sp(9f), 0.6f,
+            Modifier.align(Alignment.BottomCenter).padding(start = 1.dp, end = 1.dp, bottom = metrics.v(2f)),
+        )
+        // CangjieKeycapView's badge: 9 pt medium, 3 pt in from the right and 2 from the bottom.
+        if (spec.corner != null) Text(
+            spec.corner, Modifier.align(Alignment.BottomEnd).padding(end = metrics.h(3f), bottom = metrics.v(2f)),
+            color = colors.hint, fontSize = metrics.sp(9f), fontWeight = FontWeight.Medium, maxLines = 1,
         )
     }
 }
@@ -653,3 +742,43 @@ fun FitText(
 @Composable
 fun Metrics.sp(points: Float): TextUnit =
     with(LocalDensity.current) { (points * minOf(scale, 1.1f) * maxOf(shrink, 0.8f)).dp.toSp() }
+
+/** GlideTrailLayer: a line through the finger's recent points, 6 dp wide at
+ *  the head and thinning to nothing over 0.2 s, at 75% as a whole so the
+ *  round joins do not darken. */
+@Composable
+fun BoxScope.GlideTrailLayer(overlay: KeyOverlay, colors: Palette) {
+    val trail = overlay.trail
+    if (trail.isEmpty()) return
+    var now by remember { mutableStateOf(android.os.SystemClock.uptimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (trail.isNotEmpty()) {
+            androidx.compose.runtime.withFrameMillis { }
+            now = android.os.SystemClock.uptimeMillis()
+            // Keep one older point so the tail ends at the cut-off, not short of it.
+            val firstAlive = trail.indexOfFirst { now - it.second < GLIDE_TRAIL_MS }
+            if (firstAlive < 0) trail.clear() else if (firstAlive > 1) trail.removeRange(0, firstAlive - 1)
+        }
+    }
+    val maxWidth = with(LocalDensity.current) { 6.dp.toPx() }
+    androidx.compose.foundation.Canvas(
+        // matchParentSize: the trail must not make the keyboard any taller.
+        Modifier.matchParentSize().zIndex(9f).graphicsLayer {
+            alpha = 0.75f
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        },
+    ) {
+        val points = trail.toList()
+        fun width(i: Int) = maxWidth * (1f - (now - points[i].second).toFloat() / GLIDE_TRAIL_MS).coerceAtLeast(0f)
+        for (i in 1 until points.size) {
+            val w = (width(i - 1) + width(i)) / 2
+            if (w <= 0.1f) continue
+            drawLine(colors.accent, points[i - 1].first, points[i].first, w, androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        val head = width(points.lastIndex)
+        if (head > 0f) drawCircle(colors.accent, head / 2, points.last().first)
+    }
+}
+
+/** KeyboardView.glideTrailLifetime. */
+const val GLIDE_TRAIL_MS = 200L

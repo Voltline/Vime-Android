@@ -23,7 +23,7 @@ import com.voltline.vime.engine.EngineData
 import com.voltline.vime.engine.EngineState
 import com.voltline.vime.engine.GlyphSupport
 import com.voltline.vime.engine.InputLanguage
-import com.voltline.vime.engine.KeyboardLayout
+import com.voltline.vime.engine.ChineseLayout
 import com.voltline.vime.engine.NativeEngine
 import com.voltline.vime.keyboard.KeyOverlay
 import com.voltline.vime.keyboard.LetterHit
@@ -96,6 +96,29 @@ object WordDeletion {
     }
 }
 
+/** EngineHost.layoutKeys: 双拼 hints under the letters and whether ; types a
+ *  final, 仓颉/速成/五笔 roots, 注音's rows, and 2-beolsik jamo (plain, shifted). */
+data class LayoutKeys(
+    val hints: Map<String, String> = emptyMap(),
+    val semicolon: Boolean = false,
+    val roots: Map<String, String> = emptyMap(),
+    val bopomofo: List<List<String>> = emptyList(),
+    val korean: Map<String, List<String>> = emptyMap(),
+) {
+    companion object {
+        fun parse(obj: JSONObject?): LayoutKeys {
+            if (obj == null) return LayoutKeys()
+            fun strings(o: JSONObject?) = o?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty()
+            fun list(a: org.json.JSONArray?) = a?.let { l -> List(l.length()) { l.getString(it) } }.orEmpty()
+            return LayoutKeys(
+                strings(obj.optJSONObject("hints")), obj.optBoolean("semicolon"), strings(obj.optJSONObject("roots")),
+                obj.optJSONArray("bopomofo")?.let { rows -> List(rows.length()) { list(rows.getJSONArray(it)) } }.orEmpty(),
+                obj.optJSONObject("korean")?.let { m -> m.keys().asSequence().associateWith { list(m.getJSONArray(it)) } }.orEmpty(),
+            )
+        }
+    }
+}
+
 enum class Panel { Keyboard, Numbers, Symbols, Emoji, EmojiSearch, Settings, Clipboard, Edit, Candidates }
 
 /** The system's key sounds differ for these. */
@@ -118,8 +141,10 @@ class KeyboardController(private val service: InputMethodService) {
 
     var ready by mutableStateOf(false); private set
     var failed by mutableStateOf(false); private set
-    var language by mutableStateOf(InputLanguage.entries.getOrElse(prefs.language) { InputLanguage.Chinese }); private set
-    var layout by mutableStateOf(KeyboardLayout.entries.getOrElse(prefs.layout) { KeyboardLayout.Qwerty }); private set
+    var language by mutableStateOf(prefs.openingLanguage); private set
+    var layout by mutableStateOf(ChineseLayout.of(prefs.layout)); private set
+    /** What the current layout's letter keys show (EngineHost.layoutKeys). */
+    var layoutKeys by mutableStateOf(LayoutKeys()); private set
     var state by mutableStateOf(EngineState.empty); private set
     var panel by mutableStateOf(Panel.Keyboard); private set
     var shifted by mutableStateOf(false); private set
@@ -150,7 +175,15 @@ class KeyboardController(private val service: InputMethodService) {
 
     val composing: Boolean get() = state.composing
     val usesKana: Boolean get() = language == InputLanguage.Japanese && prefs.kanaLayout
-    val usesNineKey: Boolean get() = language == InputLanguage.Chinese && layout == KeyboardLayout.NineKey
+    val usesNineKey: Boolean get() = language == InputLanguage.Chinese && layout == ChineseLayout.NineKey
+    /** The language the keys type now: English inside any language takes QWERTY. */
+    private val typing: String get() = state.language
+    val usesBopomofo: Boolean get() = typing == "chinese" && layout == ChineseLayout.Bopomofo
+    val usesKoreanTenKey: Boolean get() = typing == "korean" && prefs.koreanTenKey
+    /** 2-beolsik jamo on the QWERTY letters. */
+    val koreanLetters: Boolean get() = typing == "korean" && !prefs.koreanTenKey
+    /** Shift's other use: 쌍자음 in Korean, capitals elsewhere. */
+    val shiftTypesCapitals: Boolean get() = language != InputLanguage.Japanese
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { recordClip(offer = true) }
     private val expireOffer = Runnable { clipboardOffer = null }
@@ -168,7 +201,7 @@ class KeyboardController(private val service: InputMethodService) {
                 }.getOrDefault(false)
                 ready = ok; failed = !ok
                 if (ok) {
-                    apply(NativeEngine.setMode(language.code, layout.code))
+                    apply(NativeEngine.setMode(language.code, if (language == InputLanguage.Chinese) layout.code else 0))
                     pushPreferences()
                     apply(NativeEngine.startInput())
                     refreshKeyInfo()
@@ -186,10 +219,23 @@ class KeyboardController(private val service: InputMethodService) {
 
     /** A letter key: capitals while Shift is on, except in Japanese. */
     fun letter(value: String) {
-        val upper = shifted && language != InputLanguage.Japanese
+        // 2-beolsik: the key's jamo, its double consonant (or ㅒ ㅖ) with Shift.
+        if (koreanLetters) {
+            val jamo = layoutKeys.korean[value]?.getOrNull(if (shifted) 1 else 0)
+            if (jamo != null) {
+                if (shifted && !capsLocked) shifted = false
+                type(jamo); return
+            }
+        }
+        val upper = shifted && shiftTypesCapitals
         if (shifted && !capsLocked) shifted = false
         type(if (upper) value.uppercase() else value)
     }
+
+    // The Korean 천지인 pad (KeyboardView+Cheonjiin).
+    fun cheonjiin(stroke: String) = command("cheonjiin", stroke)
+    fun cheonjiinPunctuation() = command("cheonjiinPunctuation")
+    fun cheonjiinNext() = command("cheonjiinNext")
 
     fun type(text: String) = call { NativeEngine.type(text) } ?: commit(text)
     fun literal(text: String) = call { NativeEngine.insertLiteral(text) } ?: commit(text)
@@ -282,7 +328,10 @@ class KeyboardController(private val service: InputMethodService) {
         call { NativeEngine.chooseSyllable(syllable) }
         if (panel == Panel.Candidates) loadExpanded()
     }
-    fun backspace() = call { NativeEngine.backspace() } ?: service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    fun backspace() {
+        if (glideCommit != null && deleteGlideWord()) return
+        call { NativeEngine.backspace() } ?: service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
 
     /** ⌫ held past 1.2 s: two letters of a composition, else a word. */
     fun deleteWordBackward() {
@@ -328,6 +377,7 @@ class KeyboardController(private val service: InputMethodService) {
         }
     fun insertLineBreak() { if (ready && composing) apply(NativeEngine.confirm()); commit("\n") }
     fun space() {
+        if (glideCommit != null && consumeSpaceAfterGlide()) return
         if (language == InputLanguage.Japanese && shifted) { shifted = false; command("spaceAlternate"); return }
         if (state.english && !composing && prefs.englishDoubleSpacePeriod) {
             val now = System.currentTimeMillis()
@@ -389,6 +439,7 @@ class KeyboardController(private val service: InputMethodService) {
     /** The field moved the caret: an undo would land elsewhere, and left context
      *  (plus sent-message detection) must follow the new caret position. */
     fun selectionChanged(start: Int, end: Int) {
+        if (glideCommit != null && !applyingGlide && activeGlideCommit() == null) glideCommit = null
         if (deletedLine != null && (start != end || start != deletedAt)) discardLineUndo()
         updateLeftContext(ownDeletion = false)
     }
@@ -396,6 +447,140 @@ class KeyboardController(private val service: InputMethodService) {
     private fun caret(): Int? = service.currentInputConnection
         ?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
         ?.let { it.startOffset + it.selectionEnd }
+    // MARK: Glide typing (KeyboardView+Glide)
+
+    /** A word typed by gliding over the letters, still last before the caret
+     *  with its automatic space; `alternatives` are the other words it could
+     *  mean, best first. */
+    data class GlideCommit(val inserted: String, val alternatives: List<String>, val glided: Boolean = true)
+
+    var glideCommit by mutableStateOf<GlideCommit?>(null); private set
+    private var applyingGlide = false
+
+    /** Glides type on the English letter keys while the setting is on; the
+     *  sideways caret swipe on those keys is off then. Not in email or web
+     *  address fields: a glided word brings its own spaces, which break an
+     *  address ("john @", "apple. "). */
+    val glideTypingActive: Boolean get() {
+        if (!prefs.glideTyping || !state.english || panel != Panel.Keyboard) return false
+        val variation = (service.currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_MASK_VARIATION
+        return variation != android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            && variation != android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            && variation != android.text.InputType.TYPE_TEXT_VARIATION_URI
+    }
+
+    /** The finger lifted: the letters' centres and the path, in dp (iOS
+     *  points), go to the classifier; the best word goes in with its spaces. */
+    fun finishGlide(overlay: com.voltline.vime.keyboard.KeyOverlay, points: List<androidx.compose.ui.geometry.Offset>) {
+        if (!ready || !glideTypingActive) return
+        val density = service.resources.displayMetrics.density
+        val keys = JSONObject()
+        val widths = mutableListOf<Float>(); val heights = mutableListOf<Float>()
+        for ((letter, slot) in overlay.letters) {
+            val lower = letter.lowercaseChar()
+            if (lower !in 'a'..'z') continue
+            keys.put(lower.toString(), org.json.JSONArray().put(slot.rect.center.x / density).put(slot.rect.center.y / density))
+            widths += slot.rect.width / density; heights += slot.rect.height / density
+        }
+        if (keys.length() < 26) return
+        widths.sort(); heights.sort()
+        val path = org.json.JSONArray()
+        for (point in points) path.put(org.json.JSONArray().put(point.x / density).put(point.y / density))
+        val request = JSONObject().put("keys", keys)
+            .put("size", org.json.JSONArray().put(widths[widths.size / 2]).put(heights[heights.size / 2]))
+            .put("points", path)
+        val words = JSONObject(NativeEngine.call("glide", 0, request.toString())).optJSONArray("words").strings()
+        val best = words.firstOrNull() ?: return
+        // A field that capitalizes every letter keeps Shift on after each one,
+        // so a glided word comes out the way tapped letters would.
+        val allCapitals = shifted && prefs.englishAutoCapitalize &&
+            (service.currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0
+        val upper = (capsLocked || allCapitals) && shiftTypesCapitals
+        val capitalize = shifted && shiftTypesCapitals
+        val shape: (String) -> String = { word ->
+            when {
+                upper -> word.uppercase()
+                capitalize && word.isNotEmpty() -> word.substring(0, 1).uppercase() + word.substring(1)
+                else -> word
+            }
+        }
+        if (shifted && !capsLocked) shifted = false
+        val connection = service.currentInputConnection
+        val before = connection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val next = connection?.getTextAfterCursor(1, 0)?.toString()?.firstOrNull()
+        val space = if (glideNeedsLeadingSpace(before)) " " else ""
+        val commit = GlideCommit(shape(best) + autoSpace(next), words.drop(1).map(shape))
+        feedback()
+        glideCommit = commit
+        applyingGlide = true
+        literal(space + commit.inserted)
+        applyingGlide = false
+        updateEnglishAutoShift()
+    }
+
+    /** The glided word still last before the caret, with its space. */
+    private fun activeGlideCommit(): GlideCommit? {
+        val commit = glideCommit ?: return null
+        if (composing) return null
+        val connection = service.currentInputConnection ?: return null
+        if (!connection.getSelectedText(0).isNullOrEmpty()) return null
+        val before = connection.getTextBeforeCursor(commit.inserted.length, 0)?.toString() ?: return null
+        return commit.takeIf { before == it.inserted }
+    }
+
+    /** The glide's other words for the candidate bar, while it still stands. */
+    val glideAlternatives: List<String> get() = glideCommit?.takeIf { glideTypingActive && !composing }?.alternatives.orEmpty()
+
+    /** A candidate replaces the glided word; the replaced word becomes an
+     *  alternative, so the choice can be undone from the bar. */
+    fun chooseGlideAlternative(word: String) {
+        val commit = activeGlideCommit() ?: run { glideCommit = null; return }
+        feedback()
+        val space = if (commit.inserted.endsWith(" ")) " " else ""
+        val connection = service.currentInputConnection
+        applyingGlide = true
+        connection?.beginBatchEdit()
+        connection?.deleteSurroundingText(commit.inserted.length, 0)
+        commit(word + space)
+        connection?.endBatchEdit()
+        applyingGlide = false
+        val old = commit.inserted.trim()
+        glideCommit = GlideCommit(word + space, listOf(old) + commit.alternatives.filter { it != word }, commit.glided)
+        updateLeftContext(ownDeletion = true)
+    }
+
+    fun dismissGlideAlternatives() { glideCommit = null }
+
+    /** Space right after a glide: the word already has its space. */
+    private fun consumeSpaceAfterGlide(): Boolean {
+        val active = activeGlideCommit()
+        glideCommit = null
+        if (active?.inserted?.endsWith(" ") != true) return false
+        feedback()
+        return true
+    }
+
+    /** Delete right after a glide removes the whole word and its space. */
+    private fun deleteGlideWord(): Boolean {
+        val commit = activeGlideCommit()
+        glideCommit = null
+        if (commit == null || !commit.glided) return false
+        service.currentInputConnection?.deleteSurroundingText(commit.inserted.length, 0)
+        dismissSuggestions()
+        updateLeftContext(ownDeletion = true)
+        updateEnglishAutoShift()
+        return true
+    }
+
+    /** Punctuation or a closing bracket typed right after a glide goes before
+     *  its space: "word, ", "(word) ". */
+    private fun glidePunctuationEdits(edits: List<Edit>): List<Edit> {
+        val insert = edits.singleOrNull() as? Edit.Insert ?: return edits
+        if (insert.text.length != 1 || insert.text !in GLIDE_PUNCTUATION) return edits
+        if (activeGlideCommit()?.inserted?.endsWith(" ") != true) return edits
+        return listOf(Edit.Delete(1), Edit.Insert(insert.text + " "))
+    }
+
     fun reconvert() = command("reconvertCommit")
     fun dismissSuggestions() = command("dismissSuggestions")
     fun togglePrimaryVariant() = command("togglePrimaryVariant")
@@ -414,11 +599,19 @@ class KeyboardController(private val service: InputMethodService) {
     /** 中/A: English inside the current language and back. */
     fun toggleEnglish() = command("toggleEnglish")
 
-    /** A swipe up on the language key: Chinese and Japanese. */
-    fun switchLanguage() = chooseLanguage(if (language == InputLanguage.Chinese) InputLanguage.Japanese else InputLanguage.Chinese)
+    /** The other languages turned on, which a swipe up on the language key
+     *  switches to (KeyboardView.quickSwitchLanguages): with three on, up-left
+     *  takes the first and up-right the second. */
+    val quickSwitchLanguages: List<InputLanguage> get() = prefs.enabledLanguages.filter { it != language }
 
-    fun chooseLanguage(value: InputLanguage) { if (language != value) { language = value; modeChanged() } }
-    fun setChineseLayout(value: KeyboardLayout) { if (layout != value) { layout = value; modeChanged() } }
+    fun switchLanguage(index: Int = 0) { quickSwitchLanguages.getOrNull(index)?.let(::chooseLanguage) }
+
+    fun chooseLanguage(value: InputLanguage) {
+        if (language == value || value !in prefs.enabledLanguages) return
+        language = value; modeChanged()
+    }
+    fun setChineseLayout(value: ChineseLayout) { if (layout != value) { layout = value; modeChanged() } }
+    fun setKoreanTenKey(value: Boolean) { prefs.koreanTenKey = value }
     fun setKanaLayout(value: Boolean) { prefs.kanaLayout = value }
     fun setLiveConversion(value: Boolean) { prefs.liveConversion = value; pushPreferences() }
 
@@ -583,13 +776,16 @@ class KeyboardController(private val service: InputMethodService) {
         service.currentInputConnection?.finishComposingText()
         // What the app changed since the keyboard last showed.
         prefs.reload()
-        val wantedLanguage = InputLanguage.entries.getOrElse(prefs.language) { language }
-        val wantedLayout = KeyboardLayout.entries.getOrElse(prefs.layout) { layout }
+        val wantedLanguage = prefs.openingLanguage
+        val wantedLayout = ChineseLayout.of(prefs.layout)
         if (wantedLanguage != language || wantedLayout != layout) { language = wantedLanguage; layout = wantedLayout; modeChanged() }
         pushPreferences()
+        // The 双拼 scheme may have changed in the app.
+        refreshKeyInfo()
         panel = Panel.Keyboard
         shifted = false; capsLocked = false
         discardLineUndo()
+        glideCommit = null
         returnAction = actionTitle(service.currentInputEditorInfo)
         if (ready) apply(NativeEngine.startInput()) else state = EngineState.empty
         updateLeftContext()
@@ -604,9 +800,10 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     private fun modeChanged() {
-        prefs.language = language.ordinal; prefs.layout = layout.ordinal
+        prefs.language = language.code; prefs.layout = layout.code
         catalogs = null
-        if (ready) { apply(NativeEngine.setMode(language.code, layout.code)); refreshKeyInfo() }
+        shifted = false; capsLocked = false
+        if (ready) { apply(NativeEngine.setMode(language.code, if (language == InputLanguage.Chinese) layout.code else 0)); refreshKeyInfo() }
     }
 
     private fun refreshKeyInfo() {
@@ -616,6 +813,7 @@ class KeyboardController(private val service: InputMethodService) {
         val overrides = prefs.customSwipeSymbols
         swipes = if (overrides.isEmpty()) baseSwipes else baseSwipes + overrides
         holds = info.optJSONObject("holds").listMap()
+        layoutKeys = LayoutKeys.parse(info.optJSONObject("keys"))
     }
 
     private fun loadCatalogs() {
@@ -629,6 +827,7 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     private fun command(name: String, value: Int = 0) { call { NativeEngine.call(name, value, "") } }
+    private fun command(name: String, text: String) { call { NativeEngine.call(name, 0, text) } }
 
     private inline fun call(body: () -> String): Unit? {
         if (!ready) return null
@@ -657,7 +856,10 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     private fun apply(json: String) {
-        val next = EngineState.parse(json)
+        val parsed = EngineState.parse(json)
+        val next = if (glideCommit != null && !applyingGlide) parsed.copy(edits = glidePunctuationEdits(parsed.edits)) else parsed
+        // Anything else typed ends the glide's after-effects.
+        if (!applyingGlide && (next.edits.isNotEmpty() || next.composing)) glideCommit = null
         if (next.edits.isNotEmpty() || next.composing) discardLineUndo()
         val connection = service.currentInputConnection
         connection?.beginBatchEdit()
@@ -763,3 +965,26 @@ private fun JSONObject?.listMap(): Map<String, List<String>> = this?.let { obj -
 private fun parseCandidates(json: String): List<Candidate> = JSONObject(json).optJSONArray("candidates")?.let { list ->
     (0 until list.length()).mapNotNull { i -> Candidate.parse(list.getJSONObject(i), i) }
 }.orEmpty()
+
+private val GLIDE_PUNCTUATION = setOf(".", ",", "!", "?", ";", ":", ")", "]", "}", "”", "’", "»")
+
+/** A glided word after a word or punctuation gets a space first; one after
+ *  a space, an opening bracket or quote, or at the start does not. */
+internal fun glideNeedsLeadingSpace(text: String): Boolean {
+    val last = text.lastOrNull() ?: return false
+    // A straight quote opens after a space or at the start and closes after
+    // a word: "|word but "hi" |word.
+    if (last == '"' || last == '\'') {
+        val previous = text.dropLast(1).lastOrNull() ?: return false
+        return !previous.isWhitespace() && previous !in "([{"
+    }
+    return !last.isWhitespace() && last !in "([{<“‘«¿¡/@#-–—_"
+}
+
+/** The space a suggested or glided word takes, given the character after
+ *  the caret: none before a space already there, or before punctuation
+ *  that follows a word ("hello." rather than "hello ."). */
+internal fun autoSpace(next: Char?): String {
+    if (next == null) return " "
+    return if (next.isWhitespace() || next in ".,!?;:)]}”’»」』）\"'") "" else " "
+}

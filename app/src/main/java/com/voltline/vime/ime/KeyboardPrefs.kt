@@ -68,6 +68,8 @@ class KeyboardPrefs(context: Context) {
     /** 英文句首自动大写 / 双空格句号. */
     var englishAutoCapitalize by bool("englishAutoCapitalize", true)
     var englishDoubleSpacePeriod by bool("englishDoubleSpacePeriod", true)
+    /** 滑行输入 (vime.glideTyping): off by default, so the sideways caret swipe people know stays. */
+    var glideTyping by bool("glideTyping", false)
     /** 首启引导是否已完成 (FirstLaunchView). */
     var hasCompletedOnboarding by bool("hasCompletedOnboarding", false)
     /** 当前启用的自定义皮肤 ID（空表示使用内置主题）. */
@@ -102,10 +104,19 @@ class KeyboardPrefs(context: Context) {
     }
     /** Off until turned on in the app, with its explanation (iOS's opt-in). */
     var clipboardHistory by bool("clipboardHistory", false)
-    /** 0 Chinese, 1 Japanese. */
+    /** The language the keyboard opens in: 0 Chinese, 1 Japanese, 2 Korean. */
     var language by Pref({ getInt("language", 0) }) { putInt("language", it) }
-    /** 0 全拼, 1 九键. */
+    /** The Chinese layout (ChineseLayout.code): 0 全拼, 1 九键, 2 双拼, 3 注音, 4 仓颉, 5 速成, 6 五笔, 7 粤拼. */
     var layout by Pref({ getInt("layout", 0) }) { putInt("layout", it) }
+    /** The input methods turned on (iOS's vime.*InputEnabled). One always stays on. */
+    var chineseInputEnabled by bool("chineseInputEnabled", true)
+    var japaneseInputEnabled by bool("japaneseInputEnabled", true)
+    /** Off by default, as on iOS: the Korean lexicon loads only once it is on. */
+    var koreanInputEnabled by bool("koreanInputEnabled", false)
+    /** 天地人 instead of 2-beolsik. */
+    var koreanTenKey by bool("koreanTenKey", false)
+    /** The 双拼 scheme (ShuangpinScheme's raw value). */
+    var shuangpinScheme by Pref({ getString("vime.shuangpinScheme", null) ?: "flypy" }) { putString("vime.shuangpinScheme", it) }
 
     // The engine's settings, under iOS's keys and with iOS's defaults.
     var liveConversion by engine("vime.liveConversion", false)
@@ -145,6 +156,25 @@ class KeyboardPrefs(context: Context) {
         emojiTones = emojiTones + (base to chosen)
     }
 
+    /** The languages turned on, in iOS's order (KeyboardView.enabledPrimaryLanguages).
+     *  Japanese counts as on while nothing else is, so one always stays. */
+    val enabledLanguages: List<com.voltline.vime.engine.InputLanguage>
+        get() {
+            val on = buildList {
+                if (japaneseInputEnabled || (!chineseInputEnabled && !koreanInputEnabled)) add(com.voltline.vime.engine.InputLanguage.Japanese)
+                if (chineseInputEnabled) add(com.voltline.vime.engine.InputLanguage.Chinese)
+                if (koreanInputEnabled) add(com.voltline.vime.engine.InputLanguage.Korean)
+            }
+            return on
+        }
+
+    /** The stored opening language while it is on, else the first one on. */
+    val openingLanguage: com.voltline.vime.engine.InputLanguage
+        get() {
+            val stored = com.voltline.vime.engine.InputLanguage.entries.firstOrNull { it.code == language }
+            return if (stored != null && stored in enabledLanguages) stored else enabledLanguages.first()
+        }
+
     /** Reads what the app saved since. */
     fun reload() = prefs.forEach { it.reload() }
 
@@ -164,10 +194,16 @@ class KeyboardPrefs(context: Context) {
             .put("previews", previews)
             .put("previewDwellMs", previewDwellMs)
             .put("englishAutoCapitalize", englishAutoCapitalize)
+            .put("glideTyping", glideTyping)
             .put("englishDoubleSpacePeriod", englishDoubleSpacePeriod)
             .put("clipboardHistory", clipboardHistory)
             .put("language", language)
             .put("layout", layout)
+            .put("chineseInputEnabled", chineseInputEnabled)
+            .put("japaneseInputEnabled", japaneseInputEnabled)
+            .put("koreanInputEnabled", koreanInputEnabled)
+            .put("koreanTenKey", koreanTenKey)
+            .put("shuangpinScheme", shuangpinScheme)
             .put("japaneseRanking", japaneseRanking)
             .put("japanesePunctuation", japanesePunctuation)
         val engine = JSONObject()
@@ -195,10 +231,16 @@ class KeyboardPrefs(context: Context) {
         if (obj.has("previews")) previews = obj.getBoolean("previews")
         if (obj.has("previewDwellMs")) previewDwellMs = obj.getInt("previewDwellMs").coerceIn(0, 500)
         if (obj.has("englishAutoCapitalize")) englishAutoCapitalize = obj.getBoolean("englishAutoCapitalize")
+        if (obj.has("glideTyping")) glideTyping = obj.getBoolean("glideTyping")
         if (obj.has("englishDoubleSpacePeriod")) englishDoubleSpacePeriod = obj.getBoolean("englishDoubleSpacePeriod")
         if (obj.has("clipboardHistory")) clipboardHistory = obj.getBoolean("clipboardHistory")
-        if (obj.has("language")) language = obj.getInt("language").coerceIn(0, 1)
-        if (obj.has("layout")) layout = obj.getInt("layout").coerceIn(0, 1)
+        if (obj.has("language")) language = obj.getInt("language").coerceIn(0, 2)
+        if (obj.has("layout")) layout = obj.getInt("layout").coerceIn(0, 7)
+        if (obj.has("chineseInputEnabled")) chineseInputEnabled = obj.getBoolean("chineseInputEnabled")
+        if (obj.has("japaneseInputEnabled")) japaneseInputEnabled = obj.getBoolean("japaneseInputEnabled")
+        if (obj.has("koreanInputEnabled")) koreanInputEnabled = obj.getBoolean("koreanInputEnabled")
+        if (obj.has("koreanTenKey")) koreanTenKey = obj.getBoolean("koreanTenKey")
+        if (obj.has("shuangpinScheme")) shuangpinScheme = obj.getString("shuangpinScheme")
         if (obj.has("japaneseRanking")) japaneseRanking = obj.getBoolean("japaneseRanking")
         if (obj.has("japanesePunctuation")) japanesePunctuation = obj.getString("japanesePunctuation")
         obj.optJSONObject("engine")?.let { eng ->
@@ -230,6 +272,7 @@ class KeyboardPrefs(context: Context) {
         val strings = JSONObject()
             .put("vime.candidateRanking", if (japaneseRanking) "languageModel" else "engine")
             .put("vime.japanesePunctuation", japanesePunctuation)
+            .put("vime.shuangpinScheme", shuangpinScheme)
         return JSONObject().put("bool", flags).put("string", strings).toString()
     }
 

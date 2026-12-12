@@ -29,7 +29,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -64,18 +71,23 @@ fun KeyboardScreen(c: KeyboardController) {
     }
     CompositionLocalProvider(LocalTextStyle provides textStyle) {
     val overlay = remember { KeyOverlay() }
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     overlay.onCursor = c::moveCursor
     overlay.allowsSwipeCursor = { !c.composing }
     overlay.previews = c.prefs.previews
     overlay.previewDwellMs = c.prefs.previewDwellMs
     overlay.resolveLetter = { letter, point, iki -> c.resolveLetter(overlay, letter, point, iki) }
     overlay.onLetterTap = c::letterTapDone
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    overlay.allowsGlide = { c.glideTypingActive }
+    overlay.onGlideEnd = { points -> c.finishGlide(overlay, points) }
+    // The backing spans the window, the cutout included; the keys keep clear of the cutout.
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(colors.board)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
         val isPortrait = maxWidth < 600.dp
         val oneHanded = if (isPortrait && c.panel == Panel.Keyboard) c.prefs.oneHanded else 0
         val gutter = if (oneHanded != 0) minOf(maxWidth * 0.18f, 72.dp) else 0.dp
         val contentWidth = (maxWidth - gutter).coerceAtLeast(240.dp)
-        // At most 40% of the screen in portrait and 50% in landscape, the
+        // At most 40% of the screen in portrait and 65% in landscape, the
         // navigation bar below the keys included.
         val configuration = LocalConfiguration.current
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -83,13 +95,14 @@ fun KeyboardScreen(c: KeyboardController) {
         // is the keyboard's, so it cannot say how tall the screen is.
         val display = LocalContext.current.resources.displayMetrics
         val screenHeight = with(LocalDensity.current) { display.heightPixels.toDp() }
-        val maxHeight = screenHeight * (if (landscape) 0.5f else 0.4f) - bottomSafeArea()
+        val maxHeight = screenHeight * (if (landscape) 0.65f else 0.4f) - bottomSafeArea()
         val m = Metrics.of(contentWidth, c.prefs.keyboardHeightScale, maxHeight)
         val fullM = Metrics.of(maxWidth, c.prefs.keyboardHeightScale, maxHeight)
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(colors.board).padding(bottom = bottomSafeArea())
-                .onSizeChanged { overlay.rootWidth = it.width.toFloat() },
+                .onSizeChanged { overlay.rootWidth = it.width.toFloat() }
+                .onGloballyPositioned { origin = it.positionInRoot() },
         ) {
             Column(Modifier.fillMaxWidth()) {
                 val feedback = { sound: com.voltline.vime.ime.KeySound -> c.feedback(sound) }
@@ -115,6 +128,8 @@ fun KeyboardScreen(c: KeyboardController) {
                                         c.state.english -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
                                         c.usesNineKey -> Plane(nineKeyPlane(c), m, colors, overlay, feedback) { NineKeyRail(c, m, colors) }
                                         c.usesKana -> Plane(kanaPlane(c), m, colors, overlay, feedback)
+                                        c.usesKoreanTenKey -> Plane(cheonjiinPlane(c), m, colors, overlay, feedback)
+                                        c.usesBopomofo && c.layoutKeys.bopomofo.isNotEmpty() -> Plane(bopomofoPlane(c), m, colors, overlay, feedback)
                                         else -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
                                     }
                                 }
@@ -126,10 +141,15 @@ fun KeyboardScreen(c: KeyboardController) {
                     }
                 }
             }
-            OverlayLayer(overlay, m, colors)
+            // These draw at root coordinates; this box starts past the cutout.
+            Box(Modifier.matchParentSize().offset { IntOffset(-origin.x.roundToInt(), -origin.y.roundToInt()) }) {
+                GlideTrailLayer(overlay, colors)
+                OverlayLayer(overlay, m, colors)
+                c.forgetPrompt?.let { ForgetPromptLayer(c, it, fullM, colors) }
+            }
             c.notice?.let { NoticeBanner(it, colors) }
-            c.forgetPrompt?.let { ForgetPromptLayer(c, it, fullM, colors) }
         }
+    }
     }
     }
 }
@@ -162,13 +182,14 @@ private fun BoxScope.NoticeBanner(text: String, colors: Palette) {
     }
 }
 
-/** Room below the keys for the navigation bar. With gesture navigation the
- *  bar is short, but the system still draws its IME buttons (hide, switch
- *  keyboard) in a 48dp band, so the keys stay above that band. */
+/** Room below the keys for the navigation bar: its own inset, or the band
+ *  of system buttons (hide, switch keyboard) when the system draws them
+ *  under a gesture-navigation keyboard, as AOSP and Pixel do. Makers that
+ *  draw no buttons report no tappable band, so the keys sit right on the
+ *  gesture bar. */
 @Composable
-private fun bottomSafeArea(): Dp {
-    val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    return if (inset > 0.dp) maxOf(inset, 48.dp) else 0.dp
+private fun bottomSafeArea(): Dp = with(LocalDensity.current) {
+    maxOf(WindowInsets.navigationBars.getBottom(this), WindowInsets.tappableElement.getBottom(this)).toDp()
 }
 
 /** iOS's KeyboardForgetPrompt: the long-pressed candidate highlighted, and

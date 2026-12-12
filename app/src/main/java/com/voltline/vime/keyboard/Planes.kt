@@ -1,5 +1,6 @@
 package com.voltline.vime.keyboard
 
+import com.voltline.vime.engine.ChineseLayout
 import com.voltline.vime.engine.InputLanguage
 import com.voltline.vime.ime.KeySound
 import com.voltline.vime.ime.KeyboardController
@@ -17,22 +18,39 @@ private fun top(row: Int) = GAP / 2 + row * ROW_STEP
 fun qwertyPlane(c: KeyboardController, search: Boolean = false): List<Placed> {
     val state = c.state
     val japanese = c.language == InputLanguage.Japanese && !state.english
+    val chinese = !search && state.language == "chinese"
+    // What the layout prints on the letters (KeyboardView.letterKey).
+    val korean = !search && c.koreanLetters
+    val shuangpin = chinese && c.layout == ChineseLayout.Shuangpin
+    val roots = if (chinese && c.layout.shapeCode) c.layoutKeys.roots else emptyMap()
     val keys = mutableListOf<Placed>()
     fun letter(ch: Char, x: Float, row: Int) {
         val value = ch.toString()
         val upper = c.shifted && !japanese
         val hint = if (search) null else c.swipes[value]
-        val holds = if (search) emptyList() else c.holds[value].orEmpty().map { if (upper) it.uppercase() else it }
+        // Korean and the shape codes offer no accents or tones.
+        val holds = if (search || korean || roots.isNotEmpty()) emptyList() else c.holds[value].orEmpty().map { if (upper) it.uppercase() else it }
+        val jamo = if (korean) c.layoutKeys.korean[value]?.getOrNull(if (c.shifted) 1 else 0) else null
+        val root = roots[value]
         keys += Placed(x, top(row), Metrics.LETTER_WIDTH, KEY_HEIGHT, KeySpec(
-            label = if (upper || !state.english) value.uppercase() else value,
+            label = jamo ?: root ?: if (upper || !state.english) value.uppercase() else value,
             hint = hint, preview = true, holds = holds, onHold = { c.literal(it) },
             onSwipeUp = hint?.let { { c.literal(it) } },
+            footnote = if (shuangpin) c.layoutKeys.hints[value] else null,
+            corner = if (root != null) value.uppercase() else null,
             letter = if (search) null else ch,
+            accessibilityLabel = when { jamo != null -> jamo; root != null -> "$root，${value.uppercase()}"; else -> null },
             onTap = { if (search) c.emojiType(value) else c.letter(value) },
         ))
     }
     "qwertyuiop".forEachIndexed { i, ch -> letter(ch, Metrics.letterX(i), 0) }
-    if (japanese && !search) {
+    if (shuangpin && c.layoutKeys.semicolon) {
+        // 微软 and 搜狗 双拼 type ing on ;, at the row's end as on a computer
+        // keyboard; the row then lays out like the one with ー.
+        "asdfghjkl".forEachIndexed { i, ch -> letter(ch, Metrics.letterX(i), 1) }
+        keys += Placed(Metrics.letterX(9), top(1), Metrics.LETTER_WIDTH, KEY_HEIGHT, KeySpec(
+            label = ";", preview = true, footnote = c.layoutKeys.hints[";"], accessibilityLabel = "分号", onTap = { c.type(";") }))
+    } else if (japanese && !search) {
         "asdfghjkl".forEachIndexed { i, ch -> letter(ch, Metrics.letterX(i), 1) }
         keys += Placed(Metrics.letterX(9), top(1), Metrics.LETTER_WIDTH, KEY_HEIGHT,
             KeySpec(label = "ー", preview = true, onTap = { c.type("-") }))
@@ -52,29 +70,109 @@ fun qwertyPlane(c: KeyboardController, search: Boolean = false): List<Placed> {
         keys += Placed(348.6f, bottom, 86.4f, KEY_HEIGHT, KeySpec(label = "完成", utility = true, fontSize = 16f) { c.open(Panel.Emoji) })
         return keys
     }
-    keys += Placed(5f, bottom, 59.8f, KEY_HEIGHT, KeySpec(label = "123", utility = true, fontSize = 15f) { c.open(Panel.Numbers) })
-    keys += Placed(70.7f, bottom, 36.8f, KEY_HEIGHT, KeySpec(icon = KeyIcon.Emoji, utility = true) { c.open(Panel.Emoji) })
-    val (comma, period) = if (japanese) "、" to "。" else "," to "."
-    keys += Placed(114.5f, bottom, 36.8f, KEY_HEIGHT, KeySpec(
-        label = state.comma, hint = state.period, preview = true, fontSize = 15f,
-        onSwipeUp = { c.type(period) }, onTap = { c.type(comma) },
-    ))
-    keys += Placed(158.3f, bottom, 136.5f, KEY_HEIGHT, KeySpec(
-        label = if (c.composing) state.spaceTitle.orEmpty() else c.languageFlash.orEmpty(),
-        highlighted = !c.composing && c.languageFlash != null, fontSize = 15f, sound = KeySound.Space, onTap = { c.space() },
-    ))
-    keys += languageKey(c, 301.1f, bottom, 41.2f, KEY_HEIGHT)
-    keys += returnKey(c, 348.6f, bottom, 86.4f, KEY_HEIGHT)
+    keys += letterBottomRow(c, bottom, KEY_HEIGHT)
     return keys
 }
 
-/** 中/A: English and back; a swipe up switches language. */
+/** The letters' bottom row: 123, emoji, the punctuation key, space, 中/A and return. */
+private fun letterBottomRow(c: KeyboardController, y: Float, h: Float): List<Placed> {
+    val state = c.state
+    val japanese = c.language == InputLanguage.Japanese && !state.english
+    val (comma, period) = if (japanese) "、" to "。" else "," to "."
+    return listOf(
+        Placed(5f, y, 59.8f, h, KeySpec(label = "123", utility = true, fontSize = 15f) { c.open(Panel.Numbers) }),
+        Placed(70.7f, y, 36.8f, h, KeySpec(icon = KeyIcon.Emoji, utility = true) { c.open(Panel.Emoji) }),
+        Placed(114.5f, y, 36.8f, h, KeySpec(
+            label = state.comma, hint = state.period, preview = true, fontSize = 15f,
+            onSwipeUp = { c.type(period) }, onTap = { c.type(comma) },
+        )),
+        Placed(158.3f, y, 136.5f, h, KeySpec(
+            label = if (c.composing) state.spaceTitle.orEmpty() else c.languageFlash.orEmpty(),
+            highlighted = !c.composing && c.languageFlash != null, fontSize = 15f, sound = KeySound.Space, onTap = { c.space() },
+        )),
+        languageKey(c, 301.1f, y, 41.2f, h),
+        returnKey(c, 348.6f, y, 86.4f, h),
+    )
+}
+
+/** 注音: the 大千 keyboard's four rows of symbols above the usual bottom
+ *  row (KeyboardView+Bopomofo). The five rows share the height of the usual
+ *  four: keys get shorter, gaps stay. Each symbol row lays out in eleven
+ *  equal columns, a shorter row centred. */
+fun bopomofoPlane(c: KeyboardController): List<Placed> {
+    val keys = mutableListOf<Placed>()
+    val height = (ROW_STEP * 3 + KEY_HEIGHT - GAP * 4) / 5
+    fun rowTop(row: Int) = GAP / 2 + row * (height + GAP)
+    val keyWidth = (430f - 10 * 5.5f) / 11
+    val step = keyWidth + 5.5f
+    val rows = c.layoutKeys.bopomofo
+    rows.forEachIndexed { index, symbols ->
+        val count = symbols.size + if (index == rows.size - 1) 1 else 0
+        fun x(column: Int) = 5f + (11 - count) * step / 2 + column * step
+        symbols.forEachIndexed { column, symbol ->
+            keys += Placed(x(column), rowTop(index), keyWidth, height, KeySpec(
+                label = symbol, fontSize = 19f, preview = true, accessibilityLabel = bopomofoLabel(symbol),
+            ) { c.type(symbol) })
+        }
+        if (index == rows.size - 1) keys += backspace(c, x(symbols.size), rowTop(index), keyWidth, height)
+    }
+    keys += letterBottomRow(c, rowTop(rows.size), height)
+    return keys
+}
+
+/** TalkBack reads a symbol as itself, a tone mark by its tone. */
+private fun bopomofoLabel(symbol: String) = when (symbol) {
+    "ˊ" -> "二声"; "ˇ" -> "三声"; "ˋ" -> "四声"; "˙" -> "轻声"; else -> symbol
+}
+
+/** The 천지인 consonant keys' titles, and the punctuation the punctuation key
+ *  cycles and flicks (KeyboardView+Cheonjiin). */
+private val cheonjiinConsonants = listOf("ㄱㅋ", "ㄴㄹ", "ㄷㅌ", "ㅂㅍ", "ㅅㅎ", "ㅈㅊ", "ㅇㅁ")
+private val cheonjiinPunctuation = listOf(".", ",", "?", "!", "~")
+
+/** The Korean 천지인 pad, laid out as the kana pad: the vowel strokes
+ *  ㅣ ㆍ ㅡ on top, the consonant keys below, utility keys either side. */
+fun cheonjiinPlane(c: KeyboardController): List<Placed> {
+    val keys = mutableListOf<Placed>()
+    fun letter(title: String, stroke: String, column: Int, row: Int, label: String) {
+        keys += Placed(gx[column], top(row), gw[1], KEY_HEIGHT,
+            KeySpec(label = title, fontSize = 23f, preview = true, accessibilityLabel = label) { c.cheonjiin(stroke) })
+    }
+    listOf("ㅣ" to "ㅣ（竖）", "ㆍ" to "ㆍ（点）", "ㅡ" to "ㅡ（横）").forEachIndexed { i, (stroke, label) -> letter(stroke, stroke, i + 1, 0, label) }
+    cheonjiinConsonants.forEachIndexed { i, title ->
+        val (column, row) = if (i < 6) (i % 3 + 1) to (i / 3 + 1) else 2 to 3
+        letter(title, title.take(1), column, row, title)
+    }
+    keys += Placed(gx[0], top(0), gw[0], KEY_HEIGHT, KeySpec(icon = KeyIcon.ArrowRight, utility = true, accessibilityLabel = "下一个字") { c.cheonjiinNext() })
+    keys += Placed(gx[0], top(1), gw[0], KEY_HEIGHT, KeySpec(icon = KeyIcon.Emoji, utility = true) { c.open(Panel.Emoji) })
+    keys += languageKey(c, gx[0], top(2), gw[0], KEY_HEIGHT, label = "ABC", fontSize = 16f)
+    keys += Placed(gx[0], top(3), gw[0], KEY_HEIGHT, KeySpec(label = "123", utility = true, fontSize = 16f) { c.open(Panel.Numbers) })
+    // A tap cycles . , ? ! like a consonant key; a flick enters one mark at once.
+    keys += Placed(gx[1], top(3), gw[1], KEY_HEIGHT, KeySpec(
+        label = ".", fontSize = 23f, flicks = cheonjiinPunctuation, accessibilityLabel = "标点",
+        onFlick = { if (it == 0) c.cheonjiinPunctuation() else c.literal(cheonjiinPunctuation[it]) }))
+    keys += Placed(gx[3], top(3), gw[3], KEY_HEIGHT, KeySpec(label = "符号", utility = true, fontSize = 16f) { c.open(Panel.Symbols) })
+    keys += backspace(c, gx[4], top(0), gw[4], KEY_HEIGHT)
+    keys += Placed(gx[4], top(1), gw[4], KEY_HEIGHT, KeySpec(
+        label = if (c.composing) c.state.spaceTitle ?: "空格" else "空格", utility = true, fontSize = 16f, sound = KeySound.Space) { c.space() })
+    keys += returnKey(c, gx[4], top(2), gw[4], ROW_STEP + KEY_HEIGHT, fontSize = 16f)
+    return keys
+}
+
+/** 中/A: English and back. A swipe up switches to the other language on
+ *  (KeyboardView.configureQuickSwitch); with three on, up-left and up-right
+ *  pick one each. */
 private fun languageKey(c: KeyboardController, x: Float, y: Float, w: Float, h: Float, label: String? = null, fontSize: Float = 15f): Placed {
-    val chinese = c.language == InputLanguage.Chinese
-    val own = if (chinese) "中" else "あ"
+    val targets = c.quickSwitchLanguages
+    val two = targets.size >= 2
     return Placed(x, y, w, h, KeySpec(
-        label = label ?: "", toggle = if (label == null) own to c.state.english else null, hint = if (chinese) "あ" else "中",
-        utility = true, fontSize = fontSize, guardedTap = true, onSwipeUp = { c.switchLanguage() }, onTap = { c.toggleEnglish() },
+        label = label ?: "", toggle = if (label == null) c.language.glyph to c.state.english else null,
+        hint = when { two -> "${targets[0].glyph}·${targets[1].glyph}"; targets.isNotEmpty() -> targets[0].glyph; else -> null },
+        utility = true, fontSize = fontSize, guardedTap = true,
+        onSwipeUp = if (targets.isNotEmpty()) ({ c.switchLanguage() }) else null,
+        swipeOptions = if (two) targets.take(2).map { it.glyph } else null,
+        onSwipeOption = if (two) ({ c.switchLanguage(it) }) else null,
+        onTap = { c.toggleEnglish() },
     ))
 }
 

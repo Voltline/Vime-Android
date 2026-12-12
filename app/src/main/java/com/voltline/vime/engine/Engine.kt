@@ -4,8 +4,35 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 
-enum class InputLanguage(val code: Int) { Chinese(0), Japanese(1) }
-enum class KeyboardLayout(val code: Int) { Qwerty(0), NineKey(1) }
+/** The keyboard's primary languages (iOS's KeyboardInputLanguage without
+ *  English, which is a mode inside each). `glyph` names it on the language key. */
+enum class InputLanguage(val code: Int, val glyph: String, val title: String) {
+    Chinese(0, "中", "中文"), Japanese(1, "あ", "日语"), Korean(2, "한", "韩语"),
+}
+
+/** ChineseKeyboardLayout, by the codes EngineHost.setMode takes. 0 and 1
+ *  keep the values the earlier 全拼 / 九键 setting stored. */
+enum class ChineseLayout(val code: Int, val title: String, val detail: String, val traditionalByDefault: Boolean = false) {
+    FullPinyin(0, "全拼", "按字母拼出完整拼音"),
+    NineKey(1, "九宫格", "用数字键输入拼音"),
+    Shuangpin(2, "双拼", "每字两键，声母一键、韵母一键"),
+    Bopomofo(3, "注音", "大千排列，默认繁体", true),
+    Cangjie(4, "仓颉", "仓颉五代，按字形取码，默认繁体", true),
+    Quick(5, "速成", "取仓颉首尾两码，默认繁体", true),
+    Wubi(6, "五笔", "五笔字型 86 版，z 加拼音反查"),
+    Jyutping(7, "粤拼", "粤语拼音，默认港式繁体", true);
+
+    /** 仓颉, 速成 and 五笔 show roots on the letter keys. */
+    val shapeCode: Boolean get() = this == Cangjie || this == Quick || this == Wubi
+
+    companion object {
+        fun of(code: Int) = entries.firstOrNull { it.code == code } ?: FullPinyin
+    }
+}
+
+/** ShuangpinScheme's raw values and names (KeyboardInputMethodsView). */
+val shuangpinSchemes = listOf("flypy" to "小鹤双拼", "ziranma" to "自然码", "mspy" to "微软双拼",
+    "sogou" to "搜狗双拼", "abc" to "智能 ABC", "pyjj" to "拼音加加")
 
 /** One change to the text field, in the order the engine gives them. */
 sealed interface Edit {
@@ -16,8 +43,8 @@ sealed interface Edit {
 }
 
 /** A candidate as EngineHost.encode gives it: `note` is shown under the
- *  text (a meaning or a suggested reading; until the strip draws `ruby`
- *  apart, the reading too), `ruby` above it. */
+ *  text (a meaning or a suggested reading), `ruby` above it (the reading of
+ *  a word found by its Mandarin reading, like furigana). */
 data class Candidate(
     val text: String,
     val note: String?,
@@ -37,7 +64,7 @@ data class Candidate(
             val ruby = item.optString("ruby").ifEmpty { null }
             val late = item.optJSONObject("late")
             return Candidate(
-                text, item.optString("note").ifEmpty { null } ?: ruby, index, ruby,
+                text, item.optString("note").ifEmpty { null }, index, ruby,
                 item.optBoolean("suggestion"), item.optBoolean("correction"),
                 late?.optInt("id"), late?.optJSONArray("changed")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(),
             )
