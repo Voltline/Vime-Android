@@ -50,6 +50,9 @@ import com.voltline.vime.BuildConfig
 import com.voltline.vime.ime.ClipboardStore
 import com.voltline.vime.ime.KeyboardPrefs
 import com.voltline.vime.ime.KeyboardTheme
+import com.voltline.vime.engine.ChineseLayout
+import com.voltline.vime.engine.InputLanguage
+import com.voltline.vime.engine.shuangpinSchemes
 import com.voltline.vime.keyboard.Icon
 import com.voltline.vime.keyboard.KeyIcon
 import com.voltline.vime.keyboard.VimeLogo
@@ -284,10 +287,17 @@ private fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCol
             modifier = Modifier.clickable { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) })
     }
     SectionTitle("更多设置", colors)
-    val language = if (prefs.language == 0) "中文" else "日语"
-    val layout = if (prefs.language == 0) (if (prefs.layout == 0) "全拼" else "九键") else (if (prefs.kanaLayout) "假名九宫格" else "罗马字")
+    // The layout of each language on (KeyboardSettingsSummary.inputMethodsDetail).
+    val locale = LocalAppLocale.current
+    val layouts = prefs.enabledLanguages.joinToString(" · ") {
+        translate(when (it) {
+            InputLanguage.Japanese -> if (prefs.kanaLayout) "假名九宫格" else "罗马字"
+            InputLanguage.Chinese -> ChineseLayout.of(prefs.layout).title
+            InputLanguage.Korean -> if (prefs.koreanTenKey) "天地人" else "两套式"
+        }, locale)
+    }
     val tiles = listOf(
-        Triple(Page.InputMethods, "$language · $layout", "中" to Color(0xFF007AFF)),
+        Triple(Page.InputMethods, layouts, "中" to Color(0xFF007AFF)),
         Triple(Page.Conversion, if (prefs.phraseSuggestions) "下一词联想 开" else "下一词联想 关", "联" to Color(0xFF5856D6)),
         Triple(Page.Feel, (if (prefs.keySound) "声音开" else "声音关") + " · 振动 " + hapticDescription(prefs.haptic), "触" to Color(0xFFFF9500)),
         Triple(Page.Clipboard, if (prefs.clipboardHistory) "历史记录已开启" else "历史记录已关闭", "贴" to Color(0xFF34C759)),
@@ -317,23 +327,106 @@ private fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCol
     Group(colors) { LinkRow("关于 Vime", colors, value = BuildConfig.VERSION_NAME) { open(Page.About) } }
 }
 
+/** iOS's KeyboardInputMethodsView: the languages on, each one's layout, and
+ *  the language the keyboard opens in. One language always stays on. */
 @Composable
 private fun InputMethodsPage(prefs: KeyboardPrefs, colors: AppColors) {
-    SectionTitle("输入语言", colors)
-    Group(colors) {
-        SegmentRow("键盘打开时的语言", colors, listOf("中文", "日语"), prefs.language, "键盘上的语言键上滑也能切换") { prefs.language = it }
+    val enabled = prefs.enabledLanguages
+    fun isOn(language: InputLanguage) = language in enabled
+    fun canToggle(language: InputLanguage) = !isOn(language) || enabled.size > 1
+    fun toggle(language: InputLanguage) {
+        if (!canToggle(language)) return
+        val on = isOn(language)
+        when (language) {
+            InputLanguage.Japanese -> prefs.japaneseInputEnabled = !on
+            // Turning one off with only Japanese left keeps Japanese on.
+            InputLanguage.Chinese -> { if (on && !prefs.koreanInputEnabled) prefs.japaneseInputEnabled = true; prefs.chineseInputEnabled = !on }
+            InputLanguage.Korean -> { if (on && !prefs.chineseInputEnabled) prefs.japaneseInputEnabled = true; prefs.koreanInputEnabled = !on }
+        }
     }
-    SectionTitle("中文", colors)
+    val locale = LocalAppLocale.current
+    val layoutsOf = mapOf(
+        InputLanguage.Japanese to listOf("罗马字", "假名九宫格"),
+        InputLanguage.Chinese to ChineseLayout.entries.map { it.title },
+        InputLanguage.Korean to listOf("两套式", "天地人"),
+    )
+    SectionTitle("语言", colors)
     Group(colors) {
-        SegmentRow("布局", colors, listOf("全拼", "九键"), prefs.layout) { prefs.layout = it }
-        RowDivider(colors)
-        ToggleRow("繁体中文", colors, prefs.traditionalChinese, "候选默认显示繁体字") { prefs.traditionalChinese = it }
+        listOf(InputLanguage.Japanese, InputLanguage.Chinese, InputLanguage.Korean).forEachIndexed { index, language ->
+            if (index > 0) RowDivider(colors)
+            ChoiceRow(tr(language.title), layoutsOf.getValue(language).joinToString(" · ") { translate(it, locale) }, isOn(language), colors,
+                glyph = language.glyph, enabled = canToggle(language)) { toggle(language) }
+        }
     }
-    SectionTitle("日语", colors)
-    Group(colors) {
-        SegmentRow("布局", colors, listOf("罗马字", "假名九宫格"), if (prefs.kanaLayout) 1 else 0) { prefs.kanaLayout = it == 1 }
+    Footnote("至少保留一种语言；切换后，下次打开键盘时生效", colors)
+    if (isOn(InputLanguage.Japanese)) {
+        SectionTitle("日语键盘", colors)
+        Group(colors) {
+            ChoiceRow(tr("罗马字"), tr("用字母拼写假名"), !prefs.kanaLayout, colors) { prefs.kanaLayout = false }
+            RowDivider(colors)
+            ChoiceRow(tr("假名九宫格"), tr("点按输入あ段，上下左右滑动输入其他段"), prefs.kanaLayout, colors) { prefs.kanaLayout = true }
+        }
     }
-    Footnote("修改后重新打开键盘即可读取更新。", colors)
+    if (isOn(InputLanguage.Chinese)) {
+        SectionTitle("中文键盘", colors)
+        Group(colors) {
+            ChineseLayout.entries.forEachIndexed { index, layout ->
+                if (index > 0) RowDivider(colors)
+                ChoiceRow(tr(layout.title), tr(layout.detail), prefs.layout == layout.code, colors) { prefs.layout = layout.code }
+            }
+        }
+        if (prefs.layout == ChineseLayout.Shuangpin.code) {
+            SectionTitle("双拼方案", colors)
+            Group(colors) {
+                shuangpinSchemes.forEachIndexed { index, (raw, title) ->
+                    if (index > 0) RowDivider(colors)
+                    ChoiceRow(tr(title), null, prefs.shuangpinScheme == raw, colors) { prefs.shuangpinScheme = raw }
+                }
+            }
+            Footnote("键面标出各键的韵母", colors)
+        }
+    }
+    if (isOn(InputLanguage.Korean)) {
+        SectionTitle("韩语键盘", colors)
+        Group(colors) {
+            ChoiceRow(tr("两套式"), tr("辅音在左、元音在右的全键盘"), !prefs.koreanTenKey, colors) { prefs.koreanTenKey = false }
+            RowDivider(colors)
+            ChoiceRow(tr("天地人"), tr("用ㅣ、ㆍ、ㅡ三笔拼出元音的十键键盘，连按辅音键切换"), prefs.koreanTenKey, colors) { prefs.koreanTenKey = true }
+        }
+    }
+    if (enabled.size >= 2) {
+        SectionTitle("输入语言", colors)
+        Group(colors) {
+            SegmentRow("键盘打开时的语言", colors, enabled.map { it.title }, enabled.indexOf(prefs.openingLanguage).coerceAtLeast(0)) {
+                prefs.language = enabled[it].code
+            }
+        }
+        Footnote(if (enabled.size == 3) "打开键盘时使用的语言；在键盘上，向上斜滑语言键可在已启用的语言间切换"
+            else "打开键盘时使用的语言；在键盘上，向上滑动语言键即可在已启用的语言之间切换", colors)
+    }
+}
+
+/** A row of a choice list: an optional glyph, the title and a line under
+ *  it, and a check mark when chosen (KeyboardInputMethodsView.row). */
+@Composable
+private fun ChoiceRow(title: String, detail: String?, selected: Boolean, colors: AppColors, glyph: String? = null,
+                      enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = if (detail != null) 10.dp else 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (glyph != null) {
+            Text(glyph, color = colors.tint, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(28.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (enabled) colors.text else colors.secondary, fontSize = 17.sp)
+            if (detail != null) Text(detail, color = colors.secondary, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        if (selected) Icon(KeyIcon.Check, colors.tint, 16.dp)
+    }
 }
 
 @Composable

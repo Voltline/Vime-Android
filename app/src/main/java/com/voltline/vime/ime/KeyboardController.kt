@@ -23,7 +23,7 @@ import com.voltline.vime.engine.EngineData
 import com.voltline.vime.engine.EngineState
 import com.voltline.vime.engine.GlyphSupport
 import com.voltline.vime.engine.InputLanguage
-import com.voltline.vime.engine.KeyboardLayout
+import com.voltline.vime.engine.ChineseLayout
 import com.voltline.vime.engine.NativeEngine
 import com.voltline.vime.keyboard.KeyOverlay
 import com.voltline.vime.keyboard.LetterHit
@@ -96,6 +96,29 @@ object WordDeletion {
     }
 }
 
+/** EngineHost.layoutKeys: 双拼 hints under the letters and whether ; types a
+ *  final, 仓颉/速成/五笔 roots, 注音's rows, and 2-beolsik jamo (plain, shifted). */
+data class LayoutKeys(
+    val hints: Map<String, String> = emptyMap(),
+    val semicolon: Boolean = false,
+    val roots: Map<String, String> = emptyMap(),
+    val bopomofo: List<List<String>> = emptyList(),
+    val korean: Map<String, List<String>> = emptyMap(),
+) {
+    companion object {
+        fun parse(obj: JSONObject?): LayoutKeys {
+            if (obj == null) return LayoutKeys()
+            fun strings(o: JSONObject?) = o?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty()
+            fun list(a: org.json.JSONArray?) = a?.let { l -> List(l.length()) { l.getString(it) } }.orEmpty()
+            return LayoutKeys(
+                strings(obj.optJSONObject("hints")), obj.optBoolean("semicolon"), strings(obj.optJSONObject("roots")),
+                obj.optJSONArray("bopomofo")?.let { rows -> List(rows.length()) { list(rows.getJSONArray(it)) } }.orEmpty(),
+                obj.optJSONObject("korean")?.let { m -> m.keys().asSequence().associateWith { list(m.getJSONArray(it)) } }.orEmpty(),
+            )
+        }
+    }
+}
+
 enum class Panel { Keyboard, Numbers, Symbols, Emoji, EmojiSearch, Settings, Clipboard, Edit, Candidates }
 
 /** The system's key sounds differ for these. */
@@ -118,8 +141,10 @@ class KeyboardController(private val service: InputMethodService) {
 
     var ready by mutableStateOf(false); private set
     var failed by mutableStateOf(false); private set
-    var language by mutableStateOf(InputLanguage.entries.getOrElse(prefs.language) { InputLanguage.Chinese }); private set
-    var layout by mutableStateOf(KeyboardLayout.entries.getOrElse(prefs.layout) { KeyboardLayout.Qwerty }); private set
+    var language by mutableStateOf(prefs.openingLanguage); private set
+    var layout by mutableStateOf(ChineseLayout.of(prefs.layout)); private set
+    /** What the current layout's letter keys show (EngineHost.layoutKeys). */
+    var layoutKeys by mutableStateOf(LayoutKeys()); private set
     var state by mutableStateOf(EngineState.empty); private set
     var panel by mutableStateOf(Panel.Keyboard); private set
     var shifted by mutableStateOf(false); private set
@@ -150,7 +175,15 @@ class KeyboardController(private val service: InputMethodService) {
 
     val composing: Boolean get() = state.composing
     val usesKana: Boolean get() = language == InputLanguage.Japanese && prefs.kanaLayout
-    val usesNineKey: Boolean get() = language == InputLanguage.Chinese && layout == KeyboardLayout.NineKey
+    val usesNineKey: Boolean get() = language == InputLanguage.Chinese && layout == ChineseLayout.NineKey
+    /** The language the keys type now: English inside any language takes QWERTY. */
+    private val typing: String get() = state.language
+    val usesBopomofo: Boolean get() = typing == "chinese" && layout == ChineseLayout.Bopomofo
+    val usesKoreanTenKey: Boolean get() = typing == "korean" && prefs.koreanTenKey
+    /** 2-beolsik jamo on the QWERTY letters. */
+    val koreanLetters: Boolean get() = typing == "korean" && !prefs.koreanTenKey
+    /** Shift's other use: 쌍자음 in Korean, capitals elsewhere. */
+    val shiftTypesCapitals: Boolean get() = language != InputLanguage.Japanese
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { recordClip(offer = true) }
     private val expireOffer = Runnable { clipboardOffer = null }
@@ -168,7 +201,7 @@ class KeyboardController(private val service: InputMethodService) {
                 }.getOrDefault(false)
                 ready = ok; failed = !ok
                 if (ok) {
-                    apply(NativeEngine.setMode(language.code, layout.code))
+                    apply(NativeEngine.setMode(language.code, if (language == InputLanguage.Chinese) layout.code else 0))
                     pushPreferences()
                     apply(NativeEngine.startInput())
                     refreshKeyInfo()
@@ -186,10 +219,23 @@ class KeyboardController(private val service: InputMethodService) {
 
     /** A letter key: capitals while Shift is on, except in Japanese. */
     fun letter(value: String) {
-        val upper = shifted && language != InputLanguage.Japanese
+        // 2-beolsik: the key's jamo, its double consonant (or ㅒ ㅖ) with Shift.
+        if (koreanLetters) {
+            val jamo = layoutKeys.korean[value]?.getOrNull(if (shifted) 1 else 0)
+            if (jamo != null) {
+                if (shifted && !capsLocked) shifted = false
+                type(jamo); return
+            }
+        }
+        val upper = shifted && shiftTypesCapitals
         if (shifted && !capsLocked) shifted = false
         type(if (upper) value.uppercase() else value)
     }
+
+    // The Korean 천지인 pad (KeyboardView+Cheonjiin).
+    fun cheonjiin(stroke: String) = command("cheonjiin", stroke)
+    fun cheonjiinPunctuation() = command("cheonjiinPunctuation")
+    fun cheonjiinNext() = command("cheonjiinNext")
 
     fun type(text: String) = call { NativeEngine.type(text) } ?: commit(text)
     fun literal(text: String) = call { NativeEngine.insertLiteral(text) } ?: commit(text)
@@ -414,11 +460,19 @@ class KeyboardController(private val service: InputMethodService) {
     /** 中/A: English inside the current language and back. */
     fun toggleEnglish() = command("toggleEnglish")
 
-    /** A swipe up on the language key: Chinese and Japanese. */
-    fun switchLanguage() = chooseLanguage(if (language == InputLanguage.Chinese) InputLanguage.Japanese else InputLanguage.Chinese)
+    /** The other languages turned on, which a swipe up on the language key
+     *  switches to (KeyboardView.quickSwitchLanguages): with three on, up-left
+     *  takes the first and up-right the second. */
+    val quickSwitchLanguages: List<InputLanguage> get() = prefs.enabledLanguages.filter { it != language }
 
-    fun chooseLanguage(value: InputLanguage) { if (language != value) { language = value; modeChanged() } }
-    fun setChineseLayout(value: KeyboardLayout) { if (layout != value) { layout = value; modeChanged() } }
+    fun switchLanguage(index: Int = 0) { quickSwitchLanguages.getOrNull(index)?.let(::chooseLanguage) }
+
+    fun chooseLanguage(value: InputLanguage) {
+        if (language == value || value !in prefs.enabledLanguages) return
+        language = value; modeChanged()
+    }
+    fun setChineseLayout(value: ChineseLayout) { if (layout != value) { layout = value; modeChanged() } }
+    fun setKoreanTenKey(value: Boolean) { prefs.koreanTenKey = value }
     fun setKanaLayout(value: Boolean) { prefs.kanaLayout = value }
     fun setLiveConversion(value: Boolean) { prefs.liveConversion = value; pushPreferences() }
 
@@ -590,10 +644,12 @@ class KeyboardController(private val service: InputMethodService) {
         service.currentInputConnection?.finishComposingText()
         // What the app changed since the keyboard last showed.
         prefs.reload()
-        val wantedLanguage = InputLanguage.entries.getOrElse(prefs.language) { language }
-        val wantedLayout = KeyboardLayout.entries.getOrElse(prefs.layout) { layout }
+        val wantedLanguage = prefs.openingLanguage
+        val wantedLayout = ChineseLayout.of(prefs.layout)
         if (wantedLanguage != language || wantedLayout != layout) { language = wantedLanguage; layout = wantedLayout; modeChanged() }
         pushPreferences()
+        // The 双拼 scheme may have changed in the app.
+        refreshKeyInfo()
         panel = Panel.Keyboard
         shifted = false; capsLocked = false
         discardLineUndo()
@@ -611,9 +667,10 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     private fun modeChanged() {
-        prefs.language = language.ordinal; prefs.layout = layout.ordinal
+        prefs.language = language.code; prefs.layout = layout.code
         catalogs = null
-        if (ready) { apply(NativeEngine.setMode(language.code, layout.code)); refreshKeyInfo() }
+        shifted = false; capsLocked = false
+        if (ready) { apply(NativeEngine.setMode(language.code, if (language == InputLanguage.Chinese) layout.code else 0)); refreshKeyInfo() }
     }
 
     private fun refreshKeyInfo() {
@@ -623,6 +680,7 @@ class KeyboardController(private val service: InputMethodService) {
         val overrides = prefs.customSwipeSymbols
         swipes = if (overrides.isEmpty()) baseSwipes else baseSwipes + overrides
         holds = info.optJSONObject("holds").listMap()
+        layoutKeys = LayoutKeys.parse(info.optJSONObject("keys"))
     }
 
     private fun loadCatalogs() {
@@ -636,6 +694,7 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     private fun command(name: String, value: Int = 0) { call { NativeEngine.call(name, value, "") } }
+    private fun command(name: String, text: String) { call { NativeEngine.call(name, 0, text) } }
 
     private inline fun call(body: () -> String): Unit? {
         if (!ready) return null

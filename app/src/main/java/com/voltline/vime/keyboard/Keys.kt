@@ -81,6 +81,14 @@ class KeySpec(
     val holds: List<String> = emptyList(),
     val onHold: ((String) -> Unit)? = null,
     val onSwipeUp: (() -> Unit)? = null,
+    /** Two swipe-up targets, up-left and up-right (the language key with
+     *  three languages on); a swipe up then calls `onSwipeOption`. */
+    val swipeOptions: List<String>? = null,
+    val onSwipeOption: ((Int) -> Unit)? = null,
+    /** Small text along the bottom edge: a 双拼 key's initial and finals. */
+    val footnote: String? = null,
+    /** The Latin letter in the bottom-right corner of a 仓颉/五笔 key. */
+    val corner: String? = null,
     /** Kana flicks: centre, left, up, right, down. */
     val flicks: List<String>? = null,
     val onFlick: ((Int) -> Unit)? = null,
@@ -153,10 +161,14 @@ class KeyOverlay {
             return
         }
         clearJob?.cancel()
-        clearJob = scope.launch {
-            delay(dwellMs.toLong())
-            clear()
+        // The scope is the key's: when the tap swaps the plane (a language
+        // swipe), the key leaves and cancels the wait, and the bubble still
+        // goes. A newer bubble clears clearJob first, so it stays.
+        var job: Job? = null
+        job = scope.launch {
+            try { delay(dwellMs.toLong()) } finally { if (clearJob === job) clear() }
         }
+        clearJob = job
     }
 
     /** Caret steps from the space bar held, or a sideways swipe on a key. */
@@ -322,6 +334,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     var offering = false
                     var held = false
                     var swiped = false
+                    var swipeSide = 0
                     var moved = false
                     // ⌫ pulled up: iOS's line-clearing gesture.
                     var pulling = false
@@ -398,7 +411,16 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             overlay.onCursor(if (delta.x > 0) 1 else -1, 0)
                             continue
                         }
-                        if (current.onSwipeUp != null) {
+                        val options = current.swipeOptions
+                        if (options != null) {
+                            // Up-left or up-right: steeper than flat, either side.
+                            val up = delta.y < -threshold && abs(delta.y) * 1.6f > abs(delta.x)
+                            val side = if (delta.x > 0) 1 else 0
+                            if (up != swiped || (up && side != swipeSide)) {
+                                swiped = up; swipeSide = side
+                                if (up) overlay.bubble(keyRect, options.getOrElse(side) { "" }, alternate = true) else overlay.clear()
+                            }
+                        } else if (current.onSwipeUp != null) {
                             val up = delta.y < -threshold && abs(delta.y) > abs(delta.x)
                             if (up != swiped) {
                                 swiped = up
@@ -420,6 +442,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         cursor || held -> {}
                         offering -> option?.let { current.onHold?.invoke(it) }
                         current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
+                        swiped && current.swipeOptions != null -> current.onSwipeOption?.invoke(swipeSide)
                         swiped -> current.onSwipeUp?.invoke()
                         repeated -> {}
                         touched.guardedTap && !allowGuardedTap -> {}
@@ -468,7 +491,13 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
     }
     Box(Modifier.fillMaxSize()) {
         // With a hint above it, the label sits a little lower, as on iOS.
-        val nudge = if (spec.hint != null) Modifier.padding(top = metrics.v(7f)) else Modifier
+        val nudge = when {
+            spec.hint != null && spec.footnote != null -> Modifier
+            spec.hint != null -> Modifier.padding(top = metrics.v(7f))
+            // KeyboardKey.layoutSubviews: the title centre at 42% with a footnote below.
+            spec.footnote != null -> Modifier.padding(bottom = metrics.v(7f))
+            else -> Modifier
+        }
         val toggle = spec.toggle
         when {
             toggle != null -> LanguageCapsule(toggle.first, toggle.second, metrics, colors, Modifier.align(Alignment.Center).then(nudge))
@@ -490,6 +519,16 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
         if (spec.hint != null) Text(
             spec.hint, Modifier.align(Alignment.TopCenter).padding(top = metrics.v(2f)),
             color = colors.hint, fontSize = metrics.sp(9f), maxLines = 1,
+        )
+        // KeyboardKey.footnoteLabel: 9 pt along the bottom, shrinking to fit.
+        if (spec.footnote != null) FitText(
+            spec.footnote, colors.hint, metrics.sp(9f), 0.6f,
+            Modifier.align(Alignment.BottomCenter).padding(start = 1.dp, end = 1.dp, bottom = metrics.v(2f)),
+        )
+        // CangjieKeycapView's badge: 9 pt medium, 3 pt in from the right and 2 from the bottom.
+        if (spec.corner != null) Text(
+            spec.corner, Modifier.align(Alignment.BottomEnd).padding(end = metrics.h(3f), bottom = metrics.v(2f)),
+            color = colors.hint, fontSize = metrics.sp(9f), fontWeight = FontWeight.Medium, maxLines = 1,
         )
     }
 }

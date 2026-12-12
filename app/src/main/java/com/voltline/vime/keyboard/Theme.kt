@@ -73,7 +73,9 @@ data class Metrics(val width: Dp, val scale: Float, val vertical: Float, val shr
     /** Four rows of keys. */
     val planeHeight: Dp get() = v(rowStep * 4 + bottomInset)
     val toolbarInset: Dp get() = h(12f)
-    val toolbarButton: Dp get() = v(34.5f)
+    // From the header, which keeps 44dp however low the rows are pressed,
+    // so its titles (简, the mode glyph) never outgrow their circles.
+    val toolbarButton: Dp get() = (header.value * 34.5f / 56f).dp
     val toolbarSpacing: Dp get() = h(46f)
 
     /** The top of a row of keys, in vertical units. */
