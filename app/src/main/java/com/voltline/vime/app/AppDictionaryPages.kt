@@ -741,6 +741,7 @@ private fun DictEntryEditorDialog(
 @Composable
 fun LearnedWordsPage(colors: AppColors) {
     val context = LocalContext.current
+    val locale = LocalAppLocale.current
     var query by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf(readLearnedEntries(context)) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -749,12 +750,12 @@ fun LearnedWordsPage(colors: AppColors) {
     Group(colors) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("按词语或拼音筛选", color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
+                if (query.isEmpty()) Text(tr("按词语或拼音筛选"), color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
                 BasicTextField(query, { query = it }, Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = colors.text, fontSize = 16.sp), cursorBrush = SolidColor(colors.tint), singleLine = true)
             }
             if (query.isNotEmpty()) {
-                Text("清空", color = colors.secondary, fontSize = 14.sp, modifier = Modifier.clickable { query = "" }.padding(4.dp))
+                Text(tr("清空"), color = colors.secondary, fontSize = 14.sp, modifier = Modifier.clickable { query = "" }.padding(4.dp))
             }
         }
     }
@@ -764,7 +765,7 @@ fun LearnedWordsPage(colors: AppColors) {
         if (q.isEmpty()) entries else entries.filter { it.first.lowercase().contains(q) || it.second.lowercase().contains(q) }
     }
 
-    SectionTitle("已记录词条（${filtered.size}）", colors)
+    SectionTitle(trFmt("已记录词条（%d）", filtered.size), colors)
     if (filtered.isEmpty()) {
         Group(colors) {
             InfoBlock("暂无可显示的学习记录", colors, "在键盘中长按任意候选词也可直接删除单条学习记录。")
@@ -774,10 +775,10 @@ fun LearnedWordsPage(colors: AppColors) {
             filtered.take(100).forEachIndexed { idx, (w, r) ->
                 if (idx > 0) RowDivider(colors)
                 SettingRow(w, colors, r) {
-                    Text("忘记", color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
+                    Text(tr("忘记"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
                         removeLearnedEntry(context, w, r)
                         entries = entries.filterNot { it.first == w && it.second == r }
-                        status = "已标记忘记「$w」"
+                        status = translateFmt("已标记忘记「%s」", locale, w)
                     }.padding(4.dp))
                 }
             }

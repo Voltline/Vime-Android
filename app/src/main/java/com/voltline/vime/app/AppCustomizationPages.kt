@@ -54,6 +54,7 @@ private val presetSwatches = listOf(
 @Composable
 fun SkinsPage(prefs: KeyboardPrefs, colors: AppColors) {
     val context = LocalContext.current
+    val locale = LocalAppLocale.current
     var skins by remember { mutableStateOf(CustomSkinStore.load(context)) }
     var editing by remember { mutableStateOf<CustomSkin?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -67,9 +68,9 @@ fun SkinsPage(prefs: KeyboardPrefs, colors: AppColors) {
         if (imported != null) {
             skins = CustomSkinStore.upsert(context, imported)
             prefs.customSkinId = imported.id
-            status = "已导入并启用皮肤「${imported.name}」"
+            status = translateFmt("已导入并启用皮肤「%s」", locale, imported.name)
         } else {
-            status = "导入失败：无法解析 .vimeskin 文件"
+            status = translate("导入失败：无法解析 .vimeskin 文件", locale)
         }
     }
 
@@ -82,7 +83,7 @@ fun SkinsPage(prefs: KeyboardPrefs, colors: AppColors) {
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(skin.toJson().toString(2)) }
             true
         }.getOrDefault(false)
-        status = if (ok) "已导出「${skin.name}.vimeskin」" else "导出失败"
+        status = if (ok) translateFmt("已导出「%s.vimeskin」", locale, skin.name) else translate("导出失败", locale)
     }
 
     val activeEdit = editing
@@ -95,7 +96,7 @@ fun SkinsPage(prefs: KeyboardPrefs, colors: AppColors) {
                 skins = CustomSkinStore.upsert(context, saved)
                 prefs.customSkinId = saved.id
                 editing = null
-                status = "已保存并启用「${saved.name}」"
+                status = translateFmt("已保存并启用「%s」", locale, saved.name)
             },
         )
         return
@@ -105,16 +106,16 @@ fun SkinsPage(prefs: KeyboardPrefs, colors: AppColors) {
     Group(colors) {
         SettingRow("新建皮肤", colors, "自定义背景、按键、功能键与强调色", onClick = {
             editing = CustomSkin.defaultTemplate(dark = colors.dark)
-        }) { Text("新建", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }) { Text(tr("新建"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         RowDivider(colors)
         SettingRow("导入 .vimeskin", colors, "从本地文件导入皮肤配置", onClick = {
             importSkin.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-        }) { Text("导入", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }) { Text(tr("导入"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     }
     status?.let { Footnote(it, colors) }
 
     if (skins.isNotEmpty()) {
-        SectionTitle("已保存皮肤（${skins.size}）", colors)
+        SectionTitle(trFmt("已保存皮肤（%d）", skins.size), colors)
         Group(colors) {
             skins.forEachIndexed { idx, skin ->
                 if (idx > 0) RowDivider(colors)
@@ -124,16 +125,16 @@ fun SkinsPage(prefs: KeyboardPrefs, colors: AppColors) {
                 }.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(skin.name, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (active) Text("使用中", color = Color(0xFF34C759), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        if (active) Text(tr("使用中"), color = Color(0xFF34C759), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(10.dp))
-                        Text("编辑", color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable { editing = skin }.padding(4.dp))
+                        Text(tr("编辑"), color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable { editing = skin }.padding(4.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("导出", color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable {
+                        Text(tr("导出"), color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable {
                             pendingExport = skin
                             exportSkin.launch("${skin.name}.vimeskin")
                         }.padding(4.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("删除", color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
+                        Text(tr("删除"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
                             skins = CustomSkinStore.delete(context, skin.id)
                             if (prefs.customSkinId == skin.id) prefs.customSkinId = ""
                         }.padding(4.dp))
@@ -157,7 +158,8 @@ private fun SkinEditorCard(initial: CustomSkin, colors: AppColors, onCancel: () 
     var accent by remember { mutableStateOf(initial.accent) }
     var text by remember { mutableStateOf(initial.text) }
 
-    val draft = CustomSkin(initial.id, name.ifBlank { "未命名皮肤" }, dark, board, key, utility, initial.pressed, text, accent)
+    val unnamed = tr("未命名皮肤")
+    val draft = CustomSkin(initial.id, name.ifBlank { unnamed }, dark, board, key, utility, initial.pressed, text, accent)
 
     SectionTitle("实时预览", colors)
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.card).padding(12.dp)) {
@@ -167,7 +169,7 @@ private fun SkinEditorCard(initial: CustomSkin, colors: AppColors, onCancel: () 
     SectionTitle("基本属性", colors)
     Group(colors) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("名称", color = colors.text, fontSize = 16.sp, modifier = Modifier.width(64.dp))
+            Text(tr("名称"), color = colors.text, fontSize = 16.sp, modifier = Modifier.width(64.dp))
             BasicTextField(name, { name = it }, Modifier.weight(1f),
                 textStyle = TextStyle(color = colors.text, fontSize = 16.sp), cursorBrush = SolidColor(colors.tint), singleLine = true)
         }
@@ -186,12 +188,12 @@ private fun SkinEditorCard(initial: CustomSkin, colors: AppColors, onCancel: () 
             Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp)).background(colors.card)
                 .clickable(onClick = onCancel),
             contentAlignment = Alignment.Center,
-        ) { Text("取消", color = colors.text, fontSize = 16.sp) }
+        ) { Text(tr("取消"), color = colors.text, fontSize = 16.sp) }
         Box(
             Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp)).background(colors.tint)
                 .clickable { onSave(draft) },
             contentAlignment = Alignment.Center,
-        ) { Text("保存并启用", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text(tr("保存并启用"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -243,6 +245,7 @@ fun MiniKeyboardPreview(p: Palette) {
 @Composable
 fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
     val context = LocalContext.current
+    val locale = LocalAppLocale.current
     var fonts by remember { mutableStateOf(CustomFontStore.list(context)) }
     var status by remember { mutableStateOf<String?>(null) }
 
@@ -256,9 +259,9 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
         if (saved != null) {
             fonts = CustomFontStore.list(context)
             prefs.customFontFile = saved
-            status = "已导入并启用字体「$saved」"
+            status = translateFmt("已导入并启用字体「%s」", locale, saved)
         } else {
-            status = "导入失败：请选择有效的 .ttf 或 .otf 字体文件"
+            status = translate("导入失败：请选择有效的 .ttf 或 .otf 字体文件", locale)
         }
     }
 
@@ -266,7 +269,7 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
     Group(colors) {
         SettingRow("导入字体 (.ttf / .otf)", colors, "字体将复制到应用私有目录，仅用于键盘渲染", onClick = {
             pickFont.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
-        }) { Text("导入", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }) { Text(tr("导入"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         RowDivider(colors)
         SettingRow("系统默认字体", colors, onClick = { prefs.customFontFile = "" }) {
             if (prefs.customFontFile.isEmpty()) Text("✓", color = Color(0xFF34C759), fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -275,7 +278,7 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
     status?.let { Footnote(it, colors) }
 
     if (fonts.isNotEmpty()) {
-        SectionTitle("已导入字体（${fonts.size}）", colors)
+        SectionTitle(trFmt("已导入字体（%d）", fonts.size), colors)
         Group(colors) {
             fonts.forEachIndexed { idx, font ->
                 if (idx > 0) RowDivider(colors)
@@ -283,7 +286,7 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
                 SettingRow(font, colors, onClick = { prefs.customFontFile = font }) {
                     if (active) Text("✓", color = Color(0xFF34C759), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(12.dp))
-                    Text("删除", color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
+                    Text(tr("删除"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
                         CustomFontStore.delete(context, font)
                         if (prefs.customFontFile == font) prefs.customFontFile = ""
                         fonts = CustomFontStore.list(context)
@@ -328,7 +331,7 @@ fun KeyLayoutPage(prefs: KeyboardPrefs, colors: AppColors) {
         }
     }
 
-    SectionTitle("键 ${selectedKey.uppercase()} 的上滑符号", colors)
+    SectionTitle(trFmt("键 %s 的上滑符号", selectedKey.uppercase()), colors)
     Group(colors) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(
@@ -339,7 +342,7 @@ fun KeyLayoutPage(prefs: KeyboardPrefs, colors: AppColors) {
                 cursorBrush = SolidColor(colors.tint),
                 singleLine = true,
             )
-            Text("保存", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(tr("保存"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable {
                     val next = overrides.toMutableMap()
                     if (symbolInput.isBlank()) next.remove(selectedKey) else next[selectedKey] = symbolInput.trim()
@@ -356,7 +359,7 @@ fun KeyLayoutPage(prefs: KeyboardPrefs, colors: AppColors) {
                 overrides = emptyMap()
                 prefs.customSwipeSymbols = emptyMap()
                 symbolInput = ""
-            }) { Text("恢复默认", color = Color(0xFFFF3B30), fontSize = 15.sp) }
+            }) { Text(tr("恢复默认"), color = Color(0xFFFF3B30), fontSize = 15.sp) }
         }
     }
     Footnote("留空保存即恢复该键默认符号；修改后重新打开键盘即可生效。", colors)
@@ -372,11 +375,11 @@ fun NumberSymbolsPage(prefs: KeyboardPrefs, colors: AppColors) {
     Group(colors) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (newSymbol.isEmpty()) Text("输入符号（如 ¥、%、#）", color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
+                if (newSymbol.isEmpty()) Text(tr("输入符号（如 ¥、%、#）"), color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
                 BasicTextField(newSymbol, { newSymbol = it.take(4) }, Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = colors.text, fontSize = 17.sp), cursorBrush = SolidColor(colors.tint), singleLine = true)
             }
-            Text("添加", color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(tr("添加"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable {
                     val v = newSymbol.trim()
                     if (v.isNotEmpty() && v !in symbols) {
@@ -388,27 +391,27 @@ fun NumberSymbolsPage(prefs: KeyboardPrefs, colors: AppColors) {
         }
     }
 
-    SectionTitle("当前数字左栏符号（${symbols.size}）", colors)
+    SectionTitle(trFmt("当前数字左栏符号（%d）", symbols.size), colors)
     Group(colors) {
         symbols.forEachIndexed { idx, sym ->
             if (idx > 0) RowDivider(colors)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(sym, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 if (idx > 0) {
-                    Text("上移", color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable {
+                    Text(tr("上移"), color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable {
                         val m = symbols.toMutableList()
                         val item = m.removeAt(idx); m.add(idx - 1, item)
                         symbols = m; prefs.numberRailSymbols = m
                     }.padding(horizontal = 6.dp))
                 }
                 if (idx < symbols.lastIndex) {
-                    Text("下移", color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable {
+                    Text(tr("下移"), color = colors.tint, fontSize = 14.sp, modifier = Modifier.clickable {
                         val m = symbols.toMutableList()
                         val item = m.removeAt(idx); m.add(idx + 1, item)
                         symbols = m; prefs.numberRailSymbols = m
                     }.padding(horizontal = 6.dp))
                 }
-                Text("删除", color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
+                Text(tr("删除"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
                     val m = symbols.toMutableList().apply { removeAt(idx) }
                     if (m.isNotEmpty()) { symbols = m; prefs.numberRailSymbols = m }
                 }.padding(horizontal = 6.dp))
@@ -420,6 +423,6 @@ fun NumberSymbolsPage(prefs: KeyboardPrefs, colors: AppColors) {
         SettingRow("恢复默认符号列表", colors, onClick = {
             symbols = KeyboardPrefs.DEFAULT_NUMBER_RAIL_SYMBOLS
             prefs.numberRailSymbols = symbols
-        }) { Text("恢复默认", color = Color(0xFFFF3B30), fontSize = 15.sp) }
+        }) { Text(tr("恢复默认"), color = Color(0xFFFF3B30), fontSize = 15.sp) }
     }
 }
