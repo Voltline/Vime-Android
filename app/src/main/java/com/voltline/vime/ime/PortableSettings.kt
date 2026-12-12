@@ -40,7 +40,8 @@ object PortableSettings {
             .put("bottomRow", local.getJSONArray("bottomRow")).put("swipeSymbols", local.getJSONObject("customSwipeSymbols")))
         val archive = JSONObject(NativeEngine.call("settingsArchive", 0, settings.toString()))
         check(archive.getString("format") == "vime-settings-backup")
-        return archive.put("androidAppLanguage", local.getString("appLanguage")).toString()
+        return archive.put("androidAppLanguage", local.getString("appLanguage"))
+            .put("androidRoundedKeyboardTop", local.getBoolean("roundedKeyboardTop")).toString()
             .also { check(it.toByteArray().size <= LIMIT) }
     }
 
@@ -56,6 +57,7 @@ object PortableSettings {
         val remove = mutableSetOf<String>()
         val local = JSONObject().put("format", "vime_android_settings_backup_v1")
         if (file.has("androidAppLanguage")) local.put("appLanguage", file.get("androidAppLanguage"))
+        if (file.has("androidRoundedKeyboardTop")) local.put("roundedKeyboardTop", file.get("androidRoundedKeyboardTop"))
         for ((name, shared) in common) {
             if (shared in reset) remove.add(if (name in prefixed) shared else name)
             if (!settings.has(shared)) continue

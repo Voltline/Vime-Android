@@ -726,6 +726,9 @@ class ParityInstrumentation : Instrumentation() {
                 c.prefs.bottomRow = listOf("space", "language", "symbol:🙂")
                 c.prefs.customSwipeSymbols = mapOf("q" to "", "z" to "※")
                 c.prefs.clipboardHistory = true
+                check(!c.prefs.roundedKeyboardTop)
+                c.prefs.roundedKeyboardTop = true
+                check(KeyboardPrefs(targetContext).roundedKeyboardTop)
                 c.prefs.appLanguage = "ko"
             }
             val archive = PortableSettings.export(c.prefs)
@@ -735,10 +738,13 @@ class ParityInstrumentation : Instrumentation() {
             check(plist.decodeToString().startsWith("bplist"))
             ui {
                 c.prefs.resetToDefaults()
+                check(!c.prefs.roundedKeyboardTop)
                 check(!c.prefs.importBackupJson(parsed.put("chineseDictionary", "e30=").toString()))
                 check(c.prefs.appLanguage == "system")
                 check(c.prefs.importBackupJson(archive))
                 check(c.prefs.appLanguage == "ko" && !c.prefs.clipboardHistory)
+                check(c.prefs.roundedKeyboardTop)
+                c.prefs.roundedKeyboardTop = false
                 check(c.prefs.bottomRow.last() == "symbol:🙂")
                 check(c.prefs.customSwipeSymbols == mapOf("q" to "", "z" to "※"))
             }

@@ -11,7 +11,7 @@ internal fun decodeSettings(
     for (key in listOf("keySound", "kanaLayout", "nineKeyNumbers", "previews", "autoPairBrackets", "prolongedKey",
         "englishCompletion", "englishContractions", "englishAutoCapitalize", "glideTyping", "englishDoubleSpacePeriod",
         "chineseInputEnabled", "japaneseInputEnabled", "koreanInputEnabled", "koreanTenKey",
-        "japaneseRanking")) {
+        "japaneseRanking", "roundedKeyboardTop")) {
         if (obj.has(key)) put(key, obj.get(key) as Boolean)
     }
     for ((key, range) in mapOf("theme" to KeyboardTheme.entries.indices, "oneHanded" to 0..2,
