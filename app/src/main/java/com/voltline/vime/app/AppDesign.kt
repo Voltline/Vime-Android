@@ -174,7 +174,7 @@ fun FirstLaunchFlow(setup: SetupState, colors: AppColors, onFinish: () -> Unit) 
                     Text(tr("欢迎使用 Vime"), color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        tr("完全离线的端侧中日英输入法。\n内置中文 v2 与日文 v6 语言模型，不申请网络权限，输入内容始终留在本机。"),
+                        tr("端侧运行的中日英输入法。\n内置中文 v2 与日文 v6 语言模型，键盘不联网，输入内容始终留在本机。"),
                         color = colors.secondary, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
                     )
                 }

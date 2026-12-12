@@ -14,7 +14,7 @@
 
 Settings shows keyboard status, model availability and vocabulary counts. Quick switches control predictions, sound and clipboard access. Find backups under Learning & Privacy.
 
-Vime for Android is the Android client of [Vime](https://github.com/Voltline/Vime), a completely offline Chinese, Japanese, and English keyboard. It shares the same core input engine as Vime for iOS: the platform-neutral `Shared/` Swift code (ranking, correction, learning, and prediction) is cross-compiled into `libVimeEngine.so` and bridged to Android via JNI, backed by [librime](https://github.com/rime/librime) for Chinese and [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) for Japanese kana-kanji conversion. The keyboard UI is built with Jetpack Compose and aligned with iOS look and gestures. All conversion, ranking, learning, and prediction run strictly on-device with zero network permissions.
+Vime for Android is the Android client of [Vime](https://github.com/Voltline/Vime), a Chinese, Japanese, and English keyboard that does its input work on your device. It shares the same core input engine as Vime for iOS: the platform-neutral `Shared/` Swift code (ranking, correction, learning, and prediction) is cross-compiled into `libVimeEngine.so` and bridged to Android via JNI, backed by [librime](https://github.com/rime/librime) for Chinese and [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) for Japanese kana-kanji conversion. The keyboard UI is built with Jetpack Compose and aligned with iOS look and gestures. All conversion, ranking, learning, and prediction run strictly on-device with zero network permissions.
 
 ## Highlights
 
@@ -55,4 +55,4 @@ scripts/install.sh
 Release signing is read from git-ignored `keystore.properties` or environment variables (`VIME_KEYSTORE_PATH`, `VIME_KEYSTORE_PASSWORD`, `VIME_KEY_ALIAS`, `VIME_KEY_PASSWORD`), falling back to the local debug keystore when unset. Branch protection rules mirror [Voltline/Vime](https://github.com/Voltline/Vime) (`dev` is the default branch).
 
 ## Privacy & License
-Licensed under [GPL-3.0-or-later](../../LICENSE). Vime requests no network permissions; see the full [Privacy Policy](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md).
+Licensed under [GPL-3.0-or-later](../../LICENSE). The keyboard never goes online. The app checks GitHub Releases for a new version when it opens (at most once a day; turn it off in About Vime) and can download the update in the app; see the full [Privacy Policy](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md).

@@ -14,7 +14,7 @@
 
 設定画面にキーボードの状態、モデルの読み込み状況、辞書の件数を表示します。次の単語の予測、キー音、クリップボードの読み取りを切り替えられます。バックアップは学習とプライバシーから開けます。
 
-Vime for Android は、完全オフラインの中・日・英キーボード [Vime](https://github.com/Voltline/Vime) の Android 版クライアントです。iOS 版と同一の入力エンジン（`Shared/` の Swift コード：変換・並び替え・誤入力補正・学習・予測）を `libVimeEngine.so` にクロスコンパイルし、JNI 経由で利用しています。中国語入力は [librime](https://github.com/rime/librime)、日本語のかな漢字変換は [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) を採用し、UI は Jetpack Compose で iOS 版の外観・ジェスチャーに合わせて実装されています。すべての処理は端末内で完結し、ネットワーク権限は一切要求しません。
+Vime for Android は、端末内で入力を処理する中・日・英キーボード [Vime](https://github.com/Voltline/Vime) の Android 版クライアントです。iOS 版と同一の入力エンジン（`Shared/` の Swift コード：変換・並び替え・誤入力補正・学習・予測）を `libVimeEngine.so` にクロスコンパイルし、JNI 経由で利用しています。中国語入力は [librime](https://github.com/rime/librime)、日本語のかな漢字変換は [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) を採用し、UI は Jetpack Compose で iOS 版の外観・ジェスチャーに合わせて実装されています。すべての処理は端末内で完結し、ネットワーク権限は一切要求しません。
 
 ## 主な機能
 
@@ -55,4 +55,4 @@ scripts/install.sh
 リリース署名は git 管理外の `keystore.properties` または環境変数から読み込みます。ブランチ保護ルールは [Voltline/Vime](https://github.com/Voltline/Vime) と統一されています（デフォルトブランチ：`dev`）。
 
 ## プライバシーとライセンス
-[GPL-3.0-or-later](../../LICENSE) の下で公開されています。ネットワーク権限を使用しません。詳細は [プライバシーポリシー](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md) をご覧ください。
+[GPL-3.0-or-later](../../LICENSE) の下で公開されています。キーボードはネットワークに接続しません。アプリは起動時（1 日 1 回まで、「Vime について」でオフ可）に GitHub Releases で新しいバージョンを確認し、アプリ内でダウンロードできます。詳細は [プライバシーポリシー](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md) をご覧ください。
