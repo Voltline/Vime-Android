@@ -1,6 +1,9 @@
 package com.voltline.vime.app
 
 import android.content.Context
+import androidx.core.content.edit
+import kotlin.math.roundToInt
+import com.voltline.vime.ime.readBounded
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,39 +40,86 @@ import androidx.compose.ui.unit.sp
 import com.voltline.vime.ime.ClipboardEntry
 import com.voltline.vime.ime.ClipboardStore
 import com.voltline.vime.ime.KeyboardPrefs
+import com.voltline.vime.ime.PortableSettings
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private data class PracticePrompt(val target: String, val hint: String)
 
 private val chinesePrompts = listOf(
-    PracticePrompt("今天天气真不错，一起出去散步吧", "试试整句连打：jintiantianqizhenbucuo"),
-    PracticePrompt("端侧语言模型完全在本地运行", "试试简拼与整句结合：dcyymx"),
-    PracticePrompt("晚上想吃火锅还是烧烤", "试试带纠错的连续输入"),
-    PracticePrompt("谢谢你的帮忙，明天见", "试试确认后的下一词联想"),
+    PracticePrompt("今天天气真不错", "jintian tianqi zhen bucuo"),
+    PracticePrompt("谢谢你的帮助", "xiexie ni de bangzhu"),
+    PracticePrompt("明天上午十点开会", "mingtian shangwu shidian kaihui"),
+    PracticePrompt("周末一起去吃饭吧", "zhoumo yiqi qu chifan ba"),
+    PracticePrompt("很高兴认识你", "hen gaoxing renshi ni"),
+    PracticePrompt("辛苦了早点休息", "xinku le zaodian xiuxi"),
 )
 
 private val japanesePrompts = listOf(
-    PracticePrompt("今日はいい天気ですね", "试试输入：kyouhaiitenkidesune"),
-    PracticePrompt("よろしくお願いします", "试试输入：yoroshikuonegaishimasu"),
-    PracticePrompt("日本語の入力を試しています", "试试长句连续转换"),
+    PracticePrompt("今日はいい天気ですね", "kyouha ii tenki desune"),
+    PracticePrompt("ありがとうございます", "arigatou gozaimasu"),
+    PracticePrompt("明日の会議は十時からです", "ashitano kaigiha juujikara desu"),
+    PracticePrompt("駅まで歩いて五分です", "ekimade aruite gofun desu"),
+    PracticePrompt("お疲れさまでした", "otsukaresama deshita"),
+    PracticePrompt("よろしくお願いします", "yoroshiku onegaishimasu"),
+)
+
+private val koreanPrompts = listOf(
+    PracticePrompt("안녕하세요 반갑습니다", "ㅇㅏㄴㄴㅕㅇㅎㅏㅅㅔㅇㅛ ㅂㅏㄴㄱㅏㅂㅅㅡㅂㄴㅣㄷㅏ"),
+    PracticePrompt("오늘 날씨 정말 좋네요", "ㅇㅗㄴㅡㄹ ㄴㅏㄹㅆㅣ ㅈㅓㅇㅁㅏㄹ ㅈㅗㅎㄴㅔㅇㅛ"),
+    PracticePrompt("도와주셔서 감사합니다", "ㄷㅗㅇㅗㅏㅈㅜㅅㅕㅅㅓ ㄱㅏㅁㅅㅏㅎㅏㅂㄴㅣㄷㅏ"),
+    PracticePrompt("내일 시간 괜찮아요", "ㄴㅐㅇㅣㄹ ㅅㅣㄱㅏㄴ ㄱㅗㅐㄴㅊㅏㄴㅎㅇㅏㅇㅛ"),
+    PracticePrompt("주말 잘 보내세요", "ㅈㅜㅁㅏㄹ ㅈㅏㄹ ㅂㅗㄴㅐㅅㅔㅇㅛ"),
 )
 
 /** Interactive typing practice card on the home 试打 tab (aligned with iOS KeyboardHomeView). */
 @Composable
-fun PracticeCard(chinese: Boolean, typed: String, colors: AppColors, onClear: () -> Unit) {
-    val prompts = if (chinese) chinesePrompts else japanesePrompts
-    var index by rememberSaveable(chinese) { mutableIntStateOf(0) }
+fun PracticeCard(primary: Int, typed: String, colors: AppColors, onClear: () -> Unit) {
+    val prompts = when (primary) {
+        0 -> chinesePrompts
+        2 -> koreanPrompts
+        else -> japanesePrompts
+    }
+    var index by rememberSaveable(primary) { mutableIntStateOf(0) }
     val prompt = prompts[index % prompts.size]
     val normalizedTyped = typed.trim()
-    val matched = normalizedTyped.contains(prompt.target)
     val prefixMatched = commonPrefixCount(normalizedTyped, prompt.target)
+    val matched = prefixMatched == prompt.target.length
+    val context = LocalContext.current
+    val records = remember { context.getSharedPreferences("practice", Context.MODE_PRIVATE) }
+    var start by rememberSaveable(primary, index) { mutableStateOf<Long?>(null) }
+    var result by remember(primary, index) { mutableStateOf<PracticeResult?>(null) }
+    androidx.compose.runtime.LaunchedEffect(primary, index, typed) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        when {
+            typed.isEmpty() -> { start = null; result = null }
+            result != null -> Unit
+            !matched && start == null -> start = now
+            matched -> {
+                val elapsed = now - (start ?: now)
+                val key = "best.$primary"
+                start = null
+                result = practiceResult(prompt.target.length, elapsed, records.getInt(key, 0))
+                result?.let { score -> if (score.speed > score.best) records.edit { putInt(key, score.speed) } }
+            }
+        }
+    }
+    val mismatch = prefixMatched < normalizedTyped.length && !(primary == 2 &&
+        prefixMatched + 1 == normalizedTyped.length && prefixMatched < prompt.target.length &&
+        java.text.Normalizer.normalize(prompt.target[prefixMatched].toString(), java.text.Normalizer.Form.NFD)
+            .startsWith(java.text.Normalizer.normalize(normalizedTyped.last().toString(), java.text.Normalizer.Form.NFD)))
+    val progress = if (!matched && mismatch) trFmt("在第 %d 个字检查输入", prefixMatched + 1)
+        else trFmt("已输入 %d / %d", prefixMatched, prompt.target.length)
 
     Column(
         Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp))
             .background(colors.card).padding(16.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("跟打练习"), color = colors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(tr("跟打练习") + "  " + (index % prompts.size + 1) + "/" + prompts.size, color = colors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (matched) {
                 Text(tr("✓ 已完成"), color = Color(0xFF34C759), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(10.dp))
@@ -77,14 +128,42 @@ fun PracticeCard(chinese: Boolean, typed: String, colors: AppColors, onClear: ()
                 modifier = Modifier.clickable { index = (index + 1) % prompts.size; onClear() }.padding(4.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth()) {
-            val donePart = prompt.target.take(if (matched) prompt.target.length else prefixMatched)
-            val restPart = prompt.target.drop(donePart.length)
-            Text(donePart, color = Color(0xFF34C759), fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Text(restPart, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        val target = androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = colors.tint,
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+            append(prompt.target.take(prefixMatched))
+            pop()
+            append(prompt.target.drop(prefixMatched))
         }
-        Text(tr(prompt.hint), color = colors.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(target, color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text(prompt.hint, color = colors.secondary, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            modifier = Modifier.padding(vertical = 8.dp))
+        val progressTitle = tr("练习进度")
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { prefixMatched.toFloat() / prompt.target.length },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = progressTitle },
+            color = colors.tint, trackColor = colors.fill)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(progress, color = colors.secondary, fontSize = 13.sp,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            if (typed.isNotEmpty()) Text(tr("重试"), color = colors.tint,
+                modifier = Modifier.clickable(onClick = onClear).padding(6.dp))
+        }
+        result?.let { score ->
+            val speedLabel = trFmt("每分钟 %d 字", score.speed)
+            Text(score.speed.toString() + " " + tr("字/分"), color = colors.tint, fontSize = 26.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics { contentDescription = speedLabel })
+            Text(trFmt("用时 %s 秒", "%.1f".format(score.elapsed / 1000.0)) + " · " +
+                if (score.speed > score.best) tr("新纪录！") else trFmt("最好成绩：每分钟 %d 字", score.best),
+                color = colors.secondary, fontSize = 14.sp)
+        }
     }
+}
+
+internal data class PracticeResult(val elapsed: Long, val speed: Int, val best: Int)
+internal fun practiceResult(length: Int, elapsed: Long, best: Int): PracticeResult? {
+    if (length <= 0 || elapsed < 1000) return null
+    return PracticeResult(elapsed, (length * 60000.0 / elapsed).roundToInt(), best)
 }
 
 private fun commonPrefixCount(a: String, b: String): Int {
@@ -154,34 +233,47 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
     var status by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val ok = runCatching {
-            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(prefs.exportBackupJson()) }
-            true
-        }.getOrDefault(false)
-        status = if (ok) "已导出设置备份" else "导出失败，请检查存储权限"
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    fun process(uri: Uri?, export: Boolean) {
+        if (uri == null || busy) return
+        busy = true
+        startLearningStore(context) { error ->
+            scope.launch {
+                val ok = error == null && withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (export) {
+                            val raw = PortableSettings.export(prefs)
+                            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(raw) }
+                            true
+                        } else {
+                            val raw = requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                                it.readBounded(PortableSettings.LIMIT).decodeToString()
+                            }
+                            prefs.importBackupJson(raw)
+                        }
+                    }.getOrDefault(false)
+                }
+                busy = false
+                status = if (export) {
+                    if (ok) "已导出设置备份" else "导出失败，请检查存储权限"
+                } else if (ok) "已恢复设置，重新打开键盘生效" else "导入失败：文件格式不受支持"
+            }
+        }
     }
-
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val ok = runCatching {
-            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return@runCatching false
-            prefs.importBackupJson(raw)
-        }.getOrDefault(false)
-        status = if (ok) "已恢复设置，重新打开键盘生效" else "导入失败：文件格式不受支持"
-    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { process(it, true) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { process(it, false) }
 
     SectionTitle("备份与恢复", colors)
     Group(colors) {
-        SettingRow("导出设置备份", colors, "将输入法、布局、手感与表情肤色设置导出为 JSON 文件", onClick = {
-            exportLauncher.launch("vime-android-settings.json")
+        SettingRow("导出设置备份", colors, "导出键盘设置和中日用户词典", onClick = {
+            if (!busy) exportLauncher.launch("Vime.vimebackup")
         }) {
             Text(tr("导出"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         RowDivider(colors)
-        SettingRow("从备份恢复设置", colors, "读取之前导出的 JSON 文件并覆盖当前设置", onClick = {
-            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        SettingRow("从备份恢复设置", colors, "读取 .vimebackup 或旧版 Android JSON，合并用户词典", onClick = {
+            if (!busy) importLauncher.launch(arrayOf("*/*"))
         }) {
             Text(tr("导入"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -193,8 +285,9 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
         SettingRow(
             if (confirmReset) "再次点击确认恢复默认设置" else "恢复默认设置",
             colors,
-            subtitle = "重置全部键盘与偏好设置，不删除已学习的词库",
+            subtitle = "重置键盘设置并清空剪贴板历史（含固定项），保留已学习的词库",
             onClick = {
+                if (busy) return@SettingRow
                 if (confirmReset) {
                     prefs.resetToDefaults()
                     confirmReset = false
@@ -207,48 +300,10 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
             Text(tr(if (confirmReset) "确认重置" else "重置"), color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
-    Footnote("备份文件仅包含设置项，不包含输入的文字、学习词库或剪贴板记录。", colors)
+    Footnote("备份不含学习记录、剪贴板、字体和皮肤。请妥善保管含用户词典的文件。", colors)
 }
 
 /** Local learning & calibration reset controls inside PrivacyPage (UIAlignmentPlan 4.7). */
-@Composable
-fun LearningDataSection(colors: AppColors) {
-    val context = LocalContext.current
-    var notice by remember { mutableStateOf<String?>(null) }
-    var confirmClear by remember { mutableStateOf(false) }
-
-    SectionTitle("本机学习数据", colors)
-    Group(colors) {
-        SettingRow(
-            if (confirmClear) "再次点击确认清除本机学习与校准数据" else "清除本机学习与校准数据",
-            colors,
-            subtitle = "清除中/日文用户学习词频与按键触控偏移统计，重新打开键盘生效",
-            onClick = {
-                if (confirmClear) {
-                    clearLocalLearningFiles(context)
-                    confirmClear = false
-                    notice = "已清除本机学习与按键校准数据"
-                } else {
-                    confirmClear = true
-                }
-            },
-        ) {
-            Text(tr(if (confirmClear) "确认清除" else "清除"), color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-    notice?.let { Footnote(it, colors) }
-}
-
-private fun clearLocalLearningFiles(context: Context) {
-    val vimeDir = File(context.filesDir, "vime")
-    listOf(
-        File(vimeDir, "container/Vime/Rime"),
-        File(vimeDir, "container/Vime/RimePending"),
-        File(vimeDir, "container/Vime/JapaneseMemory"),
-        File(vimeDir, "share/Vime/RimeApp"),
-    ).forEach { dir -> runCatching { if (dir.exists()) dir.deleteRecursively() } }
-}
-
 /** Full privacy policy page aligned with iOS PrivacyPolicyView (UIAlignmentPlan 4.11). */
 @Composable
 fun PrivacyPolicyPage(colors: AppColors) {

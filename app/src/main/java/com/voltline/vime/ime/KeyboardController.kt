@@ -168,7 +168,26 @@ class KeyboardController(private val service: InputMethodService) {
     /** Lightweight in-keyboard notice banner (iOS KeyboardView+Notice). */
     var notice by mutableStateOf<String?>(null); private set
     private val endNotice = Runnable { notice = null }
-    private var lastEnglishSpaceAt = 0L
+    internal var editorField by mutableStateOf(EditorField(null)); private set
+    private var active = false
+    private var stopped = false
+    private val engineListener: (String) -> Unit = { if (active && !stopped) apply(it) }
+    private var temporaryEnglish = false
+    private val pairs = SymbolPairs()
+    internal val assistance = TypingAssistance(service, main, prefs) {
+        discardLineUndo()
+        command("dismissSuggestions")
+        updateLeftContext(ownDeletion = true)
+        updateEnglishAutoShift()
+    }
+
+    private fun refreshAssistance() {
+        val allowed = ready && active && editorField.assists && !composing && glideCommit == null
+        assistance.refresh(
+            english = allowed && panel == Panel.Keyboard && state.english && !state.suppressEnglish && prefs.englishCompletion,
+            numbers = allowed && panel == Panel.Numbers,
+        )
+    }
     private var deletedAt = -1
     /** The field's return action ("发送", "搜索"…), or null for a new line. */
     var returnAction by mutableStateOf<String?>(null); private set
@@ -183,7 +202,7 @@ class KeyboardController(private val service: InputMethodService) {
     /** 2-beolsik jamo on the QWERTY letters. */
     val koreanLetters: Boolean get() = typing == "korean" && !prefs.koreanTenKey
     /** Shift's other use: 쌍자음 in Korean, capitals elsewhere. */
-    val shiftTypesCapitals: Boolean get() = language != InputLanguage.Japanese
+    val shiftTypesCapitals: Boolean get() = typing != "japanese"
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { recordClip(offer = true) }
     private val expireOffer = Runnable { clipboardOffer = null }
@@ -194,23 +213,43 @@ class KeyboardController(private val service: InputMethodService) {
             val resources = runCatching { EngineData.install(service) }.getOrNull()
             // The engine runs on the main thread, as Vime's sessions do on iOS.
             main.post {
+                if (stopped) return@post
                 val ok = resources != null && runCatching {
-                    NativeEngine.listener = { apply(it) }
+                    NativeEngine.listener = engineListener
                     NativeEngine.start(File(service.filesDir, "vime").path, resources.path,
                         File(service.cacheDir, "vime").path)
                 }.getOrDefault(false)
                 ready = ok; failed = !ok
                 if (ok) {
+                    syncFieldPrivacy()
                     apply(NativeEngine.setMode(language.code, if (language == InputLanguage.Chinese) layout.code else 0))
                     pushPreferences()
                     apply(NativeEngine.startInput())
+                    adaptToField()
+                    refreshSelection()
                     refreshKeyInfo()
+                    updateLeftContext()
+                    updateEnglishAutoShift()
                 }
             }
         }
     }
 
+    private fun syncFieldPrivacy() {
+        if (ready) NativeEngine.call("privateInput", if (editorField.privateInput) 1 else 0, "")
+    }
+
+    fun trimMemory() {
+        if (ready) NativeEngine.call("handleMemoryPressure", 0, "")
+    }
+
     fun stop() {
+        stopped = true
+        clearSelection()
+        originalSelection = null
+        if (ready && NativeEngine.listener === engineListener) NativeEngine.listener = null
+        active = false
+        assistance.reset()
         (service.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.removePrimaryClipChangedListener(clipListener)
         clipboard.close()
     }
@@ -237,8 +276,44 @@ class KeyboardController(private val service: InputMethodService) {
     fun cheonjiinPunctuation() = command("cheonjiinPunctuation")
     fun cheonjiinNext() = command("cheonjiinNext")
 
-    fun type(text: String) = call { NativeEngine.type(text) } ?: commit(text)
-    fun literal(text: String) = call { NativeEngine.insertLiteral(text) } ?: commit(text)
+    fun type(text: String) {
+        if (editorField.password) commit(text) else call { NativeEngine.type(text) } ?: commit(text)
+    }
+
+    fun literal(text: String) {
+        if (editorField.password) { commit(text); return }
+        val closing = SymbolPairs.closingFor(text)
+        if (ready && prefs.autoPairBrackets && editorField.assists && (closing != null || pairs.active)) {
+            if (closing != null && composing) apply(NativeEngine.confirm())
+            val connection = service.currentInputConnection
+            val context = if (!composing) connection?.typingContext() else null
+            if (connection != null && context != null) {
+                if (closing != null) {
+                    // A zero cursor position leaves the caret just before the closing mark.
+                    connection.beginBatchEdit()
+                    try {
+                        call { NativeEngine.insertLiteral(text) }
+                        if (connection.commitText(closing, 0)) pairs.remember(context.before, text)
+                    } finally {
+                        connection.endBatchEdit()
+                    }
+                    updateLeftContext()
+                    return
+                }
+                if (pairs.matches(context, text)) {
+                    pairs.pop()
+                    moveCursor(1, 0)
+                    return
+                }
+            }
+        }
+        call { NativeEngine.insertLiteral(text) } ?: commit(text)
+    }
+
+    fun insertEmoji(value: String) {
+        literal(value)
+        if (!editorField.privateInput) prefs.recordEmoji(value)
+    }
 
     // Hit correction and touch calibration (iOS's KeyboardView+HitCorrection).
 
@@ -246,15 +321,16 @@ class KeyboardController(private val service: InputMethodService) {
         .put("x", rect.left.toDouble()).put("y", rect.top.toDouble()).put("w", rect.width.toDouble()).put("h", rect.height.toDouble())
 
     private val landscape get() = service.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    private val prolongedRow get() = language == InputLanguage.Japanese && !state.english
+    val prolongedRow get() = prefs.prolongedKey && state.prolonged != null
 
     fun resolveLetter(overlay: KeyOverlay, letter: Char, point: androidx.compose.ui.geometry.Offset, iki: Long?): LetterHit? {
-        if (!ready || panel != Panel.Keyboard) return null
+        if (!ready || editorField.privateInput || panel != Panel.Keyboard) return null
         val keys = org.json.JSONArray()
         for ((key, slot) in overlay.letters) keys.put(letterRect(slot.rect).put("l", key.toString()))
         val input = org.json.JSONObject()
             .put("x", point.x.toDouble()).put("y", point.y.toDouble()).put("touched", letter.toString())
-            .put("iki", iki ?: -1).put("prior", !capsLocked && !shifted)
+            .put("iki", iki ?: -1).put("prior", !capsLocked && !(shifted && shiftTypesCapitals) && (!state.english || editorField.assists))
+            .put("held", overlay.heldLetters)
             .put("landscape", landscape).put("prolonged", prolongedRow).put("keys", keys)
         val out = runCatching { org.json.JSONObject(NativeEngine.call("resolveLetterTap", 0, input.toString())) }.getOrNull() ?: return null
         val resolved = out.optString("letter").firstOrNull() ?: return null
@@ -265,7 +341,7 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     fun letterTapDone(hit: LetterHit, point: androidx.compose.ui.geometry.Offset) {
-        if (!ready) return
+        if (!ready || editorField.privateInput) return
         val input = org.json.JSONObject()
             .put("letter", hit.letter.toString()).put("raw", hit.raw.toString())
             .put("x", point.x.toDouble()).put("y", point.y.toDouble())
@@ -325,16 +401,30 @@ class KeyboardController(private val service: InputMethodService) {
     fun toggleSettings() = open(if (panel == Panel.Settings) Panel.Keyboard else Panel.Settings)
     fun select(index: Int) { call { NativeEngine.select(index) } }
     fun chooseSyllable(syllable: String) {
+        if (state.stale || syllable !in state.syllables) return
+        if (panel == Panel.Candidates && syllable == state.syllable) return
         call { NativeEngine.chooseSyllable(syllable) }
-        if (panel == Panel.Candidates) loadExpanded()
     }
     fun backspace() {
+        if (state.english && !composing && editorField.assists && assistance.undo()) return
+        assistance.reset()
+        if (!composing && pairs.active && editorField.assists) {
+            val connection = service.currentInputConnection
+            val context = connection?.typingContext()
+            if (context != null && pairs.matches(context) && connection.deleteSurroundingText(1, 1)) {
+                pairs.pop()
+                command("dismissSuggestions")
+                updateLeftContext(ownDeletion = true)
+                return
+            }
+        }
         if (glideCommit != null && deleteGlideWord()) return
         call { NativeEngine.backspace() } ?: service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
     }
 
     /** ⌫ held past 1.2 s: two letters of a composition, else a word. */
     fun deleteWordBackward() {
+        if (editorField.password) { backspace(); return }
         if (composing) { backspace(); if (composing) backspace(); return }
         val connection = service.currentInputConnection ?: return
         val length = WordDeletion.length(connection.getTextBeforeCursor(200, 0)?.toString().orEmpty())
@@ -348,7 +438,7 @@ class KeyboardController(private val service: InputMethodService) {
     fun moveCursor(x: Int, y: Int) {
         if (ready && composing) apply(NativeEngine.confirm())
         // Sideways steps set the caret directly: key events sent in a burst can be dropped.
-        val extracted = if (x != 0) service.currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) else null
+        val extracted = if (x != 0 && !editorField.password) service.currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) else null
         // The extracted text can lag the field (a commit still on its way), so
         // its selection may sit outside it; the caret is clamped, and an
         // unknown selection falls back to arrow keys.
@@ -378,23 +468,9 @@ class KeyboardController(private val service: InputMethodService) {
     fun insertLineBreak() { if (ready && composing) apply(NativeEngine.confirm()); commit("\n") }
     fun space() {
         if (glideCommit != null && consumeSpaceAfterGlide()) return
-        if (language == InputLanguage.Japanese && shifted) { shifted = false; command("spaceAlternate"); return }
-        if (state.english && !composing && prefs.englishDoubleSpacePeriod) {
-            val now = System.currentTimeMillis()
-            val connection = service.currentInputConnection
-            val before = connection?.getTextBeforeCursor(2, 0)?.toString().orEmpty()
-            if (now - lastEnglishSpaceAt in 1..350 && before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
-                lastEnglishSpaceAt = 0L
-                connection?.deleteSurroundingText(1, 0)
-                commit(". ")
-                updateLeftContext(ownDeletion = false)
-                updateEnglishAutoShift()
-                return
-            }
-            lastEnglishSpaceAt = now
-        } else {
-            lastEnglishSpaceAt = 0L
-        }
+        if (typing == "japanese" && !composing && shifted) { shifted = false; command("spaceAlternate"); return }
+        if (ready && state.english && !composing && editorField.assists &&
+            (prefs.englishDoubleSpacePeriod || prefs.englishContractions) && assistance.space()) return
         call { NativeEngine.space() } ?: commit(" ")
         updateEnglishAutoShift()
     }
@@ -409,6 +485,7 @@ class KeyboardController(private val service: InputMethodService) {
     /** ⌫ swiped up: clears what is being typed, or else the text from the
      *  line's start to the caret, and the suggestions with it. */
     fun deleteLine() {
+        if (editorField.password) return
         if (ready) NativeEngine.call("calibrationBackspace", 1, "")
         // With a composition the swipe takes only the composition, as on iOS.
         if (composing) { command("clearComposition"); command("dismissSuggestions"); return }
@@ -436,9 +513,65 @@ class KeyboardController(private val service: InputMethodService) {
 
     private fun discardLineUndo() { deletedLine = null; deletedAt = -1 }
 
-    /** The field moved the caret: an undo would land elsewhere, and left context
-     *  (plus sent-message detection) must follow the new caret position. */
+    /** A selection can change while the offline reading is being looked up. */
+    var selectedForConversion by mutableStateOf<String?>(null); private set
+    var originalSelection by mutableStateOf<String?>(null); private set
+    private var selectionRequest: java.util.concurrent.Future<*>? = null
+    private var selectionGeneration = 0L
+    private var selectionArgs: String? = null
+
+    private fun clearSelection() {
+        selectionRequest?.cancel(false)
+        selectionRequest = null
+        selectionGeneration++
+        selectedForConversion = null
+        selectionArgs = null
+    }
+
+    private fun selectedText(): String? {
+        if (!active || !ready || composing || !editorField.assists || panel != Panel.Keyboard ||
+            state.language !in listOf("japanese", "chinese")) return null
+        return service.currentInputConnection?.getSelectedText(0)?.toString()?.takeIf { it.length in 1..60 }
+    }
+
+    private fun refreshSelection() {
+        clearSelection()
+        val text = selectedText() ?: return
+        val generation = selectionGeneration
+        selectionRequest = SelectionReading.request(text, state.language == "japanese") { args ->
+            if (generation != selectionGeneration || selectedText() != text) return@request
+            if (JSONObject(NativeEngine.call("selectionReading", 0, args)).has("reading")) {
+                selectionArgs = args
+                selectedForConversion = text
+            }
+        }
+    }
+
+    fun convertSelection() {
+        val args = selectionArgs ?: return
+        val original = selectedForConversion ?: return
+        clearSelection()
+        if (selectedText() != original) return
+        val result = NativeEngine.call("selectionReading", 1, args)
+        if (result == "{}") return
+        originalSelection = original
+        apply(result)
+    }
+
+    fun restoreSelection() {
+        val original = originalSelection ?: return
+        val connection = service.currentInputConnection ?: return
+        if (!composing || !connection.getSelectedText(0).isNullOrEmpty() ||
+            connection.getTextBeforeCursor(state.preedit.length, 0)?.toString() != state.preedit) return
+        if (panel == Panel.Candidates) close()
+        apply(NativeEngine.call("restoreSelection", 0, original))
+    }
+
     fun selectionChanged(start: Int, end: Int) {
+        if (!active) return
+        if (start != end && start >= 0 && end >= 0 && kotlin.math.abs(start - end) <= 60) refreshSelection()
+        else clearSelection()
+        if (start != end) assistance.reset() else assistance.caretChanged()
         if (glideCommit != null && !applyingGlide && activeGlideCommit() == null) glideCommit = null
         if (deletedLine != null && (start != end || start != deletedAt)) discardLineUndo()
         updateLeftContext(ownDeletion = false)
@@ -461,13 +594,8 @@ class KeyboardController(private val service: InputMethodService) {
      *  sideways caret swipe on those keys is off then. Not in email or web
      *  address fields: a glided word brings its own spaces, which break an
      *  address ("john @", "apple. "). */
-    val glideTypingActive: Boolean get() {
-        if (!prefs.glideTyping || !state.english || panel != Panel.Keyboard) return false
-        val variation = (service.currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_MASK_VARIATION
-        return variation != android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            && variation != android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
-            && variation != android.text.InputType.TYPE_TEXT_VARIATION_URI
-    }
+    val glideTypingActive: Boolean get() =
+        prefs.glideTyping && state.english && panel == Panel.Keyboard && editorField.assists
 
     /** The finger lifted: the letters' centres and the path, in dp (iOS
      *  points), go to the classifier; the best word goes in with its spaces. */
@@ -583,7 +711,14 @@ class KeyboardController(private val service: InputMethodService) {
 
     fun reconvert() = command("reconvertCommit")
     fun dismissSuggestions() = command("dismissSuggestions")
-    fun togglePrimaryVariant() = command("togglePrimaryVariant")
+    fun togglePrimaryVariant() {
+        command("togglePrimaryVariant")
+        if (ready && typing == "chinese") {
+            if (layout.traditionalByDefault) prefs.traditionalChineseTraditionalLayouts = state.traditional
+            else prefs.traditionalChinese = state.traditional
+            pushPreferences()
+        }
+    }
 
     /** Shift: a tap toggles, a second tap within 0.45 s locks capitals, as on iOS. */
     private var lastShift = 0L
@@ -597,7 +732,11 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     /** 中/A: English inside the current language and back. */
-    fun toggleEnglish() = command("toggleEnglish")
+    fun toggleEnglish() {
+        if (editorField.password) return
+        temporaryEnglish = false
+        command("toggleEnglish")
+    }
 
     /** The other languages turned on, which a swipe up on the language key
      *  switches to (KeyboardView.quickSwitchLanguages): with three on, up-left
@@ -608,10 +747,12 @@ class KeyboardController(private val service: InputMethodService) {
 
     fun chooseLanguage(value: InputLanguage) {
         if (language == value || value !in prefs.enabledLanguages) return
+        if (editorField.password) return
+        restoreFieldLanguage()
         language = value; modeChanged()
     }
     fun setChineseLayout(value: ChineseLayout) { if (layout != value) { layout = value; modeChanged() } }
-    fun setKoreanTenKey(value: Boolean) { prefs.koreanTenKey = value }
+    fun setKoreanTenKey(value: Boolean) { prefs.koreanTenKey = value; pushPreferences() }
     fun setKanaLayout(value: Boolean) { prefs.kanaLayout = value }
     fun setLiveConversion(value: Boolean) { prefs.liveConversion = value; pushPreferences() }
 
@@ -632,16 +773,24 @@ class KeyboardController(private val service: InputMethodService) {
         when (next) {
             Panel.Candidates -> {
                 if (!ready) return
-                NativeEngine.call("setExpanded", 1, "")
-                loadExpanded()
+                // Increasing Rime's candidate limit queues work. Publish its stale
+                // state before the first tap so the column cannot select old input.
+                apply(NativeEngine.call("setExpanded", 1, ""))
+                if (state.stale) expanded = emptyList() else loadExpanded()
             }
             Panel.Symbols, Panel.Emoji, Panel.EmojiSearch, Panel.Numbers -> loadCatalogs()
-            Panel.Clipboard -> { recordClip(); clipboardEntries = clipboard.entries() }
+            Panel.Clipboard -> {
+                recordClip()
+                clipboardEntries = if (prefs.clipboardHistory && !editorField.privateInput) clipboard.entries() else emptyList()
+            }
             else -> {}
         }
-        if (next == Panel.EmojiSearch) { emojiQuery = ""; emojiResults = emptyList() }
+        if (next == Panel.EmojiSearch) { emojiQuery = ""; searchEmoji() }
         if (next == Panel.Numbers && panel != Panel.Numbers) numberSymbols = false
         panel = next
+        if (next == Panel.Keyboard) refreshSelection() else clearSelection()
+        assistance.reset()
+        refreshAssistance()
     }
 
     fun close() = open(Panel.Keyboard)
@@ -650,9 +799,19 @@ class KeyboardController(private val service: InputMethodService) {
     var numberSymbols by mutableStateOf(false); private set
     fun toggleNumberSymbols() { numberSymbols = !numberSymbols }
 
-    /** A number-page key: digits join a composition (a pinyin number, a
-     *  romaji numeral); anything else goes in as typed. */
-    fun numberKey(value: String) = if (composing && value.all { it.isDigit() }) type(value) else literal(value)
+    fun numberKey(value: String) {
+        val digits = value.isNotEmpty() && value.all { it in '0'..'9' }
+        val convert = state.convertsNumbers && prefs.japaneseNumberForms && editorField.assists
+        val numeric = state.preedit.isNotEmpty() && state.preedit.all { it in "0123456789０１２３４５６７８９.．" }
+        if ((digits && (convert || (composing && !state.convertsNumbers))) ||
+            (composing && !numeric && value in state.compositionSymbols)) type(value) else literal(value)
+    }
+
+    fun chooseNumberForm(form: String) {
+        if (!composing || form !in state.numberForms) return
+        command("clearComposition")
+        literal(form)
+    }
 
     fun selectExpanded(index: Int) { call { NativeEngine.call("selectExpanded", index, "") } }
 
@@ -663,11 +822,14 @@ class KeyboardController(private val service: InputMethodService) {
         if (ready) expanded = parseCandidates(NativeEngine.call("expandedCandidates", 300, ""))
     }
 
-    fun emojiType(letter: String) { emojiQuery += letter; searchEmoji() }
+    fun emojiType(letter: String) { emojiQuery = (emojiQuery + letter).take(64); searchEmoji() }
     fun emojiBackspace() { if (emojiQuery.isNotEmpty()) { emojiQuery = emojiQuery.dropLast(1); searchEmoji() } }
     private fun searchEmoji() {
-        emojiResults = if (emojiQuery.isEmpty() || !ready) emptyList()
-        else JSONObject(NativeEngine.call("emojiSearch", 0, emojiQuery)).optJSONArray("results").strings()
+        emojiResults = if (!ready) emptyList()
+        else if (emojiQuery.isEmpty()) {
+            if (editorField.privateInput) emptyList() else prefs.emojiRecents.filter(GlyphSupport::canDisplayCluster)
+        } else JSONObject(NativeEngine.call("emojiSearch", 0, emojiQuery)).optJSONArray("results").strings()
+            .map { prefs.emojiTones[it] ?: it }
             .filter(GlyphSupport::canDisplayCluster)
     }
 
@@ -702,6 +864,11 @@ class KeyboardController(private val service: InputMethodService) {
         service.startActivity(intent)
     }
 
+    fun tabletSymbol(value: String) {
+        if (!capsLocked) shifted = false
+        if (value.singleOrNull()?.isDigit() == true) numberKey(value) else literal(value)
+    }
+
     fun hideKeyboard() { service.requestHideSelf(0) }
 
     // Text editing panel
@@ -714,6 +881,7 @@ class KeyboardController(private val service: InputMethodService) {
     /** 行首, 行尾, 前一词, 后一词: steps planned on the text around the caret,
      *  as KeyboardEditCommands does; a selection collapses to its right edge. */
     fun editStep(action: EditStep) {
+        if (editorField.password) return
         if (composing) apply(NativeEngine.confirm())
         val connection = service.currentInputConnection ?: return
         val extracted = connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
@@ -771,14 +939,47 @@ class KeyboardController(private val service: InputMethodService) {
 
     // Fields
 
+    private fun adaptToField() {
+        if (!active || !ready) return
+        if ((editorField.address || editorField.password) && !state.english) {
+            command("toggleEnglish")
+            temporaryEnglish = state.english
+        }
+        if (editorField.numeric) open(Panel.Numbers)
+    }
+
+    private fun restoreFieldLanguage() {
+        if (temporaryEnglish && ready && state.english) command("toggleEnglish")
+        temporaryEnglish = false
+    }
+
     /** A new field, or the keyboard shown again. */
-    fun startInput() {
+    fun startInput(restarting: Boolean) {
+        pairs.clear()
+        clearSelection()
+        val nextField = EditorField(service.currentInputEditorInfo)
+        if (restarting && active && editorField == nextField) {
+            refreshSelection()
+            assistance.reset()
+            updateLeftContext()
+            return
+        }
+        restoreFieldLanguage()
+        active = true
+        assistance.reset()
+        originalSelection = null
+        editorField = nextField
+        syncFieldPrivacy()
         service.currentInputConnection?.finishComposingText()
         // What the app changed since the keyboard last showed.
         prefs.reload()
+        if (editorField.privateInput || !prefs.clipboardHistory) {
+            consumeOffer()
+            clipboardEntries = emptyList()
+        }
         val wantedLanguage = prefs.openingLanguage
         val wantedLayout = ChineseLayout.of(prefs.layout)
-        if (wantedLanguage != language || wantedLayout != layout) { language = wantedLanguage; layout = wantedLayout; modeChanged() }
+        if (wantedLanguage != language || wantedLayout != layout) { language = wantedLanguage; layout = wantedLayout; modeChanged(persist = false) }
         pushPreferences()
         // The 双拼 scheme may have changed in the app.
         refreshKeyInfo()
@@ -788,19 +989,35 @@ class KeyboardController(private val service: InputMethodService) {
         glideCommit = null
         returnAction = actionTitle(service.currentInputEditorInfo)
         if (ready) apply(NativeEngine.startInput()) else state = EngineState.empty
+        catalogs = null
+        adaptToField()
+        refreshSelection()
         updateLeftContext()
         updateEnglishAutoShift()
     }
 
     /** The keyboard hides: keep what is composed as typed. */
     fun finishInput() {
+        clearSelection()
+        originalSelection = null
+        pairs.clear()
+        active = false
+        assistance.reset()
         if (ready && composing) apply(NativeEngine.confirm())
         service.currentInputConnection?.finishComposingText()
-        if (ready) NativeEngine.call("flushCalibration", 0, "")
+        restoreFieldLanguage()
+        if (ready) {
+            NativeEngine.call("flushCalibration", 0, "")
+            NativeEngine.call("releaseInactiveResources", 0, "")
+        }
     }
 
-    private fun modeChanged() {
-        prefs.language = language.code; prefs.layout = layout.code
+    private fun modeChanged(persist: Boolean = true) {
+        assistance.reset()
+        if (persist) {
+            prefs.language = language.code
+            prefs.layout = layout.code
+        }
         catalogs = null
         shifted = false; capsLocked = false
         if (ready) { apply(NativeEngine.setMode(language.code, if (language == InputLanguage.Chinese) layout.code else 0)); refreshKeyInfo() }
@@ -808,10 +1025,9 @@ class KeyboardController(private val service: InputMethodService) {
 
     private fun refreshKeyInfo() {
         if (!ready) return
-        val info = JSONObject(NativeEngine.call("keyInfo", 0, ""))
-        val baseSwipes = info.optJSONObject("swipes").stringMap()
-        val overrides = prefs.customSwipeSymbols
-        swipes = if (overrides.isEmpty()) baseSwipes else baseSwipes + overrides
+        val options = JSONObject().put("swipes", JSONObject(prefs.customSwipeSymbols)).put("address", editorField.address)
+        val info = JSONObject(NativeEngine.call("keyInfo", 0, options.toString()))
+        swipes = info.optJSONObject("swipes").stringMap()
         holds = info.optJSONObject("holds").listMap()
         layoutKeys = LayoutKeys.parse(info.optJSONObject("keys"))
     }
@@ -838,7 +1054,7 @@ class KeyboardController(private val service: InputMethodService) {
     private fun commit(text: String) { discardLineUndo(); service.currentInputConnection?.commitText(text, 1) }
 
     private fun recordClip(offer: Boolean = false) {
-        if (!prefs.clipboardHistory) return
+        if (!active || !prefs.clipboardHistory || editorField.privateInput) return
         val manager = service.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         // Copies a password manager marks sensitive are neither offered nor
         // kept, as iOS skips concealed pasteboard types.
@@ -861,6 +1077,8 @@ class KeyboardController(private val service: InputMethodService) {
         // Anything else typed ends the glide's after-effects.
         if (!applyingGlide && (next.edits.isNotEmpty() || next.composing)) glideCommit = null
         if (next.edits.isNotEmpty() || next.composing) discardLineUndo()
+        if (next.composing || next.language != state.language ||
+            next.edits.any { it !is Edit.Insert || it.text != " " }) assistance.reset()
         val connection = service.currentInputConnection
         connection?.beginBatchEdit()
         // Commits replace the marked text; a composition that ends without one is dropped.
@@ -884,9 +1102,13 @@ class KeyboardController(private val service: InputMethodService) {
         val languageChanged = next.language != state.language
         // A new list invalidates the long-press bubble, as iOS's token generation does.
         if (next.candidates != state.candidates) forgetPrompt = null
+        if (next.composing || next.edits.isNotEmpty() || languageChanged) clearSelection()
+        if (!next.composing || languageChanged || next.edits.isNotEmpty()) originalSelection = null
         state = next
         if (languageChanged) {
             refreshKeyInfo(); shifted = false; capsLocked = false
+            catalogs = null
+            refreshSelection()
             languageFlash = when (next.language) {
                 "japanese" -> "日本語"
                 "english" -> "English"
@@ -902,26 +1124,33 @@ class KeyboardController(private val service: InputMethodService) {
             updateLeftContext(ownDeletion = ownDeletion)
             updateEnglishAutoShift()
         }
+        if (languageChanged) updateEnglishAutoShift()
+        if (next.edits.isEmpty() && (languageChanged || next.composing || next.suppressEnglish)) refreshAssistance()
         // The grid follows candidates the engine publishes later (after 缩短, say).
         if (panel == Panel.Candidates) {
-            if (next.composing) loadExpanded() else { NativeEngine.call("setExpanded", 0, ""); panel = Panel.Keyboard }
+            if (!next.composing) {
+                NativeEngine.call("setExpanded", 0, "")
+                panel = Panel.Keyboard
+            } else if (!next.stale) loadExpanded()
         }
     }
 
     /** Auto-shifts at sentence start in English mode when enabled. */
     private fun updateEnglishAutoShift() {
-        if (!state.english || !prefs.englishAutoCapitalize || capsLocked || composing) return
-        val before = service.currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty()
-        val atSentenceStart = before.isEmpty() ||
-            before.endsWith("\n") ||
-            before.endsWith(". ") || before.endsWith("! ") || before.endsWith("? ")
-        if (atSentenceStart) shifted = true
+        if (!active || !editorField.assists || !state.english || !prefs.englishAutoCapitalize || capsLocked || composing) return
+        val before = service.currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: return
+        shifted = editorField.capitalize(before)
     }
 
     /** The text around the caret, outside the composition, for ranking,
      *  next-word suggestions, and sent-message first-sentence context. */
     private fun updateLeftContext(ownDeletion: Boolean = false) {
-        if (!ready || composing) return
+        refreshAssistance()
+        if (!active || !ready || composing) return
+        if (editorField.privateInput) {
+            NativeEngine.setLeftContext("")
+            return
+        }
         val connection = service.currentInputConnection
         val before = connection?.getTextBeforeCursor(64, 0)?.toString() ?: ""
         val after = connection?.getTextAfterCursor(64, 0)?.toString() ?: ""

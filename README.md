@@ -10,15 +10,17 @@
 
 </div>
 
-Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端，一款完全离线的中日英输入法，目前仍在开发中。它和 iOS 版共用同一套输入引擎：iOS 键盘的 `Shared/` 代码（排序、纠错、学习、联想）交叉编译成 `libVimeEngine.so`，通过 JNI 供安卓键盘调用；中文输入基于 [librime](https://github.com/rime/librime)，假名汉字转换基于 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。键盘界面用 Jetpack Compose 编写，外观和手势以 iOS 版源码为准逐项对齐。转换、纠错、学习和联想都在本机完成，App 不申请网络权限。
+Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端，一款完全离线的中日英韩输入法，目前仍在开发中。它和 iOS 版共用同一套输入引擎：iOS 键盘的 `Shared/` 代码（排序、纠错、学习、联想）交叉编译成 `libVimeEngine.so`，通过 JNI 供安卓键盘调用；中文输入基于 [librime](https://github.com/rime/librime)，假名汉字转换基于 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。键盘界面用 Jetpack Compose 编写，外观和手势以 iOS 版源码为准逐项对齐。转换、纠错、学习和联想都在本机完成，App 不申请网络权限。
+
+**当前版本为 1.0 beta 1**（Android 9 及以上，arm64-v8a，`versionCode 2`）。
 
 ## 亮点
 
 ### 输入
 
-- **中文**：全拼和九宫格，支持整句输入、简拼和未打完音节的补全；九宫格主界面与展开候选左栏均列出可选音节，点选即可锁定拼音。
+- **中文**：全拼和九宫格，支持整句输入、简拼和未打完音节的补全；全拼和九宫格展开候选后，可在左栏切换首音节。九宫格主界面也可选音节，1 键按住向四周滑动时会预览当前标点。
 - **日语**：罗马字全键盘，或假名九宫格（点按あ段，上下左右滑动输入其他段），带 `↶` 回退、`゛゜小` 修饰和 `→` 结束连打键。
-- **英文直输与防误触**：点 `中 / A` 切换中英（带快打防误触判定），支持句首自动大写与双空格自动句号；上滑语言键在中文和日语之间切换。
+- **英文直输与防误触**：点 `中 / A` 切换中英（带快打防误触判定），支持离线补全、表情建议、空格补撇号与退格撤销、句首自动大写和双空格句号。上滑语言键切换已启用的语言。
 - **点击纠偏与触控校准**：26 键中/日文支持结合拼音/罗马字先验的邻键纠偏与逐键触控偏移校准，行为与 iOS 版一致。
 - **数字页与手势**：数字页可选九宫格或全键盘，数字左栏支持自定义符号；字母上滑输入符号，横滑按键或长按空格拖动可以移动光标。
 
@@ -33,7 +35,7 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 
 ### 效率工具与人体工学
 
-- **单手模式与键盘高度**：竖屏支持靠左/靠右单手模式与一键恢复全宽，键盘高度支持 85%–120% 连续调节（自动吸附 100%）。
+- **单手模式与键盘高度**：竖屏支持靠左/靠右单手模式与一键恢复全宽，键盘高度支持 85%–160% 连续调节（自动吸附 100%）。
 - **剪贴板历史**（默认关闭）：保留最近 24 小时复制的文字与手动固定的条目，只存在本机。
 - **文本编辑面板**：用方向键、跳词和行首行尾移动光标，支持粘贴与快捷删除。
 - **符号与表情面板**：分类符号、Emoji 和颜文字，自动记住每个表情上次选择的肤色。
@@ -42,18 +44,20 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 ### 主 App
 
 - 「试打」「定制」「设置」三个标签页，配备夜空视觉背景与五种界面语言（简体中文、繁體中文、日本語、English、한국어）。
-- **首启 4 步引导与跟打练习**：引导启用与切换键盘，内置中/日文交互式跟打练习卡片。
-- **进阶定制**：内置皮肤编辑器（支持 `.vimeskin` 导入导出与实时预览）、自定义 `.ttf`/`.otf` 字体、26 键上滑符号自定义与数字左栏符号编辑。
-- **词库、备份与隐私**：支持用户词典（增删与文本导入）、学习记录查看/忘记与清除、设置 JSON 备份/恢复以及完整隐私政策页。
+- **首启 4 步引导与跟打练习**：引导启用与切换键盘，内置中/日/韩文交互式跟打练习卡片。
+- **进阶定制**：定制页可拖动调整高度、修改键帽圆角、预览字体和键位。皮肤编辑器支持背景图、逐键图片、`.vimeskin` 导入导出与实时预览。支持自定义 `.ttf`/`.otf` 字体、26 键上滑符号自定义与数字左栏符号编辑。
+- **设置**　状态卡显示键盘、模型和词库状态。可直接切换下一词联想、按键声音和剪贴板读取。「学习与隐私」中可管理学习记录、词典及备份。
+- **词库、备份与隐私**：支持用户词典（增删与文本导入）、学习记录查看/忘记与清除、设置 `.vimebackup` 备份/恢复（含中日用户词典，可读取旧版 Android JSON）以及完整隐私政策页。
 
-## 尚未支持
+## 更多输入与设备支持
 
-- 双拼、五笔、注音、仓颉、速成、粤拼和韩语键盘布局（引擎已共享，详见 [docs/UIAlignmentPlan.md](docs/UIAlignmentPlan.md)）。
-- 英文滑行输入、横屏与平板专用布局、多套按键声音方案与振动风格。
+支持六种双拼、五笔、注音、仓颉、速成、粤拼、韩语两套式与天地人。英文可滑行输入。支持横屏、平板布局、按键音和振动预设。
+
+[功能对照与待验收项](docs/FunctionalParity.md)
 
 ## 安装与启用
 
-测试版安装包可在 Releases 或本地构建获取（见「开发」），需要 Android 9（API 28）或更高版本（arm64-v8a）。
+安装签名 APK 需要 Android 9（API 28）或更高版本及 arm64-v8a。升级需要包名和签名相同。已安装调试版的设备请先备份词典和设置，调试签名与分发签名无法直接互相覆盖。
 
 1. 安装 APK 后打开 Vime，按引导在系统设置中启用 Vime 键盘。
 2. 在任意输入框切换输入法，选择「Vime」。
@@ -101,10 +105,11 @@ scripts/sync_vime_rime.sh   # 从 ../Vime 同步 vendor/VimeRime，并打上安�
 scripts/sync_vime_shared.sh # 从 Vime 的 Shared/ 同步 engine/Sources/VimeCore
 scripts/build_engine.sh     # 构建 libVimeEngine.so，输出到 app/src/main/jniLibs
 scripts/sync_assets.sh      # Rime 数据、azooKey 词典、词表与 VimeML 模型 → App 资源
+scripts/test_input_parity.sh # 键盘、输入框、选中框位置和备份规则单元测试，无需设备
 scripts/install.sh          # 安装到正在运行的模拟器并选中 Vime
 ```
 
-`../Vime-port` 存在时，`sync_vime_shared.sh` 从它读取，否则读 `../Vime`。
+共享源码和资源脚本默认读取 `../Vime`。如需指定其他兼容的工作区，请在运行所有同步脚本前设置 `VIME`。
 
 `sync_assets.sh` 会在本地 `vendor/vimeml-models/` 缓存转换后的 `.vimeml` 权重；若缓存不存在且 `../VimeML-kvbatch4`（或 `VIMEML_ROOT` 指定的目录）存在源权重，会自动调用 `scripts/convert_vimeml.py` 转换中文 v2 与日文 v6 模型并打包进 App 资源。
 
@@ -118,6 +123,10 @@ storePassword=...
 keyAlias=vime-release
 keyPassword=...
 ```
+
+分发构建使用 `./gradlew -Pdistribution=true :app:assembleRelease`，缺少签名配置会停止。输出位于 `app/build/outputs/apk/release/app-release.apk`。用 Android SDK 的 `apksigner verify --verbose --print-certs` 核对签名，确认两个语言模型和读音索引随包。请勿分发 `.parity` 测试包。
+
+[设备回归与候选对比](docs/FunctionalParity.md#复查方法)使用独立测试包，会清空测试包内的词典和学习记录。
 
 ### 分支规则
 

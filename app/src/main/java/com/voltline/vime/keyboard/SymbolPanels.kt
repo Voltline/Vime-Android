@@ -43,6 +43,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.*
+import com.voltline.vime.app.tr
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -143,7 +145,7 @@ fun EmojiPanel(c: KeyboardController, m: Metrics, colors: Palette) {
         ) { index -> if (kaomoji != (index == 1)) { kaomoji = index == 1; toned = null } }
         Box(
             Modifier.offset(m.h(searchX), m.v(barY)).size(m.h(BAR_HEIGHT), m.v(BAR_HEIGHT)).clip(RoundedCornerShape(m.h(8f)))
-                .background(colors.utility).tap(c) { c.open(Panel.EmojiSearch) },
+                .background(colors.utility).spokenLabel("搜索").tap(c) { c.open(Panel.EmojiSearch) },
             contentAlignment = Alignment.Center,
         ) { Icon(KeyIcon.Search, colors.text, m.v(19f)) }
         DeleteKey(c, m, colors, Modifier.offset(m.h(right - wide), m.v(barY)).size(m.h(wide), m.v(BAR_HEIGHT)))
@@ -160,7 +162,9 @@ fun EmojiPanel(c: KeyboardController, m: Metrics, colors: Palette) {
 private fun DeleteKey(c: KeyboardController, m: Metrics, colors: Palette, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     Box(
-        modifier.clip(RoundedCornerShape(m.h(8f))).background(colors.utility).pointerInput(Unit) {
+        modifier.clip(RoundedCornerShape(m.h(8f))).background(colors.utility).spokenLabel("退格").semantics {
+            onClick { c.backspace(); true }
+        }.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown().consume()
                 c.feedback(); c.backspace()
@@ -192,7 +196,7 @@ private fun Segmented(
                     .background(if (chosen) colors.key else Color.Transparent).tap(c) { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(title, color = colors.text, fontSize = m.sp(13f), maxLines = 1,
+                Text(tr(title), color = colors.text, fontSize = m.sp(13f), maxLines = 1,
                     fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
@@ -209,23 +213,15 @@ private fun Categories(
     val density = LocalDensity.current
     val scroll = rememberScrollState()
     val frames = remember(titles) { mutableStateListOf<Pair<Float, Float>>().apply { repeat(titles.size) { add(0f to 0f) } } }
-    val selected = progress.roundToInt().coerceIn(0, (titles.size - 1).coerceAtLeast(0))
-    val indicator by remember(titles) {
-        derivedStateOf {
-            if (frames.isEmpty()) null else {
-                val lower = progress.toInt().coerceIn(0, frames.lastIndex)
-                val upper = (lower + 1).coerceAtMost(frames.lastIndex)
-                val f = (progress - lower).coerceIn(0f, 1f)
-                val (fx, fw) = frames[lower]
-                val (tx, tw) = frames[upper]
-                (fx + (tx - fx) * f) to (fw + (tw - fw) * f)
-            }
-        }
-    }
+    val selectedIndex = progress.roundToInt().coerceIn(0, (titles.size - 1).coerceAtLeast(0))
+    // Progress is a value from the pager/list, not snapshot state. Calculate
+    // from this frame's value, just like the selected label above.
+    val indicator = categoryIndicator(frames, progress)
+    val inset = with(density) { m.h(8f).toPx() }
     // Keep the indicator in the middle of the bar.
-    LaunchedEffect(indicator, scroll.maxValue) {
+    LaunchedEffect(indicator, scroll.maxValue, scroll.viewportSize, inset) {
         val (x, w) = indicator ?: return@LaunchedEffect
-        val target = (x + w / 2 - scroll.viewportSize / 2f).roundToInt().coerceIn(0, scroll.maxValue)
+        val target = (inset + x + w / 2 - scroll.viewportSize / 2f).roundToInt().coerceIn(0, scroll.maxValue)
         scroll.scrollTo(target)
     }
     Box(Modifier.offset(y = m.v(CATEGORY_TOP)).fillMaxWidth().height(m.v(30f))) {
@@ -239,11 +235,11 @@ private fun Categories(
                     Box(
                         Modifier.padding(end = if (index < titles.lastIndex) m.h(4f) else 0.dp)
                             .onPlaced { frames[index] = it.positionInParent().x to it.size.width.toFloat() }
-                            .height(m.v(28f)).defaultMinSize(minWidth = m.h(52f)).tap(c) { onSelect(index) }
+                            .height(m.v(28f)).defaultMinSize(minWidth = m.h(52f)).semantics { selected = index == selectedIndex }.tap(c) { onSelect(index) }
                             .padding(horizontal = m.h(8f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(title, color = if (index == selected) colors.accent else colors.text, fontSize = m.sp(14f), maxLines = 1)
+                        Text(tr(title), color = if (index == selectedIndex) colors.accent else colors.text, fontSize = m.sp(14f), maxLines = 1)
                     }
                 }
             }
@@ -310,6 +306,10 @@ private fun BoxScope.PagedSections(
                             val r = CornerRadius(m.h(7f).toPx())
                             drawRoundRect(Color.Black.copy(alpha = 0.22f), Offset(0f, 1.dp.toPx()), size, r)
                             drawRoundRect(colors.key, Offset.Zero, size, r)
+                        }
+                        .semantics(mergeDescendants = true) {
+                            onClick { c.literal(item); true }
+                            if (forms.isNotEmpty()) onLongClick { showing = listOf(item) + forms; true }
                         }
                         .pointerInput(item) {
                             detectTapGestures(
@@ -386,9 +386,11 @@ private fun BoxScope.EmojiColumns(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val pt = with(density) { m.h(1f).toPx() }
-    val progress by remember(columns) {
+    val progress by remember(columns, pt) {
         derivedStateOf {
-            if (columns.isEmpty()) 0f else {
+            if (columns.isEmpty()) 0f
+            else if (list.canScrollBackward && !list.canScrollForward) starts.lastIndex.toFloat()
+            else {
                 val index = list.firstVisibleItemIndex.coerceIn(0, columns.lastIndex)
                 val x = offsets[index] + list.firstVisibleItemScrollOffset / pt
                 val lower = starts.indexOfLast { it <= x + 0.5f }.coerceAtLeast(0)
@@ -417,11 +419,15 @@ private fun BoxScope.EmojiColumns(
                     Box(
                         Modifier.offset(y = m.v(top + row * stride)).size(m.h(width), m.v(cell))
                             .onGloballyPositioned { bounds = it.boundsInRoot() }
+                            .semantics(mergeDescendants = true) {
+                                onClick { c.insertEmoji(shown); true }
+                                if (holdable) onLongClick { currentHold(emoji, bounds); true }
+                            }
                             .pointerInput(emoji, shown) {
                                 detectTapGestures(
                                     onPress = { c.feedback() },
                                     onLongPress = { if (holdable) currentHold(emoji, bounds) },
-                                    onTap = { c.literal(shown) },
+                                    onTap = { c.insertEmoji(shown) },
                                 )
                             },
                         contentAlignment = Alignment.Center,
@@ -471,7 +477,11 @@ private fun TonePicker(
                         Modifier.offset((pad + (index % columns) * cell).toDp(), (pad + (index / columns) * cell).toDp())
                             .size(cell.toDp()).clip(RoundedCornerShape(8.dp))
                             .background(if (form == shown) colors.utility else Color.Transparent)
-                            .tap(c) { c.prefs.chooseEmojiTone(base, form); c.literal(form); dismiss() },
+                            .tap(c) {
+                                if (!c.editorField.privateInput) c.prefs.chooseEmojiTone(base, form)
+                                c.insertEmoji(form)
+                                dismiss()
+                            },
                         contentAlignment = Alignment.Center,
                     ) { Text(form, fontSize = m.sp(28f), maxLines = 1, softWrap = false) }
                 }

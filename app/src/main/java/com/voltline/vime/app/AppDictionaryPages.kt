@@ -67,8 +67,7 @@ private object EngineUserDictionaries {
     fun ensureStarted(context: Context, onReady: (String?) -> Unit) {
         if (started) {
             mainHandler.post {
-                migrateLegacyIfNeeded(context)
-                onReady(null)
+                onReady(migrationError(context))
             }
             return
         }
@@ -89,8 +88,7 @@ private object EngineUserDictionaries {
                 }.getOrDefault(false)
                 if (ok) {
                     started = true
-                    migrateLegacyIfNeeded(appContext)
-                    onReady(null)
+                    onReady(migrationError(appContext))
                 } else {
                     onReady("Failed to start engine")
                 }
@@ -176,52 +174,55 @@ private object EngineUserDictionaries {
     }
 
     /** One-time migration from legacy filesDir/user_dictionary.json into iOS engine stores. */
-    private fun migrateLegacyIfNeeded(context: Context) {
-        if (migrated) return
-        migrated = true
+    private fun migrationError(context: Context): String? = runCatching {
+        if (migrated) return null
         val legacyFile = File(context.filesDir, "user_dictionary.json")
         if (legacyFile.isFile) {
-            runCatching {
-                val arr = JSONArray(legacyFile.readText())
-                val legacyZh = mutableListOf<Pair<String, String>>()
-                val legacyJa = mutableListOf<Pair<String, String>>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val w = o.optString("word").trim()
-                    val r = o.optString("reading").trim()
-                    if (w.isEmpty() || r.isEmpty()) continue
-                    if (o.optString("lang", "zh") == "ja") legacyJa += w to r else legacyZh += w to r
-                }
-                if (legacyZh.isNotEmpty()) {
-                    val current = listChinese().getOrDefault(emptyList()).toMutableList()
-                    val existing = current.map { it.text to it.pinyin }.toMutableSet()
-                    var changed = false
-                    for ((w, r) in legacyZh) {
-                        if (existing.add(w to r)) {
-                            current += ChineseDictEntry(UUID.randomUUID().toString().uppercase(), r, w)
-                            changed = true
-                        }
+            val arr = JSONArray(legacyFile.readText())
+            val legacyZh = mutableListOf<Pair<String, String>>()
+            val legacyJa = mutableListOf<Pair<String, String>>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val w = o.optString("word").trim()
+                val r = o.optString("reading").trim()
+                require(w.isNotEmpty() && r.isNotEmpty())
+                if (o.optString("lang", "zh") == "ja") legacyJa += w to r else legacyZh += w to r
+            }
+            if (legacyZh.isNotEmpty()) {
+                val current = listChinese().getOrThrow().toMutableList()
+                val existing = current.map { it.text to it.pinyin }.toMutableSet()
+                var changed = false
+                for ((w, r) in legacyZh) {
+                    if (existing.add(w to r)) {
+                        current += ChineseDictEntry(UUID.randomUUID().toString().uppercase(), r, w)
+                        changed = true
                     }
-                    if (changed) saveChinese(current)
                 }
-                if (legacyJa.isNotEmpty()) {
-                    val current = listJapanese().getOrDefault(emptyList()).toMutableList()
-                    val existing = current.map { it.surface to it.reading }.toMutableSet()
-                    var changed = false
-                    for ((w, r) in legacyJa) {
-                        if (existing.add(w to r)) {
-                            current += JapaneseDictEntry(UUID.randomUUID().toString().uppercase(), r, w, "word")
-                            changed = true
-                        }
+                if (changed) saveChinese(current).getOrThrow()
+            }
+            if (legacyJa.isNotEmpty()) {
+                val current = listJapanese().getOrThrow().toMutableList()
+                val existing = current.map { it.surface to it.reading }.toMutableSet()
+                var changed = false
+                for ((w, r) in legacyJa) {
+                    if (existing.add(w to r)) {
+                        current += JapaneseDictEntry(UUID.randomUUID().toString().uppercase(), r, w, "word")
+                        changed = true
                     }
-                    if (changed) saveJapanese(current)
                 }
-                legacyFile.renameTo(File(context.filesDir, "user_dictionary.migrated.json"))
+                if (changed) saveJapanese(current).getOrThrow()
+            }
+            // Retry partial migrations by merging. Keep both originals on any error.
+            val archive = File(context.filesDir, "user_dictionary.migrated.json")
+            check(!archive.exists() && legacyFile.renameTo(archive))
+            if (arr.length() > 0) {
+                File(context.filesDir, "vime/container/Vime/RimePending/00_user_dictionary.txt").delete()
             }
         }
-        val legacyPending = File(context.filesDir, "vime/container/Vime/RimePending/00_user_dictionary.txt")
-        if (legacyPending.exists()) runCatching { legacyPending.delete() }
-    }
+        migrated = true
+        null
+    }.getOrElse { "词典操作失败" }
+
 }
 
 /** 4.6 User dictionary management backed by iOS ChineseUserDictionaryStore / JapaneseUserDictionaryStore. */
@@ -737,80 +738,8 @@ private fun DictEntryEditorDialog(
     )
 }
 
-/** 4.7 Learned words viewer & deletion page. */
-@Composable
-fun LearnedWordsPage(colors: AppColors) {
-    val context = LocalContext.current
-    val locale = LocalAppLocale.current
-    var query by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf(readLearnedEntries(context)) }
-    var status by remember { mutableStateOf<String?>(null) }
-
-    SectionTitle("搜索学习记录", colors)
-    Group(colors) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text(tr("按词语或拼音筛选"), color = colors.secondary.copy(alpha = 0.6f), fontSize = 16.sp)
-                BasicTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(color = colors.text, fontSize = 16.sp), cursorBrush = SolidColor(colors.tint), singleLine = true)
-            }
-            if (query.isNotEmpty()) {
-                Text(tr("清空"), color = colors.secondary, fontSize = 14.sp, modifier = Modifier.clickable { query = "" }.padding(4.dp))
-            }
-        }
-    }
-
-    val filtered = remember(entries, query) {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) entries else entries.filter { it.first.lowercase().contains(q) || it.second.lowercase().contains(q) }
-    }
-
-    SectionTitle(trFmt("已记录词条（%d）", filtered.size), colors)
-    if (filtered.isEmpty()) {
-        Group(colors) {
-            InfoBlock("暂无可显示的学习记录", colors, "在键盘中长按任意候选词也可直接删除单条学习记录。")
-        }
-    } else {
-        Group(colors) {
-            filtered.take(100).forEachIndexed { idx, (w, r) ->
-                if (idx > 0) RowDivider(colors)
-                SettingRow(w, colors, r) {
-                    Text(tr("忘记"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {
-                        removeLearnedEntry(context, w, r)
-                        entries = entries.filterNot { it.first == w && it.second == r }
-                        status = translateFmt("已标记忘记「%s」", locale, w)
-                    }.padding(4.dp))
-                }
-            }
-        }
-    }
-    status?.let { Footnote(it, colors) }
-    LearningDataSection(colors)
-}
-
-private fun readLearnedEntries(context: Context): List<Pair<String, String>> {
-    val result = mutableListOf<Pair<String, String>>()
-    val pendingDir = File(context.filesDir, "vime/container/Vime/RimePending")
-    if (pendingDir.isDirectory) {
-        pendingDir.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") }?.forEach { f ->
-            runCatching {
-                f.readLines().forEach { line ->
-                    val parts = line.trim().split('\t')
-                    if (parts.size >= 2 && !parts[0].startsWith("#")) result += parts[0] to parts[1]
-                }
-            }
-        }
-    }
-    return result.distinct()
-}
-
-private fun removeLearnedEntry(context: Context, word: String, reading: String) {
-    runCatching {
-        val dir = File(context.filesDir, "vime/container/Vime/RimePending").apply { mkdirs() }
-        val file = File(dir, "99_forget_words.txt")
-        file.appendText("$word\t$reading\t0\n")
-    }
-}
+internal fun startLearningStore(context: Context, onReady: (String?) -> Unit) =
+    EngineUserDictionaries.ensureStarted(context.applicationContext, onReady)
 
 /** 4.12 Five app interface languages selector page. */
 @Composable

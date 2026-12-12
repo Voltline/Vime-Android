@@ -101,10 +101,12 @@ data class EngineState(
     val compositionSymbols: Set<String> = emptySet(),
     /** The Chinese layout in use (ChineseKeyboardLayout's raw value). */
     val chineseLayout: String = "fullPinyin",
-    /** Nine-key syllables that respell the input. */
+    /** Suggested corrections that respell the input. */
     val correctedSyllables: Set<String> = emptySet(),
     /** The candidates are the previous input's, shown until the new ones arrive. */
     val stale: Boolean = false,
+    val suppressEnglish: Boolean = false,
+    val numberForms: List<String> = emptyList(),
 ) {
     val english: Boolean get() = language == "english"
 
@@ -144,6 +146,8 @@ data class EngineState(
                 obj.optString("chineseLayout").ifEmpty { "fullPinyin" },
                 strings(obj.optJSONArray("correctedSyllables")).toSet(),
                 obj.optBoolean("stale"),
+                obj.optBoolean("suppressEnglish"),
+                strings(obj.optJSONArray("numberForms")).distinct(),
             )
         }
     }
@@ -152,6 +156,7 @@ data class EngineState(
 /** Copies the keyboard's resources from the APK's assets to internal storage,
  *  once per data version; native code reads plain files. */
 object EngineData {
+    @Synchronized
     fun install(context: Context): File {
         val dir = File(context.filesDir, "engine")
         val version = context.assets.open("engine/VERSION").bufferedReader().use { it.readText().trim() }

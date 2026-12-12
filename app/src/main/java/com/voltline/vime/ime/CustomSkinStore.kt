@@ -129,24 +129,49 @@ object CustomFontStore {
             ?.sorted()
             .orEmpty()
 
+    val systemFonts = mapOf("" to "系统默认字体", "system:sans" to "无衬线", "system:serif" to "衬线", "system:mono" to "等宽")
+
     fun importFont(context: Context, uri: Uri, displayName: String): String? = runCatching {
         val cleanName = displayName.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_")
             .let { if (it.endsWith(".ttf", true) || it.endsWith(".otf", true)) it else "$it.ttf" }
-        val target = File(dir(context), cleanName)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-        // Validate that Android can decode the typeface.
-        Typeface.createFromFile(target)
-        cleanName
+        val folder = dir(context)
+        val temp = File.createTempFile("font-", ".tmp", folder)
+        try {
+            requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                temp.outputStream().use { output ->
+                    val chunk = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(chunk)
+                        if (n < 0) break
+                        total += n
+                        require(total <= 64L * 1024 * 1024)
+                        output.write(chunk, 0, n)
+                    }
+                }
+            }
+            requireNotNull(Typeface.Builder(temp).build())
+            var target = File(folder, cleanName)
+            var index = 1
+            while (target.exists()) target = File(folder, "${index++}-$cleanName")
+            check(temp.renameTo(target))
+            target.name
+        } finally {
+            temp.delete()
+        }
     }.getOrNull()
 
     fun delete(context: Context, fileName: String) {
-        runCatching { File(dir(context), fileName).delete() }
+        if (fileName in list(context)) File(dir(context), fileName).delete()
     }
 
     fun loadFontFamily(context: Context, fileName: String?): FontFamily? {
-        if (fileName.isNullOrBlank()) return null
+        when (fileName) {
+            "system:sans" -> return FontFamily.SansSerif
+            "system:serif" -> return FontFamily.Serif
+            "system:mono" -> return FontFamily.Monospace
+        }
+        if (fileName.isNullOrBlank() || File(fileName).name != fileName) return null
         val file = File(dir(context), fileName)
         if (!file.isFile) return null
         return runCatching { FontFamily(Typeface.createFromFile(file)) }.getOrNull()

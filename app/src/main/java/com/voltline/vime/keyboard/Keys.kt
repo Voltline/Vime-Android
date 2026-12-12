@@ -43,8 +43,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import com.voltline.vime.app.LocalAppLocale
+import com.voltline.vime.app.tr
+import com.voltline.vime.app.translate
+import com.voltline.vime.app.translateFmt
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -83,6 +86,7 @@ class KeySpec(
     val holds: List<String> = emptyList(),
     val onHold: ((String) -> Unit)? = null,
     val onSwipeUp: (() -> Unit)? = null,
+    val pullDown: Boolean = false,
     /** Two swipe-up targets, up-left and up-right (the language key with
      *  three languages on); a swipe up then calls `onSwipeOption`. */
     val swipeOptions: List<String>? = null,
@@ -96,6 +100,7 @@ class KeySpec(
     val onFlick: ((Int) -> Unit)? = null,
     /** Whether the four flick targets show around the label. */
     val flickHints: Boolean = true,
+    val previewFlickCenter: Boolean = false,
     /** The 中/A capsule: the language glyph, and whether English is on. */
     val toggle: Pair<String, Boolean>? = null,
     /** Held 0.45 s: the Send key's line break. */
@@ -103,7 +108,7 @@ class KeySpec(
     /** A repeat held past 1.2 s takes words instead (⌫). */
     val onWordRepeat: (() -> Unit)? = null,
     /** Corner radius in points; the edit panel's keys are rounder. */
-    val radius: Float = KEY_RADIUS,
+    val radius: Float? = null,
     /** An icon with a title: stacked on a narrow key, side by side on a wide one. */
     val stacked: Boolean = false,
     /** A letter key's letter, for hit correction and touch calibration. */
@@ -189,6 +194,16 @@ class KeyOverlay {
     var onLetterTap: (LetterHit, Offset) -> Unit = { _, _ -> }
     var lastLetterDown: Long? = null
     /** Count of currently held keys for rolling-overlap detection (LanguageSwitchGuard). */
+    // Keep each pointer separate, even if two fingers resolve to the same key.
+    // LinkedHashMap iteration follows press order, independently of lift order.
+    private val held = linkedMapOf<androidx.compose.ui.input.pointer.PointerId, Char>()
+    val heldLetters: String get() = held.values.joinToString("")
+    fun pressLetter(id: androidx.compose.ui.input.pointer.PointerId, letter: Char) { held[id] = letter }
+    fun releaseLetter(id: androidx.compose.ui.input.pointer.PointerId) {
+        if (held.remove(id) == null || !previews || options.isNotEmpty() || deleteKey != null) return
+        val latest = held.values.lastOrNull()?.let { letters[it] } ?: return
+        if (latest.spec.preview) bubble(latest.rect, latest.spec.label)
+    }
     var activePointers = 0
 
     /** Glide typing (KeyboardTouchSurface's glide gesture): whether a lone
@@ -244,7 +259,7 @@ fun Plane(
 fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: KeyOverlay, feedback: (KeySound) -> Unit) {
     val spec by rememberUpdatedState(placed.spec)
     val letterKey = placed.spec.letter
-    DisposableEffect(letterKey) {
+    DisposableEffect(letterKey, overlay) {
         onDispose { if (letterKey != null) overlay.letters.remove(letterKey) }
     }
     var pressed by remember { mutableStateOf(false) }
@@ -252,12 +267,14 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val radius = with(density) { metrics.h(spec.radius).toPx() }
+    val radius = with(density) { metrics.h(spec.radius ?: metrics.keyRadius).toPx() }
     val shadow = with(density) { 0.8.dp.toPx() }
-    val description = remember(spec.accessibilityLabel, spec.label, spec.icon, spec.toggle) {
+    val locale = LocalAppLocale.current
+    val description = remember(locale, spec.accessibilityLabel, spec.label, spec.icon, spec.toggle, spec.sound) {
         spec.accessibilityLabel
             ?: spec.label.takeIf { it.isNotEmpty() }
-            ?: spec.toggle?.let { (own, en) -> if (en) "英文输入，点击切换至$own" else "${own}输入，点击切换至英文" }
+            ?: spec.toggle?.let { (own, en) -> translateFmt("切换至 %s", locale, if (en) own else "English") }
+            ?: "空格".takeIf { spec.sound == KeySound.Space }
             ?: when (spec.icon) {
                 KeyIcon.Shift, KeyIcon.ShiftOn, KeyIcon.CapsLock -> "切换大小写"
                 KeyIcon.Backspace -> "退格"
@@ -286,6 +303,20 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
             }
     }
     // KeyboardKey.updateAppearance: any held key takes the pressed fill.
+    val art = LocalSkinArt.current
+    val imageRole = when {
+        spec.letter != null -> "letter." + spec.letter
+        spec.sound == KeySound.Return -> "return"
+        spec.sound == KeySound.Space -> "space"
+        spec.repeats -> "backspace"
+        spec.toggle != null || spec.guardedTap -> "language"
+        spec.icon == KeyIcon.Emoji -> "emoji"
+        spec.icon in listOf(KeyIcon.Shift, KeyIcon.ShiftOn, KeyIcon.CapsLock) -> "shift"
+        spec.label in listOf("123", "ABC", "#+=", "かな") -> "numbers"
+        spec.label in listOf("，", ",", "、") -> "comma"
+        else -> spec.label
+    }
+    val image = art?.image(imageRole)
     val background = when {
         pressed -> colors.pressed
         spec.accent -> colors.accent
@@ -296,16 +327,41 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
         Modifier
             .offset(metrics.h(placed.x), metrics.v(placed.y))
             .size(metrics.h(placed.w), metrics.v(placed.h))
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .clearAndSetSemantics {
+                role = Role.Button
+                description?.let { contentDescription = translate(it, locale) }
+                onClick {
+                    feedback(spec.sound)
+                    val flickAction = spec.onFlick
+                    if (flickAction == null) spec.onTap() else flickAction(0)
+                    true
+                }
+                spec.onLongPress?.let { hold -> onLongClick { hold(); true } }
+                customActions = buildList {
+                    fun addAction(label: String, action: () -> Unit) {
+                        add(CustomAccessibilityAction(translate(label, locale)) { feedback(spec.sound); action(); true })
+                    }
+                    spec.onFlick?.let { flickAction ->
+                        spec.flicks?.forEachIndexed { index, value ->
+                            if (index > 0 && value.isNotBlank()) addAction(value) { flickAction(index) }
+                        }
+                    }
+                    spec.onHold?.let { choose -> spec.holds.filter { it != spec.label }.forEach { addAction(it) { choose(it) } } }
+                    spec.onWordRepeat?.let { addAction("前一词", it) }
+                    if (spec.swipeOptions != null) {
+                        spec.swipeOptions?.forEachIndexed { index, title -> addAction(title) { spec.onSwipeOption?.invoke(index) } }
+                    } else spec.onSwipeUp?.let { swipe -> addAction(spec.hint ?: "上滑清空", swipe) }
+                }
+            }
             .onGloballyPositioned {
                 bounds = it.boundsInRoot()
                 spec.letter?.let { letter -> overlay.letters.getOrPut(letter) { LetterSlot(bounds, spec) }.apply { rect = bounds; this.spec = spec } }
             }
             .drawBehind {
-                drawRoundRect(Color.Black.copy(alpha = 0.30f), Offset(0f, shadow), size, CornerRadius(radius))
-                drawRoundRect(background, Offset.Zero, size, CornerRadius(radius))
+                drawRoundRect(Color.Black.copy(alpha = (art?.shadow ?: 0.30f) * (art?.keyOpacity ?: 1f)), Offset(0f, shadow), size, CornerRadius(radius))
+                drawRoundRect(background, Offset.Zero, size, CornerRadius(radius), alpha = art?.keyOpacity ?: 1f)
             }
-            .pointerInput(Unit) {
+            .pointerInput(metrics.scale, overlay) {
                 val threshold = 22.dp.toPx()
                 // iOS's gesture distances are in points of the 440 basis.
                 val unit = metrics.h(1f).toPx()
@@ -313,196 +369,221 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val touched = spec
-                    val downAt = System.currentTimeMillis()
+                    val downAt = down.uptimeMillis
                     val hadOtherHeldKey = overlay.activePointers > 0
                     overlay.activePointers += 1
-                    val priorLetterDown = overlay.lastLetterDown
-                    val point = bounds.topLeft + down.position
-                    // iOS's KeyboardTouchSurface.beginPress: the calibrated, corrected letter.
-                    val hit = touched.letter?.let { letter ->
-                        val iki = priorLetterDown?.let { downAt - it }?.takeIf { it in 1..1000 }
-                        overlay.lastLetterDown = downAt
-                        overlay.resolveLetter(letter, point, iki)
-                    }
-                    if (touched.letter == null && !touched.guardedTap) overlay.lastLetterDown = null
-                    val allowGuardedTap = if (touched.guardedTap) {
-                        val w = bounds.width.coerceAtLeast(1f)
-                        val h = bounds.height.coerceAtLeast(1f)
-                        val dx = ((down.position.x - w / 2f) / w).toDouble()
-                        val dy = ((down.position.y - h / 2f) / h).toDouble()
-                        val ikiSec = priorLetterDown?.let { (downAt - it) / 1000.0 }?.takeIf { it >= 0.0 }
-                        LanguageSwitchGuard.shouldAllow(
-                            LanguageSwitchGuard.TapContext(
-                                dx = dx,
-                                dy = dy,
-                                ikiSinceLastLetterSec = ikiSec,
-                                hasOtherHeldKey = hadOtherHeldKey,
-                                isComposing = !overlay.allowsSwipeCursor(),
+                    try {
+                        val priorLetterDown = overlay.lastLetterDown
+                        val point = bounds.topLeft + down.position
+                        // iOS's KeyboardTouchSurface.beginPress: the calibrated, corrected letter.
+                        val hit = touched.letter?.let { letter ->
+                            val iki = priorLetterDown?.let { downAt - it }?.takeIf { it in 1..1000 }
+                            overlay.lastLetterDown = downAt
+                            overlay.resolveLetter(letter, point, iki)
+                        }
+                        if (touched.letter == null && !touched.guardedTap) overlay.lastLetterDown = null
+                        val allowGuardedTap = if (touched.guardedTap) {
+                            val w = bounds.width.coerceAtLeast(1f)
+                            val h = bounds.height.coerceAtLeast(1f)
+                            val dx = ((down.position.x - w / 2f) / w).toDouble()
+                            val dy = ((down.position.y - h / 2f) / h).toDouble()
+                            val ikiSec = priorLetterDown?.let { (downAt - it) / 1000.0 }?.takeIf { it >= 0.0 }
+                            LanguageSwitchGuard.shouldAllow(
+                                LanguageSwitchGuard.TapContext(
+                                    dx = dx,
+                                    dy = dy,
+                                    ikiSinceLastLetterSec = ikiSec,
+                                    hasOtherHeldKey = hadOtherHeldKey,
+                                    isComposing = !overlay.allowsSwipeCursor(),
+                                )
                             )
-                        )
-                    } else true
-                    val slot = hit?.let { overlay.letters[it.letter] }
-                    val current = slot?.spec ?: touched
-                    val keyRect = slot?.rect ?: bounds
-                    // A lone letter press keeps its path while it may become a glide.
-                    var glidePath: MutableList<Offset>? =
-                        if (!hadOtherHeldKey && touched.letter != null && overlay.allowsGlide()) mutableListOf(point) else null
-                    var gliding = false
-                    var lifted = false
-                    pressed = true
-                    if (!touched.guardedTap || allowGuardedTap) feedback(current.sound)
-                    if ((current.preview && overlay.previews)) overlay.bubble(keyRect, current.label)
-                    val start = down.position
-                    // KeyboardKey: repeats after 0.42 s every 65 ms; from 1.2 s, words every 110 ms.
-                    var nextRepeat = downAt + 420
-                    val wordsFrom = downAt + 420 + 780
-                    val holdAt = downAt + 450
-                    val spaceAt = downAt + 350
-                    val isSpace = current.sound == com.voltline.vime.ime.KeySound.Space
-                    var repeated = false
-                    var offering = false
-                    var held = false
-                    var swiped = false
-                    var swipeSide = 0
-                    var moved = false
-                    // ⌫ pulled up: iOS's line-clearing gesture.
-                    var pulling = false
-                    // The caret follows the finger: space held, or a sideways swipe.
-                    var cursor = false
-                    var anchor = start
-                    flick = 0
-                    while (true) {
-                        val now = System.currentTimeMillis()
-                        val deadlines = buildList {
-                            if (current.repeats && !pulling) add(nextRepeat)
-                            val holdable = current.holds.isNotEmpty() || current.onLongPress != null
-                            if (holdable && !offering && !held && !swiped && !moved && flick == 0) add(holdAt)
-                            if (isSpace && !cursor && !moved) add(spaceAt)
-                        }
-                        val wait = deadlines.minOrNull()?.let { (it - now).coerceAtLeast(1) } ?: 0L
-                        val event = if (wait > 0) withTimeoutOrNull(wait) { awaitPointerEvent() } else awaitPointerEvent()
-                        if (event == null) {
-                            val time = System.currentTimeMillis()
-                            when {
-                                current.repeats && !pulling && time >= nextRepeat -> {
-                                    val words = time >= wordsFrom && current.onWordRepeat != null
-                                    if (words) current.onWordRepeat?.invoke() else current.onTap()
-                                    feedback(current.sound)
-                                    repeated = true
-                                    nextRepeat = time + when { time < wordsFrom -> 65; words -> 110; else -> 35 }
+                        } else true
+                        val slot = hit?.let { overlay.letters[it.letter] }
+                        val current = slot?.spec ?: touched
+                        current.letter?.let { overlay.pressLetter(down.id, it) }
+                        val keyRect = slot?.rect ?: bounds
+                        // A lone letter press keeps its path while it may become a glide.
+                        var glidePath: MutableList<Offset>? =
+                            if (!hadOtherHeldKey && touched.letter != null && overlay.allowsGlide()) mutableListOf(point) else null
+                        var gliding = false
+                        var lifted = false
+                        pressed = true
+                        if (!touched.guardedTap || allowGuardedTap) feedback(current.sound)
+                        if ((current.preview && overlay.previews)) overlay.bubble(keyRect, current.label)
+                        val start = down.position
+                        // KeyboardKey: repeats after 0.42 s every 65 ms; from 1.2 s, words every 110 ms.
+                        var nextRepeat = downAt + 420
+                        val wordsFrom = downAt + 420 + 780
+                        val holdAt = downAt + 450
+                        val spaceAt = downAt + 350
+                        val isSpace = current.sound == com.voltline.vime.ime.KeySound.Space
+                        var repeated = false
+                        var offering = false
+                        var held = false
+                        var swiped = false
+                        var swipeSide = 0
+                        var moved = false
+                        // ⌫ pulled up: iOS's line-clearing gesture.
+                        var pulling = false
+                        // The caret follows the finger: space held, or a sideways swipe.
+                        var cursor = false
+                        var anchor = start
+                        flick = 0
+                        while (true) {
+                            val now = android.os.SystemClock.uptimeMillis()
+                            val deadlines = buildList {
+                                if (current.repeats && !pulling) add(nextRepeat)
+                                val holdable = current.holds.isNotEmpty() || current.onLongPress != null
+                                if (holdable && !offering && !held && !swiped && !moved && flick == 0) add(holdAt)
+                                if (isSpace && !cursor && !moved) add(spaceAt)
+                            }
+                            val wait = deadlines.minOrNull()?.let { (it - now).coerceAtLeast(1) } ?: 0L
+                            val event = if (wait > 0) withTimeoutOrNull(wait) { awaitPointerEvent() } else awaitPointerEvent()
+                            if (event == null) {
+                                val time = android.os.SystemClock.uptimeMillis()
+                                when {
+                                    current.repeats && !pulling && time >= nextRepeat -> {
+                                        val words = time >= wordsFrom && current.onWordRepeat != null
+                                        if (words) current.onWordRepeat?.invoke() else current.onTap()
+                                        feedback(current.sound)
+                                        repeated = true
+                                        nextRepeat = time + when { time < wordsFrom -> 65; words -> 110; else -> 35 }
+                                    }
+                                    isSpace && !cursor && !moved && time >= spaceAt -> { cursor = true; anchor = start; overlay.clear() }
+                                    current.holds.isNotEmpty() -> {
+                                        offering = true
+                                        overlay.offer(keyRect, current.holds)
+                                        // Start on the option under the finger.
+                                        overlay.selected = overlay.optionIndex(keyRect.center.x, unit)
+                                    }
+                                    current.onLongPress != null -> { held = true; current.onLongPress.invoke(); feedback(current.sound) }
                                 }
-                                isSpace && !cursor && !moved && time >= spaceAt -> { cursor = true; anchor = start; overlay.clear() }
-                                current.holds.isNotEmpty() -> {
-                                    offering = true
-                                    overlay.offer(keyRect, current.holds)
-                                    // Start on the option under the finger.
-                                    overlay.selected = overlay.optionIndex(keyRect.center.x, unit)
+                                continue
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) {
+                                // A fast flick can have its only movement in the up event.
+                                if (current.flicks != null) flick = flickDirection(change.position - start, 20 * unit)
+                                lifted = true
+                                break
+                            }
+                            val delta = change.position - start
+                            val rootPoint = bounds.topLeft + change.position
+                            if (gliding) { glidePath?.add(rootPoint); overlay.glidePoint(rootPoint); continue }
+                            if (cursor) {
+                                val x = ((change.position.x - anchor.x) / (8 * unit)).toInt()
+                                val y = if (isSpace) ((change.position.y - anchor.y) / (24 * unit)).toInt() else 0
+                                if (x != 0 || y != 0) {
+                                    anchor = Offset(anchor.x + x * 8 * unit, anchor.y + y * 24 * unit)
+                                    overlay.onCursor(x, y)
                                 }
-                                current.onLongPress != null -> { held = true; current.onLongPress.invoke(); feedback(current.sound) }
+                                continue
                             }
-                            continue
-                        }
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        change.consume()
-                        if (!change.pressed) { lifted = true; break }
-                        val delta = change.position - start
-                        val rootPoint = bounds.topLeft + change.position
-                        if (gliding) { glidePath?.add(rootPoint); overlay.glidePoint(rootPoint); continue }
-                        if (cursor) {
-                            val x = ((change.position.x - anchor.x) / (8 * unit)).toInt()
-                            val y = if (isSpace) ((change.position.y - anchor.y) / (24 * unit)).toInt() else 0
-                            if (x != 0 || y != 0) {
-                                anchor = Offset(anchor.x + x * 8 * unit, anchor.y + y * 24 * unit)
-                                overlay.onCursor(x, y)
+                            if (current.repeats && current.onSwipeUp != null) {
+                                if (!pulling && delta.y <= -30 * unit && abs(delta.x) < 30 * unit) { pulling = true; overlay.pullDelete(keyRect) }
+                                if (pulling) overlay.deleteArmed = delta.y <= -18 * unit && abs(delta.x) < 80 * unit
+                                continue
                             }
-                            continue
-                        }
-                        if (current.repeats && current.onSwipeUp != null) {
-                            if (!pulling && delta.y <= -30 * unit && abs(delta.x) < 30 * unit) { pulling = true; overlay.pullDelete(keyRect) }
-                            if (pulling) overlay.deleteArmed = delta.y <= -18 * unit && abs(delta.x) < 80 * unit
-                            continue
-                        }
-                        if (offering) {
-                            overlay.selected = overlay.optionIndex(bounds.left + change.position.x, unit)
-                            continue
-                        }
-                        if (held) continue
-                        if (kotlin.math.hypot(delta.x, delta.y) > 12 * unit) moved = true
-                        val path = glidePath
-                        if (path != null) {
-                            if (overlay.activePointers == 1) {
-                                path.add(rootPoint)
-                                if (overlay.startsGlide(keyRect, point, rootPoint, current.letter, touched.letter, unit)) {
-                                    gliding = true
-                                    pressed = false
-                                    overlay.clear()
-                                    overlay.trail.clear()
-                                    path.forEach(overlay::glidePoint)
-                                    continue
+                            if (offering) {
+                                overlay.selected = overlay.optionIndex(bounds.left + change.position.x, unit)
+                                continue
+                            }
+                            if (held) continue
+                            if (kotlin.math.hypot(delta.x, delta.y) > 12 * unit) moved = true
+                            val path = glidePath
+                            if (path != null) {
+                                if (overlay.activePointers == 1) {
+                                    path.add(rootPoint)
+                                    if (overlay.startsGlide(keyRect, point, rootPoint, current.letter, touched.letter, unit)) {
+                                        pressed = false
+                                        gliding = true
+                                        overlay.clear()
+                                        overlay.trail.clear()
+                                        path.forEach(overlay::glidePoint)
+                                        continue
+                                    }
+                                } else glidePath = null // A second finger makes this a tap.
+                            }
+                            if (current.flicks != null) {
+                                flick = flickDirection(delta, 20 * unit)
+                                val shown = current.flicks.getOrNull(flick)?.takeIf { it.isNotBlank() }
+                                if (shown != null && (flick > 0 || current.previewFlickCenter)) {
+                                    overlay.bubble(keyRect, shown, alternate = true)
+                                } else overlay.clear()
+                                continue
+                            }
+                            // A sideways swipe on any other key moves the caret, as on iOS.
+                            if (!current.repeats && !swiped && glidePath == null && abs(delta.x) >= 60 * unit && abs(delta.x) > abs(delta.y) * 1.6f
+                                && overlay.allowsSwipeCursor()) {
+                                cursor = true; anchor = change.position
+                                overlay.clear()
+                                overlay.onCursor(if (delta.x > 0) 1 else -1, 0)
+                                continue
+                            }
+                            val options = current.swipeOptions
+                            if (options != null) {
+                                // Up-left or up-right: steeper than flat, either side.
+                                val up = delta.y < -threshold && abs(delta.y) * 1.6f > abs(delta.x)
+                                val side = if (delta.x > 0) 1 else 0
+                                if (up != swiped || (up && side != swipeSide)) {
+                                    swiped = up; swipeSide = side
+                                    if (up) overlay.bubble(keyRect, options.getOrElse(side) { "" }, alternate = true) else overlay.clear()
                                 }
-                            } else glidePath = null // A second finger makes this a tap.
-                        }
-                        if (current.flicks != null) {
-                            flick = flickDirection(delta, threshold)
-                            val shown = current.flicks.getOrNull(flick)?.takeIf { it.isNotBlank() }
-                            if (flick > 0 && shown != null) overlay.bubble(keyRect, shown, alternate = true) else overlay.clear()
-                            continue
-                        }
-                        // A sideways swipe on any other key moves the caret, as on iOS.
-                        if (!current.repeats && !swiped && glidePath == null && abs(delta.x) >= 60 * unit && abs(delta.x) > abs(delta.y) * 1.6f
-                            && overlay.allowsSwipeCursor()) {
-                            cursor = true; anchor = change.position
-                            overlay.clear()
-                            overlay.onCursor(if (delta.x > 0) 1 else -1, 0)
-                            continue
-                        }
-                        val options = current.swipeOptions
-                        if (options != null) {
-                            // Up-left or up-right: steeper than flat, either side.
-                            val up = delta.y < -threshold && abs(delta.y) * 1.6f > abs(delta.x)
-                            val side = if (delta.x > 0) 1 else 0
-                            if (up != swiped || (up && side != swipeSide)) {
-                                swiped = up; swipeSide = side
-                                if (up) overlay.bubble(keyRect, options.getOrElse(side) { "" }, alternate = true) else overlay.clear()
-                            }
-                        } else if (current.onSwipeUp != null) {
-                            val up = delta.y < -threshold && abs(delta.y) > abs(delta.x)
-                            if (up != swiped) {
-                                swiped = up
-                                if ((current.preview && overlay.previews) || up) overlay.bubble(keyRect, if (up) current.hint ?: current.label else current.label, alternate = up)
-                                if (!up && !(current.preview && overlay.previews)) overlay.clear()
+                            } else if (current.onSwipeUp != null) {
+                                val up = (if (current.pullDown) delta.y else -delta.y) > threshold && abs(delta.y) > abs(delta.x)
+                                if (up != swiped) {
+                                    swiped = up
+                                    if ((current.preview && overlay.previews) || up) overlay.bubble(keyRect, if (up) current.hint ?: current.label else current.label, alternate = up)
+                                    if (!up && !(current.preview && overlay.previews)) overlay.clear()
+                                }
                             }
                         }
-                    }
-                    if (gliding) {
+                        if (gliding) {
+                            if (lifted) glidePath?.let { overlay.onGlideEnd(it.toList()) }
+                            return@awaitEachGesture
+                        }
+                        if (!lifted) { overlay.clear(); return@awaitEachGesture }
+                        val chosen = flick
+                        flick = 0
+                        val option = if (offering) current.holds.getOrNull(overlay.selected) else null
+                        val clearLine = pulling && overlay.deleteArmed
+                        if (pulling || offering || cursor || held) overlay.clear()
+                        else overlay.clearAfter(scope, overlay.previewDwellMs)
+                        if (pulling) { if (clearLine) current.onSwipeUp?.invoke(); return@awaitEachGesture }
+                        when {
+                            cursor || held -> {}
+                            offering -> option?.let { current.onHold?.invoke(it) }
+                            current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
+                            swiped && current.swipeOptions != null -> current.onSwipeOption?.invoke(swipeSide)
+                            swiped -> current.onSwipeUp?.invoke()
+                            repeated -> {}
+                            touched.guardedTap && !allowGuardedTap -> {}
+                            else -> { current.onTap(); hit?.let { overlay.onLetterTap(it, point) } }
+                        }
+                    } finally {
+                        pressed = false
+                        overlay.releaseLetter(down.id)
                         overlay.activePointers = (overlay.activePointers - 1).coerceAtLeast(0)
-                        if (lifted) glidePath?.let { overlay.onGlideEnd(it.toList()) }
-                        return@awaitEachGesture
-                    }
-                    pressed = false
-                    overlay.activePointers = (overlay.activePointers - 1).coerceAtLeast(0)
-                    val chosen = flick
-                    flick = 0
-                    val option = if (offering) current.holds.getOrNull(overlay.selected) else null
-                    val clearLine = pulling && overlay.deleteArmed
-                    if (pulling || offering || cursor || held) overlay.clear()
-                    else overlay.clearAfter(scope, overlay.previewDwellMs)
-                    if (pulling) { if (clearLine) current.onSwipeUp?.invoke(); return@awaitEachGesture }
-                    when {
-                        cursor || held -> {}
-                        offering -> option?.let { current.onHold?.invoke(it) }
-                        current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
-                        swiped && current.swipeOptions != null -> current.onSwipeOption?.invoke(swipeSide)
-                        swiped -> current.onSwipeUp?.invoke()
-                        repeated -> {}
-                        touched.guardedTap && !allowGuardedTap -> {}
-                        else -> { current.onTap(); hit?.let { overlay.onLetterTap(it, point) } }
                     }
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
-        KeyFace(spec, metrics, colors, flick, placed.h)
+        if (image == null) KeyFace(spec, metrics, colors, flick, placed.h)
+        else {
+            androidx.compose.foundation.Image(image, null, Modifier.fillMaxSize().padding(2.dp))
+            when {
+                imageRole == "language" -> Icon(KeyIcon.Globe, colors.text, metrics.v(12f), Modifier.align(Alignment.BottomEnd))
+                spec.sound == KeySound.Space && !art.spaceCaption -> Unit
+                spec.sound == KeySound.Return && art.returnIcon -> Icon(KeyIcon.Return, colors.text, metrics.v(18f))
+                art.caption == "hidden" -> Unit
+                spec.icon != null || spec.repeats -> Unit
+                spec.letter == null -> KeyFace(spec, metrics, colors, flick, placed.h)
+                else -> Text(spec.label, Modifier.align(if (art.caption == "corner") Alignment.BottomEnd else Alignment.BottomCenter)
+                    .padding(2.dp), color = colors.text, fontSize = metrics.sp(11f), maxLines = 1)
+            }
+        }
     }
 }
 
@@ -553,7 +634,7 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
             toggle != null -> LanguageCapsule(toggle.first, toggle.second, metrics, colors, Modifier.align(Alignment.Center).then(nudge))
             spec.icon != null && spec.label.isNotEmpty() -> {
                 // KeyboardEditPanel: the symbol over its title on a narrow key.
-                val title = @Composable { FitText(spec.label, textColor, metrics.sp(spec.fontSize), 0.6f) }
+                val title = @Composable { FitText(tr(spec.label), textColor, metrics.sp(spec.fontSize), 0.6f) }
                 if (spec.stacked) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(spec.icon, textColor, metrics.v(20f)); Spacer(Modifier.height(2.dp)); title()
                 } else Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
@@ -562,7 +643,7 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
             }
             spec.icon != null -> Icon(spec.icon, textColor, metrics.v(24f), Modifier.align(Alignment.Center))
             else -> FitText(
-                spec.label, textColor, metrics.sp(spec.fontSize), 0.6f, Modifier.align(Alignment.Center).then(nudge).padding(horizontal = 2.dp),
+                if (spec.utility || spec.sound == KeySound.Space) tr(spec.label) else spec.label, textColor, metrics.sp(spec.fontSize), 0.6f, Modifier.align(Alignment.Center).then(nudge).padding(horizontal = 2.dp),
                 fontWeight = if (spec.medium) FontWeight.Medium else FontWeight.Normal,
             )
         }
@@ -710,7 +791,7 @@ private fun DeletePrompt(key: Rect, armed: Boolean, rootWidth: Float, metrics: M
                 }.clip(RoundedCornerShape(15.dp)).background(fill).padding(horizontal = 12.dp).height(30.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (armed) "松手清空" else "上滑清空", color = if (armed) ink else colors.text, fontSize = 14.sp,
+                Text(tr(if (armed) "松手清空" else "上滑清空"), color = if (armed) ink else colors.text, fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
@@ -719,7 +800,7 @@ private fun DeletePrompt(key: Rect, armed: Boolean, rootWidth: Float, metrics: M
 
 /** 0 centre, 1 left, 2 up, 3 right, 4 down. */
 fun flickDirection(delta: Offset, threshold: Float): Int = when {
-    abs(delta.x) < threshold && abs(delta.y) < threshold -> 0
+    delta.getDistance() < threshold -> 0
     abs(delta.x) > abs(delta.y) -> if (delta.x < 0) 1 else 3
     else -> if (delta.y < 0) 2 else 4
 }
@@ -741,7 +822,7 @@ fun FitText(
 
 @Composable
 fun Metrics.sp(points: Float): TextUnit =
-    with(LocalDensity.current) { (points * minOf(scale, 1.1f) * maxOf(shrink, 0.8f)).dp.toSp() }
+    with(LocalDensity.current) { (points * minOf(scale, 1.1f) * maxOf(shrink, 0.8f) * fontScale.coerceIn(0.9f, 1.25f)).dp.toSp() }
 
 /** GlideTrailLayer: a line through the finger's recent points, 6 dp wide at
  *  the head and thinning to nothing over 0.2 s, at 75% as a whole so the

@@ -1,0 +1,159 @@
+--- a/Chinese/RimeEngine.swift
++++ b/Chinese/RimeEngine.swift
+@@ -129,4 +129,5 @@
+     private var queue: DispatchQueue { Self.queue }
+     private let data: URL
++    let permitsLearning: Bool
+     private let userDirectory: URL
+     private let resetRequests: KeyboardLearningResetRequests
+@@ -198,5 +199,6 @@
+     /// deletes what was learned there.
+     init(data: URL, userDirectory: URL, resetRequests: KeyboardLearningResetRequests = KeyboardLearningResetRequests(),
+-         learnedWords: ChineseLearnedWords? = nil) {
++         learnedWords: ChineseLearnedWords? = nil, permitsLearning: Bool = true) {
++        self.permitsLearning = permitsLearning
+         self.learnedWords = learnedWords
+         self.data = data
+@@ -429,4 +431,9 @@
+         // The keyboard clears on every show, a cheap moment to look for a reset.
+         guard prepare(checkingReset: command == .clear) else { return RimeState(duration: clock.now - start) }
++        // The filter is process-wide, but Rime executes these commands on one
++        // serial queue. Scope it to this session's command, including queued
++        // commits that arrive after the user has already changed fields.
++        if !permitsLearning { vime_rime_set_learning_filter { _ in false } }
++        defer { if !permitsLearning { Self.installLearningFilter() } }
+         switch command {
+         case .type(let text):
+@@ -606,11 +613,15 @@
+         try? FileManager.default.createDirectory(at: userDirectory, withIntermediateDirectories: true)
+         guard vime_rime_start(data.path, userDirectory.path) else { return nil }
++        installLearningFilter()
++        startedUserDirectory = userDirectory
++        startCount += 1
++        return startCount
++    }
++
++    private static func installLearningFilter() {
+         vime_rime_set_learning_filter { text in
+             guard let text else { return true }
+             return RimeEngine.allowsLearning(String(cString: text))
+         }
+-        startedUserDirectory = userDirectory
+-        startCount += 1
+-        return startCount
+     }
+
+--- a/Chinese/ChineseInputSession.swift
++++ b/Chinese/ChineseInputSession.swift
+@@ -20,4 +20,7 @@
+
+     private let engine: RimeEngine
++    private var learningCache: ChinesePersonalRankingCache? {
++        engine.permitsLearning ? .shared : nil
++    }
+     private let inbox = RimeResultInbox()
+     private let sessionID = UUID()
+@@ -493,5 +496,5 @@
+            let chosenText = chosenFull,
+            leadText != chosenText {
+-            ChinesePersonalRankingCache.shared.recordNegative(
++            learningCache?.recordNegative(
+                 prevText: personalContext,
+                 input: inputSnapshot,
+@@ -577,5 +580,5 @@
+         lastCommitUndo = nil
+         if undo.deletes == 0 {
+-            ChinesePersonalRankingCache.shared.clearPenalty(
++            learningCache?.clearPenalty(
+                 prevText: undo.prevText,
+                 input: undo.input,
+@@ -587,5 +590,5 @@
+               ProcessInfo.processInfo.systemUptime - undo.at <= ChinesePersonalRankingCache.Policy.undoWindowSeconds,
+               undo.deletes == undo.text.count else { return }
+-        ChinesePersonalRankingCache.shared.recordNegative(
++        learningCache?.recordNegative(
+             prevText: undo.prevText,
+             input: undo.input,
+@@ -1030,5 +1033,5 @@
+                     pendingCommitInput = ""
+                     let trackUndo = !result.isComposing && !inputForCommit.isEmpty
+-                    ChinesePersonalRankingCache.shared.record(
++                    learningCache?.record(
+                         prevText: prevText,
+                         committed: commit,
+@@ -2296,5 +2299,5 @@
+         if !english, !committed.isEmpty {
+             let trackUndo = !inputForCommit.isEmpty
+-            ChinesePersonalRankingCache.shared.record(
++            learningCache?.record(
+                 prevText: prevText,
+                 committed: committed,
+--- a/Korean/KoreanInputSession.swift
++++ b/Korean/KoreanInputSession.swift
+@@ -12,4 +12,5 @@
+
+     private let lexicon: KoreanLexicon
++    private let permitsLearning: Bool
+     private let learning: KoreanPersonalLearningStore
+     private let exclusions: LearningExclusionList
+@@ -67,4 +68,5 @@
+         lexicon: KoreanLexicon = .shared,
+         learning: KoreanPersonalLearningStore = .shared,
++        permitsLearning: Bool = true,
+         exclusions: LearningExclusionList = .shared,
+         exclusionsApply: @escaping () -> Bool = { LearningExclusionPolicy.isActive() },
+@@ -74,4 +76,5 @@
+         self.englishWords = englishWords
+         self.lexicon = lexicon
++        self.permitsLearning = permitsLearning
+         self.learning = learning
+         self.exclusions = exclusions
+@@ -454,4 +457,5 @@
+
+     private func recordWord(_ word: String, insertedLength: Int, trackForUndo: Bool = true) {
++        guard permitsLearning else { return }
+         let prev = previousWord
+         let recorded = learning.record(
+--- a/Input/KeyboardSession.swift
++++ b/Input/KeyboardSession.swift
+@@ -204,8 +204,8 @@
+
+     // Synchronous mode is used by deterministic conversion tests only.
+-    init(asynchronousCandidates: Bool = false, memoryDirectoryURL: URL? = nil) {
++    init(asynchronousCandidates: Bool = false, memoryDirectoryURL: URL? = nil, permitsLearning: Bool = true) {
+         engine = asynchronousCandidates ? nil : JapaneseCandidateEngine(memoryDirectoryURL: memoryDirectoryURL,
+-            learningEnabled: memoryDirectoryURL != nil)
+-        worker = asynchronousCandidates ? JapaneseCandidateWorker(memoryDirectoryURL: memoryDirectoryURL) : nil
++            learningEnabled: permitsLearning && memoryDirectoryURL != nil)
++        worker = asynchronousCandidates ? JapaneseCandidateWorker(memoryDirectoryURL: memoryDirectoryURL, permitsLearning: permitsLearning) : nil
+     }
+
+--- a/Candidates/Engine/JapaneseCandidateWorker.swift
++++ b/Candidates/Engine/JapaneseCandidateWorker.swift
+@@ -252,5 +252,7 @@
+         }
+         let memoryDirectoryURL: URL?
+-        init(memoryDirectoryURL: URL?, resetRequests: KeyboardLearningResetRequests?) {
++        let permitsLearning: Bool
++        init(memoryDirectoryURL: URL?, resetRequests: KeyboardLearningResetRequests?, permitsLearning: Bool) {
++            self.permitsLearning = permitsLearning
+             self.memoryDirectoryURL = memoryDirectoryURL
+             self.resetRequests = resetRequests
+@@ -275,5 +277,5 @@
+                 }
+             }
+-            let engine = cachedEngine ?? JapaneseCandidateEngine(memoryDirectoryURL: memoryDirectoryURL, learningEnabled: true)
++            let engine = cachedEngine ?? JapaneseCandidateEngine(memoryDirectoryURL: memoryDirectoryURL, learningEnabled: permitsLearning)
+             cachedEngine = engine
+             if let resetRequests {
+@@ -381,7 +383,8 @@
+     private let queue = JapaneseCandidateWorker.candidateQueue
+     private let storage: Storage
+-    init(memoryDirectoryURL: URL? = nil, resetRequests: KeyboardLearningResetRequests? = nil) {
++    init(memoryDirectoryURL: URL? = nil, resetRequests: KeyboardLearningResetRequests? = nil, permitsLearning: Bool = true) {
++        let requests = resetRequests ?? (memoryDirectoryURL == nil ? KeyboardLearningResetRequests() : nil)
+         storage = Storage(memoryDirectoryURL: memoryDirectoryURL,
+-            resetRequests: resetRequests ?? (memoryDirectoryURL == nil ? KeyboardLearningResetRequests() : nil))
++            resetRequests: permitsLearning ? requests : nil, permitsLearning: permitsLearning)
+     }
+     private var pending: Request?

@@ -1,0 +1,50 @@
+--- a/Korean/KoreanEnglishWords.swift
++++ b/Korean/KoreanEnglishWords.swift
+@@ -44,12 +44,15 @@
+     }
+
+     /// Loads the words on a background queue, once.
+-    func prewarm() {
++    func prewarm(onLoad: (@Sendable () -> Void)? = nil) {
+         lock.lock()
+         guard loaded == nil, !loading else { lock.unlock(); return }
+         loading = true
+         lock.unlock()
+-        DispatchQueue.global(qos: .utility).async { _ = self.entries() }
++        DispatchQueue.global(qos: .utility).async {
++            _ = self.entries()
++            onLoad?()
++        }
+     }
+
+     /// Frees the words; the next prewarm loads them again.
+--- a/Korean/KoreanInputSession.swift
++++ b/Korean/KoreanInputSession.swift
+@@ -381,12 +381,25 @@
+
+     func prepareForInput() {
+         learning.reloadIfModified()
+-        if mixedEnglishEnabled { englishWords.prewarm() }
++        if mixedEnglishEnabled { warmEnglish() }
++    }
++
++    // The user can finish a word before the first asynchronous load completes.
++    // Refresh the current composition on the main actor, never a saved candidate.
++    private func warmEnglish() {
++        englishWords.prewarm { [weak self] in
++            DispatchQueue.main.async { [weak self] in
++                guard let self, self.isComposing, self.mixedEnglishEnabled,
++                      !self.wordFromCheonjiin, self.englishWords.isLoaded else { return }
++                self.refreshCandidates()
++                self.onCandidatesChange?()
++            }
++        }
+     }
+
+     func setKoreanEnglishEnabled(_ enabled: Bool) {
+         guard enabled != mixedEnglishEnabled else { return }
+         mixedEnglishEnabled = enabled
+-        if enabled { englishWords.prewarm() } else { englishWords.release() }
++        if enabled { warmEnglish() } else { englishWords.release() }
+         if isComposing { refreshCandidates(); onCandidatesChange?() }
+     }

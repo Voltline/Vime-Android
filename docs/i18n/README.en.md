@@ -10,6 +10,10 @@
 
 </div>
 
+**1.0 beta 1** · Android 9+ · arm64-v8a
+
+Settings shows keyboard status, model availability and vocabulary counts. Quick switches control predictions, sound and clipboard access. Find backups under Learning & Privacy.
+
 Vime for Android is the Android client of [Vime](https://github.com/Voltline/Vime), a completely offline Chinese, Japanese, and English keyboard. It shares the same core input engine as Vime for iOS: the platform-neutral `Shared/` Swift code (ranking, correction, learning, and prediction) is cross-compiled into `libVimeEngine.so` and bridged to Android via JNI, backed by [librime](https://github.com/rime/librime) for Chinese and [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) for Japanese kana-kanji conversion. The keyboard UI is built with Jetpack Compose and aligned with iOS look and gestures. All conversion, ranking, learning, and prediction run strictly on-device with zero network permissions.
 
 ## Highlights
@@ -27,13 +31,15 @@ Vime for Android is the Android client of [Vime](https://github.com/Voltline/Vim
 - **Live Conversion & Pinyin Lookup in Japanese**: Matches iOS behavior, plus Simplified/Traditional toggle via OpenCC and on-device learning with per-candidate character picking and forgetting.
 
 ### Ergonomics & Companion App
-- **One-Handed Mode & Height Scaling**: Left/right one-handed mode in portrait with one-tap restore rail, plus continuous keyboard height scaling (85%–120%).
+- **One-Handed Mode & Height Scaling**: Left/right one-handed mode in portrait with one-tap restore rail, plus continuous keyboard height scaling (85%–160%).
 - **Clipboard, Edit Panel & Symbols**: Opt-in 24-hour clipboard history with pinned items, dedicated text editing panel, and categorized symbols/emoji (remembering last chosen skin tones)/kaomoji.
-- **Companion App**: Night-sky visual design, 5 app languages (Simplified Chinese, Traditional Chinese, Japanese, English, Korean), 4-step first-launch onboarding, interactive typing practice, custom skin editor with `.vimeskin` import/export, custom `.ttf`/`.otf` fonts, user dictionaries, learned-word viewer/reset, swipe-up & number-rail customization, JSON settings backup/restore, and full privacy policy.
+- **Companion App**: Night-sky visual design, 5 app languages (Simplified Chinese, Traditional Chinese, Japanese, English, Korean), 4-step first-launch onboarding, interactive typing practice, custom skin editor with `.vimeskin` import/export, custom `.ttf`/`.otf` fonts, user dictionaries, learned-word viewer/reset, swipe-up & number-rail customization, `.vimebackup` settings backup/restore, and full privacy policy.
 
-## Not Yet Supported
-- Shuangpin, Wubi, Bopomofo, Cangjie, Quick, Jyutping, and Korean keyboard layouts (see [docs/UIAlignmentPlan.md](../../docs/UIAlignmentPlan.md)).
-- English glide typing, tablet/landscape-specific layouts, and multi-profile sound/haptic packs.
+## More input options
+
+Choose from six Shuangpin schemes, Wubi, Zhuyin, Cangjie, Quick, Jyutping, and Korean two-set and Cheonjiin keyboards. English supports glide typing. Landscape and tablet layouts, sound packs and haptic presets are available.
+
+[Feature comparison and remaining checks (Chinese)](../FunctionalParity.md)
 
 ## Development & Build
 Requires Android 9+ (`arm64-v8a`), JDK 21, Android SDK (platform 37.1, NDK r30), Swift 6.4.3, and Swift SDK for Android, with `Vime` checked out beside this repo:

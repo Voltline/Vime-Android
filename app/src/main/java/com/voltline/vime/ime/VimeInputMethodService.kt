@@ -53,7 +53,8 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        if (!restarting) controller.startInput()
+        controller.startInput(restarting)
+        if (!restarting && !controller.editorField.privateInput) controller.prefs.lastKeyboardUse = System.currentTimeMillis()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -65,6 +66,11 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         controller.selectionChanged(newSelStart, newSelEnd)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::controller.isInitialized) controller.trimMemory()
     }
 
     override fun onDestroy() {
