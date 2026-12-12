@@ -116,6 +116,17 @@ class InputParityTest {
         assertEquals(16f, decode(json)["vime.keyCornerRadius"])
     }
 
+    @Test fun keyboardCornersAreIndependentOfKeyRadius() {
+        val json = JSONObject().put("format", "vime_android_settings_backup_v1").put("vime.keyCornerRadius", 12)
+        assertFalse(decode(json).containsKey("roundedKeyboardTop"))
+        for (enabled in listOf(false, true)) {
+            val result = decode(json.put("roundedKeyboardTop", enabled))
+            assertEquals(enabled, result["roundedKeyboardTop"])
+            assertEquals(12f, result["vime.keyCornerRadius"])
+        }
+        assertTrue(runCatching { decode(json.put("roundedKeyboardTop", "false")) }.isFailure)
+    }
+
     @Test fun bottomRowRetainsRequiredKeysAndAddressShortcuts() {
         val original = listOf("language", "symbol:😊", "space", "symbol:！")
         val json = JSONObject().put("format", "vime_android_settings_backup_v1").put("bottomRow", org.json.JSONArray(original))

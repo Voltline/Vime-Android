@@ -123,6 +123,10 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "配色" to t("配色", "配色", "Colors", "색상"),
     "键位" to t("鍵位", "キー配置", "Keys", "키 배치"),
     "键帽不透明度" to t("鍵帽不透明度", "キーの不透明度", "Key Opacity", "키 불투명도"),
+    "键盘顶部圆角" to t("鍵盤頂部圓角", "キーボード上部の角を丸くする", "Rounded Top Corners", "키보드 위쪽 모서리 둥글게"),
+    "仅将键盘左上角和右上角设为圆角，不影响键帽" to t(
+        "僅將鍵盤左上角和右上角設為圓角，不影響鍵帽", "キーボードの左右の上端だけを丸くします。各キーの形は変わりません。",
+        "Round the top two corners of the keyboard. Key shapes stay the same.", "키보드의 왼쪽과 오른쪽 위 모서리만 둥글게 합니다. 개별 키 모양은 그대로 유지됩니다."),
     "键帽圆角" to t("鍵帽圓角", "キーの角丸", "Key Corner Radius", "키 모서리 둥글기"),
     "阴影" to t("陰影", "影", "Shadow", "그림자"),
     "更多操作" to t("更多操作", "その他の操作", "More actions", "더보기"),

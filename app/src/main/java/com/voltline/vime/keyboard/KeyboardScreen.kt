@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.mutableStateOf
@@ -111,8 +112,9 @@ fun KeyboardScreen(c: KeyboardController) {
     overlay.onLetterTap = c::letterTapDone
     overlay.allowsGlide = { c.glideTypingActive }
     overlay.onGlideEnd = { points -> c.finishGlide(overlay, points) }
+    val boardShape = if (c.prefs.roundedKeyboardTop) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp) else RectangleShape
     // The backing spans the window, the cutout included; the keys keep clear of the cutout.
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(colors.board)) {
+    Box(Modifier.fillMaxWidth().clip(boardShape).background(colors.board)) {
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
         val isPortrait = maxWidth < 600.dp
         val oneHanded = if (isPortrait && c.panel == Panel.Keyboard) c.prefs.oneHanded else 0
@@ -135,7 +137,7 @@ fun KeyboardScreen(c: KeyboardController) {
         val m = Metrics.of(contentWidth, height, maxHeight).copy(keyRadius = radius)
         val fullM = Metrics.of(maxWidth, height, maxHeight).copy(keyRadius = radius)
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            Modifier.fillMaxWidth().clip(boardShape)
                 .background(colors.board).padding(bottom = bottomSafeArea())
                 .onSizeChanged { overlay.rootWidth = it.width.toFloat() }
                 .onGloballyPositioned { origin = it.positionInRoot() },

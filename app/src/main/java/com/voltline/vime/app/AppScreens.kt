@@ -507,6 +507,10 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
         RowDivider(colors)
         SliderRow("键盘高度", colors, prefs.heightSlider, "${(prefs.keyboardHeightScale * 100).roundToInt()}%", prefs::adjustHeight)
         RowDivider(colors)
+        ToggleRow("键盘顶部圆角", colors, prefs.roundedKeyboardTop, "仅将键盘左上角和右上角设为圆角，不影响键帽") {
+            prefs.roundedKeyboardTop = it
+        }
+        RowDivider(colors)
         ToggleRow("按键预览", colors, prefs.previews, "按下字母时在上方放大显示") { prefs.previews = it }
         if (prefs.previews) {
             RowDivider(colors)

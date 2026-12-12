@@ -72,6 +72,7 @@ class KeyboardPrefs(context: Context) {
     var keyCornerRadius by Pref({ getFloat("vime.keyCornerRadius", DEFAULT_RADIUS).coerceIn(0f, MAX_RADIUS) }) {
         putFloat("vime.keyCornerRadius", it.coerceIn(0f, MAX_RADIUS))
     }
+    var roundedKeyboardTop by bool("roundedKeyboardTop", false)
     var previews by bool("previews", true)
     /** 按键预览停留时间 (ms): 0..500, default 0. */
     var previewDwellMs by Pref({ getInt("previewDwellMs", 0).coerceIn(0, 500) }) { putInt("previewDwellMs", it.coerceIn(0, 500)) }
@@ -251,6 +252,7 @@ class KeyboardPrefs(context: Context) {
             .put("oneHanded", oneHanded)
             .put("keyboardHeightScale", keyboardHeightScale.toDouble())
             .put("vime.keyCornerRadius", keyCornerRadius.toDouble())
+            .put("roundedKeyboardTop", roundedKeyboardTop)
             .put("previews", previews)
             .put("previewDwellMs", previewDwellMs)
             .put("englishAutoCapitalize", englishAutoCapitalize)
