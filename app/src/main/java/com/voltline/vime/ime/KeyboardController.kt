@@ -609,33 +609,26 @@ class KeyboardController(private val service: InputMethodService) {
 
     // Feedback
 
-    private val audio = service.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31)
-        (service.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-    else @Suppress("DEPRECATION") (service.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
+    private val keyFeedback = KeyFeedback(service)
 
     /** Key down: the key sound and a tap as strong as the 振动 setting. */
     fun feedback(sound: KeySound = KeySound.Standard, light: Boolean = false) {
-        if (light) {
-            // The caret's tick: a short, faint tap and no sound.
-            val level = prefs.haptic * 0.5f
-            if (level > 0f) vibrator?.takeIf { it.hasVibrator() }?.let {
-                runCatching { it.vibrate(VibrationEffect.createOneShot(6, if (it.hasAmplitudeControl()) (level * 255).toInt().coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE)) }
-            }
-            return
-        }
-        if (prefs.keySound) audio.playSoundEffect(when (sound) {
-            KeySound.Standard -> AudioManager.FX_KEYPRESS_STANDARD
-            KeySound.Delete -> AudioManager.FX_KEYPRESS_DELETE
-            KeySound.Space -> AudioManager.FX_KEYPRESS_SPACEBAR
-            KeySound.Return -> AudioManager.FX_KEYPRESS_RETURN
-        }, 0.5f)
-        val level = prefs.haptic
-        if (level > 0f) vibrator?.takeIf { it.hasVibrator() }?.let {
-            val amplitude = (level * 255).toInt().coerceIn(1, 255)
-            runCatching { it.vibrate(VibrationEffect.createOneShot(12, if (it.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE)) }
-        }
+        keyFeedback.play(
+            sound = sound,
+            style = when {
+                light -> HapticStyle.CursorTick
+                sound == KeySound.Standard -> HapticStyle.Letter
+                else -> HapticStyle.Utility
+            },
+            soundEnabled = prefs.keySound,
+            soundScheme = prefs.keySoundScheme,
+            hapticIntensity = prefs.haptic,
+            hapticPreset = prefs.hapticPreset,
+        )
     }
+
+    fun previewSoundScheme(scheme: KeySoundScheme) = keyFeedback.playSoundSample(scheme)
+    fun previewHapticPreset(preset: HapticPreset) = keyFeedback.playHapticSample(preset, prefs.haptic)
 
     // Fields
 

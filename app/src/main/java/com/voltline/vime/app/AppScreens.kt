@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voltline.vime.BuildConfig
 import com.voltline.vime.ime.ClipboardStore
+import com.voltline.vime.ime.HapticPreset
+import com.voltline.vime.ime.KeyFeedback
+import com.voltline.vime.ime.KeySoundScheme
 import com.voltline.vime.ime.KeyboardPrefs
 import com.voltline.vime.ime.KeyboardTheme
 import com.voltline.vime.engine.ChineseLayout
@@ -490,15 +494,42 @@ fun hapticDescription(value: Float): String {
 
 @Composable
 private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
+    val context = LocalContext.current
+    val sampler = remember(context) { KeyFeedback(context) }
+    DisposableEffect(sampler) { onDispose { sampler.release() } }
     SectionTitle("按键反馈", colors)
     Group(colors) {
         ToggleRow("按键声音", colors, prefs.keySound) { prefs.keySound = it }
         RowDivider(colors)
+        ChoiceChipRow(
+            title = "声音方案",
+            values = KeySoundScheme.entries,
+            selected = prefs.keySoundScheme,
+            label = { it.title },
+            enabled = prefs.keySound,
+            colors = colors,
+        ) { scheme ->
+            prefs.keySoundScheme = scheme
+            sampler.playSoundSample(scheme)
+        }
+        RowDivider(colors)
         SliderRow("振动强度", colors, prefs.haptic, hapticDescription(prefs.haptic)) { value ->
             prefs.haptic = listOf(0f, 0.6f, 1f).minBy { abs(it - value) }.takeIf { abs(it - value) <= 0.04f } ?: value
         }
+        RowDivider(colors)
+        ChoiceChipRow(
+            title = "振动风格",
+            values = HapticPreset.entries,
+            selected = prefs.hapticPreset,
+            label = { it.title },
+            enabled = prefs.haptic > 0f,
+            colors = colors,
+        ) { preset ->
+            prefs.hapticPreset = preset
+            sampler.playHapticSample(preset, prefs.haptic)
+        }
     }
-    Footnote("靠近关闭、中、强时松手会吸附，档位之间可连续调节；振动效果以实际设备为准。", colors)
+    Footnote("点按声音方案或振动风格可试听、试振，振动强度对每种风格都有效；靠近关闭、中、强时松手会吸附，档位之间可连续调节；静音时不播放按键声，振动效果以实际设备为准。", colors)
     SectionTitle("布局", colors)
     Group(colors) {
         SegmentRow("数字布局", colors, listOf("九宫格", "全键盘"), if (prefs.nineKeyNumbers) 0 else 1) { prefs.nineKeyNumbers = it == 0 }
@@ -521,6 +552,53 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
         }
     }
     Footnote("声音、振动、单手模式、键盘高度和数字布局也可在键盘左上角快速调整，修改后重新打开键盘即可读取更新。", colors)
+}
+
+/** iOS ChoiceChips: 3-column chip grid under a row title, dimmed when disabled. */
+@Composable
+private fun <T> ChoiceChipRow(
+    title: String,
+    values: List<T>,
+    selected: T,
+    label: (T) -> String,
+    enabled: Boolean,
+    colors: AppColors,
+    onSelect: (T) -> Unit,
+) {
+    val contentAlpha = if (enabled) 1f else 0.4f
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(tr(title), color = colors.text.copy(alpha = contentAlpha), fontSize = 17.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in values.chunked(3)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (item in row) {
+                        val on = item == selected
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 36.dp).clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    when {
+                                        on -> colors.tint.copy(alpha = contentAlpha)
+                                        else -> colors.fill.copy(alpha = contentAlpha)
+                                    }
+                                )
+                                .clickable(enabled = enabled) { onSelect(item) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                tr(label(item)),
+                                color = if (on) Color.White.copy(alpha = contentAlpha) else colors.text.copy(alpha = contentAlpha),
+                                fontSize = 14.sp,
+                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -53,6 +53,17 @@ sync_vimeml_model() {
 
 sync_vimeml_model "TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc" "$vimeml_root/artifacts/releases/vimeml-zh-v2-20m-rs-p05/inference"
 sync_vimeml_model "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc" "$vimeml_root/artifacts/releases/vimeml-ja-v6-20m/inference"
+
+# Key sound schemes (5 schemes x 3 variants) into res/raw with lowercase_underscore names.
+raw_out=$root/app/src/main/res/raw
+mkdir -p "$raw_out"
+if [ -d "$res/KeySounds" ]; then
+    for wav in "$res/KeySounds"/KeySound-*.wav; do
+        [ -f "$wav" ] || continue
+        base=$(basename "$wav" | tr '[:upper:]-' '[:lower:]_')
+        cp "$wav" "$raw_out/$base"
+    done
+fi
 # The app copies assets to internal storage once per data version.
 echo "$(git -C "$vime" rev-parse --short HEAD)-$(date +%s)" > "$out/VERSION"
 du -sh "$out"
