@@ -1,19 +1,19 @@
 {
-  "updated": "2026-12-07",
-  "effective": "2026-12-07",
-  "scope": "This policy applies to the Vime app (the “app”) and its iOS keyboard extension (the “keyboard”), together “Vime”.",
+  "updated": "2026-12-12",
+  "effective": "2026-12-12",
+  "scope": "This policy applies to the Vime for Android app (the “app”) and its input method (the “keyboard”), together “Vime”.",
   "introduction": "Vime is a multilingual keyboard for Japanese, Chinese, Korean and English provided by the developer Voltline (“we”). We take your personal information seriously and handle it lawfully, fairly, only as necessary and in good faith. This policy explains what information Vime handles when you use it, why, where it is kept, for how long, and how you can manage it. **Please read this policy before using Vime, especially the parts in bold**. Declining or withdrawing optional permissions does not affect basic typing.",
   "highlights": [
-    "**Typing happens on your device**. Conversion, correction, smart ranking and suggestions all run on your device. Vime contains no networking code and never uploads your input or clipboard content to us or anyone else.",
+    "**Typing happens on your device**. Conversion, correction, smart ranking and suggestions all run on your device. The keyboard contains no networking code, and Vime never uploads your input or clipboard content to us or anyone else. Only the app connects to GitHub, to check for and download updates.",
     "**No account, no ads, no tracking**. Vime needs no sign-up, includes no third-party advertising, analytics or crash-reporting SDKs, and does not track you across apps.",
-    "**Optional features are off until you turn them on**. Clipboard reading is off by default; Allow Full Access is used only for sounds and haptics, sharing data between the app and the keyboard, and the clipboard feature.",
+    "**You decide which optional features run**. Clipboard history is off by default; automatic update checks are on by default and can be turned off in Settings.",
     "**You stay in control**. You can clear learning data, delete dictionary entries and skins, clear clipboard history, or remove the keyboard and the app at any time."
   ],
   "sections": [
     {
       "title": "1. How We Handle Your Information",
       "paragraphs": [
-        "1.1 **Principles**. Vime handles only the information needed for the features you use, and all processing happens on your device. We run no servers that store your input or personal data, so we cannot see or obtain any of that data on your device.",
+        "1.1 **Principles**. Vime handles only the information needed for the features you use, and apart from checking for and downloading updates, all of it is handled on your device. We run no servers that store your input or personal data, so we cannot see or obtain any such data on your device.",
         "1.2 **Information each feature handles**. The table below lists, for each feature, the information handled, its purpose, and where and how long it is kept:",
         {
           "columns": [
@@ -25,15 +25,9 @@
           "rows": [
             [
               "Typing and conversion",
-              "The keys, kana and pinyin you type; part of the text around the cursor that the host app provides to keyboards through iOS",
+              "The keys, kana and pinyin you type; part of the text around the cursor that the host app provides to keyboards through Android",
               "Generate conversion candidates, corrections and segmented conversion",
               "Processed in memory only; not stored separately"
-            ],
-            [
-              "iOS text replacements and contact names",
-              "Text replacements, and the names of your contacts (no phone numbers, email addresses or other details), that iOS provides to keyboards as a supplementary lexicon",
-              "Offer them as conversion candidates",
-              "Used in memory only, never stored; turn off Use iOS Text Replacements in the app’s Settings › User Dictionary"
             ],
             [
               "Smart ranking and next-word suggestions",
@@ -67,15 +61,15 @@
             ],
             [
               "User dictionary",
-              "Readings or pinyin, words and phrases you add, including entries added through Shortcuts",
+              "Readings or pinyin, words and phrases you add or import",
               "Offer them as conversion candidates",
               "On this device; up to 1,024 entries each for Japanese and Chinese, kept until you delete them"
             ],
             [
               "Clipboard (off by default)",
-              "Text on the clipboard and when it was read",
-              "Offer paste suggestions in the candidate bar and keep recent history and items you pin",
-              "On this device; recent history covers only the last 24 hours, up to 100 entries and 1 MB in total; items you pin are capped at 50 and 1 MB in total and kept until you unpin or delete them; all excluded from system backups"
+              "Text on the clipboard and when it was copied; content that a password manager or other app marks as sensitive is never recorded",
+              "Offer paste suggestions in the candidate bar and keep recent history and the items you pin",
+              "On this device; recent history covers only the last 24 hours, up to 100 items of at most 64 KB each; up to 50 pinned items, kept until you unpin or delete them"
             ],
             [
               "Skins",
@@ -96,22 +90,34 @@
               "On this device; kept until you change them or delete the app"
             ],
             [
-              "Keyboard status",
-              "When the keyboard was last used, whether Full Access is on, and the version and paused state of the on-device model",
-              "Show the keyboard's status on the app's Settings page",
-              "On this device; overwritten each time the keyboard is used, keeping only the latest"
+              "Key calibration",
+              "Per-key statistics of how far your taps land from each key's centre; no typed text and no individual taps",
+              "Fit key detection to the way you tap",
+              "On this device, until you clear learning and calibration data or delete the app"
             ],
             [
-              "App Store region",
-              "The country or region code of the App Store storefront you got Vime from, provided by iOS when the app launches",
-              "Decide whether the learning exclusion list for that region applies: words on it can be typed as usual but are never learned, remembered or suggested",
-              "On this device; updated each time the app launches, never uploaded"
+              "Keyboard status",
+              "Whether the keyboard is enabled and selected, when the keyboard was last used, and whether the on-device models and dictionaries have loaded",
+              "Show the keyboard's status at the top of the app's Settings",
+              "On this device; the last-used time is kept until you delete the app, the rest is only read for display"
+            ],
+            [
+              "Device region",
+              "The country or region code in system settings",
+              "Decide whether to apply that region's learning exclusion list: listed words can still be typed but are never learned, remembered or suggested",
+              "On this device; read when needed and never uploaded"
             ],
             [
               "Typing practice",
               "Your best typing practice speed in each language (characters per minute)",
               "Show whether you set a new best when a practice ends",
               "On this device; kept until you delete the app"
+            ],
+            [
+              "Update check",
+              "The IP address that any connection to GitHub reveals, and the Vime version sent with the request; no input, device identifiers or other personal information",
+              "Check for a new version when you open the app and once a day in the background, notify you when there is one, and download and verify its installer",
+              "We receive none of it; GitHub handles it under its privacy statement. On the device Vime keeps only the time of the last check, the update settings, the versions it has told you about and the installer downloaded to its cache, which is deleted once Vime is up to date"
             ]
           ]
         },
@@ -133,40 +139,58 @@
           ],
           "rows": [
             [
-              "Keyboard “Allow Full Access”",
-              "Play key sounds and haptics; share settings, the user dictionary, learning data, skins, fonts and keyboard status between the app and the keyboard; read the clipboard",
-              "No",
-              "iOS Settings › General › Keyboard › Keyboards › Vime"
-            ],
-            [
-              "Reading the clipboard",
+              "Read the clipboard",
               "Offer paste suggestions and recent history in the candidate bar",
               "No, off by default",
-              "Vime Settings › Clipboard; the iOS paste permission prompt"
+              "Vime Settings › Clipboard › Read Clipboard Automatically"
             ],
             [
-              "Photos (only images you choose)",
+              "Vibration",
+              "Haptic feedback on key presses",
+              "No",
+              "Adjust or turn off vibration in Vime Settings"
+            ],
+            [
+              "Images (only those you pick)",
               "Set skin backgrounds and key images",
               "No",
-              "Through the system photo picker, Vime receives only the images you select and cannot access your whole library"
+              "Picked through the system picker; Vime asks for no photo library permission and gets only the images you choose"
             ],
             [
               "Files",
               "Import or export skins, user dictionaries, Chinese learning data and settings backups, and import fonts and Sogou cell dictionaries (.scel)",
               "No",
               "Through the system file picker, Vime handles only the files you select"
+            ],
+            [
+              "Network",
+              "The app checks for and downloads updates; the keyboard never uses the network",
+              "No",
+              "Turn off Check Automatically in Vime Settings › About Vime › Updates; Vime then goes online only when you check by hand"
+            ],
+            [
+              "Notifications",
+              "Tell you about a new version",
+              "No",
+              "Android 13 and later asks you; you can turn off Vime's notifications in system settings"
+            ],
+            [
+              "Install unknown apps",
+              "Install a downloaded and verified update",
+              "No",
+              "Android asks the first time an update is installed; you can revoke it in system settings at any time"
             ]
           ]
         },
-        "2.2 Turning on Allow Full Access does not change how information is used under this policy, and does not mean you agree to have your input uploaded. The clipboard may contain passwords, verification codes or other sensitive information; turn on the clipboard feature only if you need it."
+        "2.2 When you enable the Vime keyboard, Android warns that an input method may collect the text you type, including passwords and credit card numbers. Vime's keyboard never goes online: what you type is handled on your device and never uploaded. The clipboard may contain passwords, verification codes or other sensitive information; turn on the clipboard feature only if you need it."
       ]
     },
     {
       "title": "3. Storage",
       "paragraphs": [
-        "3.1 **Where**. The information above is kept only on your device, in storage shared by the app and the keyboard. It is never sent to any server, and it is not transferred across borders.",
+        "3.1 **Where**. The information above is kept only on your device, in Vime's private app storage. It is never sent to any server. When Vime checks for or downloads an update, your device connects directly to GitHub's servers abroad, which therefore learn your IP address and Vime version; apart from this, nothing is transferred across borders.",
         "3.2 **How long**. Retention for each kind of information is listed in the table in Section 1. Records beyond their time or size limits are removed automatically when the feature runs; deleting the Vime app deletes all of its data on your device.",
-        "3.3 **System backups**. If you use iCloud Backup or back up your device to a computer, Vime's settings, user dictionary, learning data, skins, fonts and keyboard status may be included in the backup and restored with it; backups are provided by Apple or the service you choose and follow their privacy terms. Clipboard history is excluded from backups."
+        "3.3 **System backups**. If backup is on in Android (for example, Google account backup), Vime's settings, user dictionary, learning data, skins and fonts may be included in the backup and restored with it; backups are provided by Google or your device maker and follow their privacy terms. **Clipboard history is never included in system backups** and does not move to a new device during a device transfer. You can also export a .vimebackup file from the app and keep it yourself."
       ]
     },
     {
@@ -174,15 +198,14 @@
       "paragraphs": [
         "4.1 We do not sell, rent, share or transfer your personal information to any third party, and we do not disclose it publicly. Because this data stays on your device, we have none to provide.",
         "4.2 **Transfers you start**. Text you confirm or paste with the keyboard is received by the app you are using; when you export or share files or send feedback, the content goes to the recipient you choose. Their privacy policies apply.",
-        "4.3 **System and external services**. When you open external links or use system backups, Universal Clipboard and similar features, those services are provided by Apple or other providers under their own privacy terms. Vime offers no cloud sync of its own.",
-        "4.4 **Optional tips**. You can tip the developer through App Store in-app purchases in Settings › Tip the Developer in the main app. Apple processes the payment under its own privacy terms; we do not receive your payment information and do not store or link purchase records. Tips unlock no features."
+        "4.3 **System and external services**. When you open external links or use system backups and similar features, those services are provided by Google, your device maker or other providers under their own privacy terms. Update checks and downloads are provided by GitHub under the GitHub Privacy Statement. Vime offers no cloud sync of its own."
       ]
     },
     {
       "title": "5. How We Protect Your Information",
       "paragraphs": [
-        "5.1 We use safeguards suited to the information involved: all processing happens on your device; preceding text in learning data is kept only as hashes; clipboard history is limited in size, unpinned entries also in time, and excluded from system backups; and system logs record only runtime state such as process and memory, never the text you type.",
-        "5.2 The security of data on your device also depends on the device itself. Please use a passcode, keep iOS up to date, and grant permissions and manage backups with care.",
+        "5.1 We protect information in proportion to what is handled: the keyboard never goes online and typing is handled on your device; context in learning data is stored only as hashes; clipboard history is limited in size, and unpinned items also in age; update installers are checked against their SHA-256 and signature before they are installed.",
+        "5.2 The security of data on your device also depends on the device itself. Please use a passcode, keep Android up to date, and grant permissions and manage backups with care.",
         "5.3 If an incident affects the security of your personal information, we will take prompt remedial action and notify you as required by applicable law."
       ]
     },
@@ -199,7 +222,7 @@
           "rows": [
             [
               "Learning data",
-              "App: Settings › Learning & Privacy › Clear All Learning; it is cleared the next time the keyboard opens. In Settings › Learning & Privacy › Learned Words you can also delete words one by one or clear a single language"
+              "App: Settings › Learning & Privacy › Clear Learning & Calibration Data, which also clears key calibration and takes effect the next time the keyboard opens. In Settings › Learning & Privacy › Learned Words you can also tap words to delete them one by one, or clear a single language"
             ],
             [
               "User dictionary",
@@ -207,7 +230,7 @@
             ],
             [
               "Clipboard history",
-              "App: Settings › Clipboard › Clear Clipboard History, or clear it from the keyboard's clipboard history (pinned items stay); delete pinned items in Settings › Clipboard › Pinned Items; turning off the clipboard feature deletes all history, pinned items included"
+              "App: Settings › Clipboard › Clear All Clipboard History, which deletes pinned items too. Tapping Clear in the keyboard's clipboard panel deletes only recent history and keeps pinned items. Unpin items one by one in Settings › Clipboard. Turning off Read Clipboard Automatically deletes everything"
             ],
             [
               "Custom skins",
@@ -223,7 +246,7 @@
             ]
           ]
         },
-        "6.3 **Withdrawing consent**. You can turn off the clipboard, smart ranking or next-word suggestions at any time, turn off Allow Full Access in iOS Settings, or remove the keyboard. **Turning off smart ranking or next-word suggestions does not delete existing learning data, and deleting dictionary entries does not delete existing learning data either**. Withdrawing consent does not affect processing that took place before.",
+        "6.3 **Withdrawing consent**. You can turn off the clipboard, smart ranking, next-word suggestions or automatic update checks at any time, disable the Vime keyboard in system settings, or revoke the notification and install-unknown-apps permissions. **Turning off smart ranking or next-word suggestions does not delete existing learning data, and deleting dictionary entries does not delete existing learning data either**. Withdrawing consent does not affect processing that took place before.",
         "6.4 **Account deletion**. Vime has no accounts, so there is nothing to delete.",
         "6.5 **Requests**. To exercise other rights regarding your personal information or ask us to explain how it is handled, contact us through the channel in Section 9. We cannot access or delete data that exists only on your device, but we will explain how you can manage it."
       ]
@@ -245,7 +268,7 @@
     {
       "title": "9. Contact Us",
       "paragraphs": [
-        "9.1 The developer Voltline is responsible for the processing described in this policy. If you have questions, comments or suggestions about this policy, or want to exercise your rights regarding personal information, contact us on the Vime project's Issues page: https://github.com/Voltline/Vime/issues .",
+        "9.1 The developer Voltline is responsible for the handling of information described in this policy. If you have questions, comments or suggestions about this policy, or want to exercise your rights over personal information, contact us through the Vime for Android project's Issues page: https://github.com/Voltline/Vime-Android/issues .",
         "9.2 **That page is public, so please do not post passwords, verification codes, full chat logs or clipboard content there**. We will reply within 15 business days of receiving your request."
       ]
     }

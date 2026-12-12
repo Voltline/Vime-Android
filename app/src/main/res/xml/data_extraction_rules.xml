@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ cloud backup and device-to-device transfer. Same rules as
+     backup_rules.xml: no clipboard history, no copied engine assets. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="clipboard.db" />
+        <exclude domain="database" path="clipboard.db-journal" />
+        <exclude domain="database" path="clipboard.db-wal" />
+        <exclude domain="database" path="clipboard.db-shm" />
+        <exclude domain="file" path="engine/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="clipboard.db" />
+        <exclude domain="database" path="clipboard.db-journal" />
+        <exclude domain="database" path="clipboard.db-wal" />
+        <exclude domain="database" path="clipboard.db-shm" />
+        <exclude domain="file" path="engine/" />
+    </device-transfer>
+</data-extraction-rules>

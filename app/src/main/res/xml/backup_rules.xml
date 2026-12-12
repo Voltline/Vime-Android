@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9-11 backups. Kept in step with data_extraction_rules.xml:
+     clipboard history never leaves the device (iOS doesn't back it up
+     either), and the engine's copied assets come back from the APK. -->
+<full-backup-content>
+    <exclude domain="database" path="clipboard.db" />
+    <exclude domain="database" path="clipboard.db-journal" />
+    <exclude domain="database" path="clipboard.db-wal" />
+    <exclude domain="database" path="clipboard.db-shm" />
+    <exclude domain="file" path="engine/" />
+</full-backup-content>
