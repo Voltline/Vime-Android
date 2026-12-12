@@ -12,7 +12,7 @@
 
 Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端，一款在本机完成输入的中日英韩输入法，目前仍在开发中。它和 iOS 版共用同一套输入引擎：iOS 键盘的 `Shared/` 代码（排序、纠错、学习、联想）交叉编译成 `libVimeEngine.so`，通过 JNI 供安卓键盘调用；中文输入基于 [librime](https://github.com/rime/librime)，假名汉字转换基于 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)。键盘界面用 Jetpack Compose 编写，外观和手势以 iOS 版源码为准逐项对齐。转换、纠错、学习和联想都在本机完成，键盘从不联网。
 
-**当前版本为 1.0 beta 1**（Android 9 及以上，arm64-v8a，`versionCode 2`）。
+**当前版本为 1.0 beta 2**（Android 9 及以上，arm64-v8a，`versionCode 3`）。
 
 ## 亮点
 
