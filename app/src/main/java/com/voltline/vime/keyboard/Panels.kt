@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.voltline.vime.engine.InputLanguage
-import com.voltline.vime.engine.KeyboardLayout
+import com.voltline.vime.engine.ChineseLayout
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.EditStep
 import androidx.compose.ui.unit.sp
@@ -198,10 +198,13 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                     Icon(KeyIcon.ChevronRight, colors.text, 14.dp)
                 }
             }
-            // 键盘布局: the layout in use, a menu of the language's layouts.
-            val choices = if (c.language == InputLanguage.Chinese)
-                listOf("全拼" to (c.layout == KeyboardLayout.Qwerty), "九键" to (c.layout == KeyboardLayout.NineKey))
-            else listOf("罗马字" to !prefs.kanaLayout, "假名九宫格" to prefs.kanaLayout)
+            // 键盘布局: the layout in use, a menu of the language's layouts
+            // (KeyboardSettingsPanel.layoutChoices).
+            val choices = when (c.language) {
+                InputLanguage.Chinese -> ChineseLayout.entries.map { it.title to (c.layout == it) }
+                InputLanguage.Korean -> listOf("两套式" to !prefs.koreanTenKey, "天地人" to prefs.koreanTenKey)
+                InputLanguage.Japanese -> listOf("罗马字" to !prefs.kanaLayout, "假名九宫格" to prefs.kanaLayout)
+            }
             // A popup does not work in the keyboard's window, so the menu opens in place.
             var layoutMenu by remember { mutableStateOf(false) }
             Group(colors) {
@@ -219,8 +222,11 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                         Row(
                             Modifier.fillMaxWidth().height(44.dp).tap(c) {
                                 layoutMenu = false
-                                if (c.language == InputLanguage.Chinese) c.setChineseLayout(if (index == 0) KeyboardLayout.Qwerty else KeyboardLayout.NineKey)
-                                else c.setKanaLayout(index == 1)
+                                when (c.language) {
+                                    InputLanguage.Chinese -> c.setChineseLayout(ChineseLayout.entries[index])
+                                    InputLanguage.Korean -> c.setKoreanTenKey(index == 1)
+                                    InputLanguage.Japanese -> c.setKanaLayout(index == 1)
+                                }
                             }.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -258,11 +264,13 @@ fun SettingsPanel(c: KeyboardController, m: Metrics, colors: Palette) {
                     }
                 }
             }
-            Group(colors) {
+            // Only with more than one language on, as iOS's showsInputLanguage.
+            val enabled = prefs.enabledLanguages
+            if (enabled.size > 1) Group(colors) {
                 SettingRow(colors, KeyIcon.Globe, 48f) {
                     RowLabel("输入语言", colors, modifier = Modifier.weight(1f))
-                    Segments(c, colors, listOf("中文", "日语"), if (c.language == InputLanguage.Chinese) 0 else 1) {
-                        c.chooseLanguage(if (it == 0) InputLanguage.Chinese else InputLanguage.Japanese)
+                    Segments(c, colors, enabled.map { it.title }, enabled.indexOf(c.language).coerceAtLeast(0)) {
+                        c.chooseLanguage(enabled[it])
                     }
                 }
             }
