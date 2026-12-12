@@ -1,0 +1,51 @@
+name: Advance main
+
+# Moves main to a published release tag. The main ruleset lets only the
+# release deploy key update main, so the checkout pushes over SSH with that
+# key (secret RELEASE_DEPLOY_KEY), as in Voltline/Vime. Only fast-forwards:
+# main never loses history.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to move main to, e.g. v1.0-beta.2
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advance-main
+  cancel-in-progress: false
+
+jobs:
+  advance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - name: Fast-forward main to the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+(\.[0-9]+)?(-(alpha|beta|rc)\.[0-9]+)?$'; then
+            echo "::error::'$TAG' is not a release tag such as v1.0 or v1.0-beta.2."
+            exit 1
+          fi
+          git fetch --tags origin
+          commit=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}") || {
+            echo "::error::Tag $TAG does not exist."; exit 1; }
+          if ! git merge-base --is-ancestor "$commit" origin/dev; then
+            echo "::error::$TAG is not on dev."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor origin/main "$commit"; then
+            echo "::error::main is not an ancestor of $TAG; refusing anything but a fast-forward."
+            exit 1
+          fi
+          git push origin "$commit:refs/heads/main"
+          echo "main is now $(git rev-parse --short "$commit") ($TAG)."

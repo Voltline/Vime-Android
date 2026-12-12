@@ -136,7 +136,7 @@ keyPassword=...
 - `dev`（默认分支）：日常开发主线，接收 `feat/`、`fix/`、`perf/`、`docs/`、`chore/`、`build/` 的 PR（merge 方式）。
 - `release/*`：版本稳定分支，接收 `fix/`、`docs/`、`chore/`、`build/` 的 PR。
 - `beta`：测试版发布分支，仅接收 `build/` 的 PR。
-- `main`：正式发布主线，受保护，仅由发布流程推进。
+- `main`：正式发布主线，受保护，仅由发布流程推进：发布后手动运行 Actions 里的 “Advance main”，填入发布标签（如 `v1.0-beta.2`），工作流用部署密钥把 `main` 快进到该标签。
 
 librime 交叉编译需要两处修补，`sync_vime_rime.sh` 会自动打上：Boost 补上 `boost/config/platform/linux.hpp`；LevelDB 的 `HAVE_FULLFSYNC` 只在 Apple 平台开启，其他平台改用 `fdatasync`。
 
