@@ -9,6 +9,34 @@ import kotlin.reflect.KProperty
 /** The keyboard's own themes, as on iOS (系统 follows the system's light or dark). */
 enum class KeyboardTheme(val title: String) { System("系统"), Sakura("樱花"), Ocean("海蓝"), Midnight("深夜") }
 
+/** KeySoundScheme (iOS vime.keySound): system click or one of 5 bundled WAV packs. */
+enum class KeySoundScheme(val rawValue: String, val title: String) {
+    System("system", "系统"),
+    Mechanical("mechanical", "机械"),
+    Typewriter("typewriter", "打字机"),
+    Wooden("wooden", "木质"),
+    Bubble("bubble", "泡泡"),
+    Soft("soft", "柔和");
+
+    companion object {
+        fun fromRaw(raw: String?): KeySoundScheme = entries.firstOrNull { it.rawValue == raw } ?: System
+    }
+}
+
+/** HapticPreset (iOS vime.hapticPreset): tactile feel scaled by the haptic intensity slider. */
+enum class HapticPreset(val rawValue: String, val title: String) {
+    Standard("standard", "默认"),
+    Crisp("crisp", "清脆"),
+    Soft("soft", "柔和"),
+    Heavy("heavy", "厚重"),
+    Light("light", "轻点"),
+    Double("double", "双击感");
+
+    companion object {
+        fun fromRaw(raw: String?): HapticPreset = entries.firstOrNull { it.rawValue == raw } ?: Standard
+    }
+}
+
 /** Settings shared by the app and the keyboard. Compose reads them as state;
  *  setting one saves it. The keyboard calls `reload` each time it opens, so
  *  what the app changed applies then, as on iOS. */
@@ -19,8 +47,12 @@ class KeyboardPrefs(context: Context) {
 
     var theme by Pref({ KeyboardTheme.entries.getOrElse(getInt("theme", 0)) { KeyboardTheme.System } }) { putInt("theme", it.ordinal) }
     var keySound by bool("keySound", true)
+    /** Key sound scheme (iOS key: vime.keySound). */
+    var keySoundScheme by Pref({ KeySoundScheme.fromRaw(getString("vime.keySound", null)) }) { putString("vime.keySound", it.rawValue) }
     /** 0 is off; iOS's default is 60%. */
     var haptic by Pref({ getFloat("haptic", 0.6f) }) { putFloat("haptic", it) }
+    /** Haptic style preset (iOS key: vime.hapticPreset). */
+    var hapticPreset by Pref({ HapticPreset.fromRaw(getString("vime.hapticPreset", null)) }) { putString("vime.hapticPreset", it.rawValue) }
     var kanaLayout by bool("kanaLayout", false)
     /** 数字布局: the nine-key number pad, or iOS's full number and symbol keys. */
     var nineKeyNumbers by bool("nineKeyNumbers", true)
@@ -122,7 +154,9 @@ class KeyboardPrefs(context: Context) {
             .put("format", "vime_android_settings_backup_v1")
             .put("theme", theme.ordinal)
             .put("keySound", keySound)
+            .put("vime.keySound", keySoundScheme.rawValue)
             .put("haptic", haptic.toDouble())
+            .put("vime.hapticPreset", hapticPreset.rawValue)
             .put("kanaLayout", kanaLayout)
             .put("nineKeyNumbers", nineKeyNumbers)
             .put("oneHanded", oneHanded)
@@ -151,7 +185,9 @@ class KeyboardPrefs(context: Context) {
         if (obj.optString("format") != "vime_android_settings_backup_v1") return false
         if (obj.has("theme")) theme = KeyboardTheme.entries.getOrElse(obj.getInt("theme")) { KeyboardTheme.System }
         if (obj.has("keySound")) keySound = obj.getBoolean("keySound")
+        if (obj.has("vime.keySound")) keySoundScheme = KeySoundScheme.fromRaw(obj.getString("vime.keySound"))
         if (obj.has("haptic")) haptic = obj.getDouble("haptic").toFloat().coerceIn(0f, 1f)
+        if (obj.has("vime.hapticPreset")) hapticPreset = HapticPreset.fromRaw(obj.getString("vime.hapticPreset"))
         if (obj.has("kanaLayout")) kanaLayout = obj.getBoolean("kanaLayout")
         if (obj.has("nineKeyNumbers")) nineKeyNumbers = obj.getBoolean("nineKeyNumbers")
         if (obj.has("oneHanded")) oneHanded = obj.getInt("oneHanded").coerceIn(0, 2)

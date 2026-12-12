@@ -15,6 +15,7 @@
 | 键盘界面 | 符号、表情（记住肤色）、颜文字、剪贴板、编辑、快捷设置面板 | `KeyboardSymbolPanel.swift`、`KeyboardSettingsPanel.swift`、`KeyboardEditPanel.swift` | `keyboard/SymbolPanels.kt`、`Panels.kt`、`Planes.kt` |
 | 键盘界面 | 非字母页隐藏 Vime 标志、键盘内提示条、语言键防误触、TalkBack 标签 | `KeyboardView+Refresh.swift`、`KeyboardView+Notice.swift`、`LanguageSwitchGuard.swift` | `Strip.kt`、`KeyboardScreen.kt`、`LanguageSwitchGuard.kt`、`Keys.kt` |
 | 键盘功能 | 单手模式（靠左/靠右 + 恢复全宽栏）、键盘高度调节（85%–120%） | `KeyboardView+OneHanded.swift`、`KeyboardHeightEditor.swift` | `KeyboardScreen.kt`、`Panels.kt`、`Theme.kt` |
+| 键盘功能 | 5 种按键声音方案（系统 + 5 套 3 变体 WAV）与 6 种振动风格（点选试听试振） | `Keyboard/KeySoundPlayer.swift`、`KeyboardHaptics.swift` | `ime/KeyFeedback.kt`、`KeyboardPrefs.kt`、`AppScreens.kt`、`Panels.kt` |
 | 键盘功能 | 英文句首自动大写、双空格句号 | `KeyboardView+English.swift` | `KeyboardController.kt`、`KeyboardPrefs.kt` |
 | 主 App | 首启 4 步引导与完成动效、首页跟打练习、夜空视觉 | `FirstLaunchView.swift`、`VimeCelebration.swift`、`KeyboardHomeView.swift`、`VimeSky.swift` | `app/AppDesign.kt`、`AppExtraPages.kt`、`AppScreens.kt` |
 | 主 App | 皮肤编辑器与 `.vimeskin` 导入导出、自定义 `.ttf`/`.otf` 字体 | `KeyboardSkinsView.swift`、`KeyboardFontsView.swift` | `ime/CustomSkinStore.kt`、`app/AppCustomizationPages.kt` |
@@ -29,7 +30,6 @@
 | # | 项目 | iOS 来源 | 当前差异与说明 |
 | --- | --- | --- | --- |
 | 1.5 | 候选纠错标记与扫光动画 | `Candidates/VimeCorrectionMarkView.swift`、`VimeCorrectionRingView.swift` | 尚未绘制纠错 V 标记与五色扫光动效 |
-| 2.3 | 5 种声音方案、6 种振动风格 | `Keyboard/KeySoundPlayer.swift`、`KeyboardHaptics.swift` | 目前仅支持系统按键音开关与单档振动强度，未打包 `KeySounds/` 音频资源 |
 | 2.9 | 假名注音与释义分开显示 | `Candidates/KeyboardCandidateButton.swift` | 需引擎 JSON 将 `ruby` 与 `note` 拆分为独立字段并重编 `.so` |
 
 ### 2. 进阶输入与大屏适配
