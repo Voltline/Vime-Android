@@ -119,15 +119,48 @@ internal object PortableSkin {
             if (design == "diamonds") pattern else null, font)
     }
 
-    fun install(context: Context, data: ByteArray): CustomSkin {
+    /** What an imported file holds, checked in full before anything is saved
+     *  (KeyboardSkinImportView shows it first). */
+    class Incoming(val skin: CustomSkin, val art: SkinArt?, val author: String, val images: Int, internal val data: ByteArray)
+
+    fun peek(data: ByteArray): Incoming {
         require(data.size <= LIMIT)
         val doc = JSONObject(data.decodeToString())
-        if (doc.optString("format") == "vime_skin_v1")
-            return requireNotNull(CustomSkin.fromJson(doc)).copy(id = UUID.randomUUID().toString())
-        val (skin, _) = decode(doc)
-        val fresh = skin.copy(id = UUID.randomUUID().toString())
-        write(context, fresh.id, doc.put("id", fresh.id).toString().toByteArray())
-        return fresh
+        if (doc.optString("format") == "vime_skin_v1") return Incoming(requireNotNull(CustomSkin.fromJson(doc)), null, "", 0, data)
+        val (skin, art) = decode(doc)
+        return Incoming(skin, art, doc.optString("author").trim(), doc.getJSONObject("images").length(), data)
+    }
+
+    /** Installs a file as a new skin beside the others, without a preview. */
+    fun install(context: Context, data: ByteArray): CustomSkin = install(context, peek(data), keepBoth = true, taken = emptySet())
+
+    /** Saves a previewed skin under its own ID, replacing a skin with that ID,
+     *  unless `keepBoth`: then the copy gets a new ID. A name already used by
+     *  another skin gets a number, as AppRouter.addImported does. */
+    fun install(context: Context, incoming: Incoming, keepBoth: Boolean, taken: Set<String>): CustomSkin {
+        val doc = JSONObject(incoming.data.decodeToString())
+        val legacy = doc.optString("format") == "vime_skin_v1"
+        val id = if (keepBoth || !uuid.matches(incoming.skin.id)) UUID.randomUUID().toString() else incoming.skin.id
+        val skin = incoming.skin.copy(id = id, name = copyName(incoming.skin.name, taken))
+        if (!legacy) write(context, id, doc.put("id", id).put("name", skin.name).toString().toByteArray())
+        return skin
+    }
+
+    /** "系统" becomes "系统 2", and "系统 2" becomes "系统 3", skipping names in use. */
+    fun copyName(name: String, taken: Set<String>): String {
+        if (name !in taken) return name
+        var base = name
+        var number = 2
+        val space = name.lastIndexOf(' ')
+        val value = if (space >= 0) name.substring(space + 1).toIntOrNull() else null
+        if (value != null && value in 1 until 1_000_000) { base = name.substring(0, space); number = value + 1 }
+        while (true) {
+            val suffix = " $number"
+            // Skin names are limited to 60 characters.
+            val candidate = base.take(60 - suffix.length) + suffix
+            if (candidate !in taken) return candidate
+            number++
+        }
     }
 
     private fun write(context: Context, id: String, bytes: ByteArray) {

@@ -102,14 +102,28 @@ internal fun CustomizePage(prefs: KeyboardPrefs, colors: AppColors, open: (Page)
         val intent = withContext(Dispatchers.IO) { shareSkin(context, PortableSkin.draft(context, skin, corner)) }
         context.startActivity(intent)
     }
+    var importing by remember { mutableStateOf<PortableSkin.Incoming?>(null) }
+    // Opening a .vimeskin shows the skin before anything is saved.
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) work {
-            val skin = withContext(Dispatchers.IO) {
+            importing = withContext(Dispatchers.IO) {
                 val data = requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBounded(PortableSkin.LIMIT) }
-                PortableSkin.install(context, data).also { CustomSkinStore.upsert(context, it) }
+                PortableSkin.peek(data)
             }
-            activate(skin)
         }
+    }
+    fun addImported(incoming: PortableSkin.Incoming, keepBoth: Boolean, select: Boolean) = work {
+        importing = null
+        val skin = withContext(Dispatchers.IO) {
+            val others = CustomSkinStore.load(context).filter { keepBoth || it.id != incoming.skin.id }.map { it.name }.toSet()
+            PortableSkin.install(context, incoming, keepBoth, others).also { CustomSkinStore.upsert(context, it) }
+        }
+        skins = CustomSkinStore.load(context)
+        if (select) activate(skin) else prefs.skinRevision++
+    }
+    importing?.let { incoming ->
+        SkinImportDialog(incoming, conflict = skins.any { it.id == incoming.skin.id }, colors,
+            onCancel = { importing = null }, onAdd = ::addImported)
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val skin = exporting
@@ -360,4 +374,49 @@ internal fun EditorHeader(title: String, colors: AppColors, cancel: () -> Unit, 
         Text(tr(title), fontWeight = FontWeight.SemiBold, color = colors.text, fontSize = 17.sp)
         TextButton(save, enabled = enabled) { Text(tr("保存"), color = if (enabled) colors.tint else colors.secondary) }
     }
+}
+
+/** KeyboardSkinImportView: name, author and images of the file, and when a
+ *  skin with its ID is installed, whether to replace it or keep both. */
+@Composable
+private fun SkinImportDialog(
+    incoming: PortableSkin.Incoming, conflict: Boolean, colors: AppColors,
+    onCancel: () -> Unit, onAdd: (PortableSkin.Incoming, Boolean, Boolean) -> Unit,
+) {
+    var keepBoth by remember(incoming) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(tr("导入皮肤")) },
+        text = {
+            Column {
+                SkinPreview(incoming.skin.toPalette(), incoming.art?.radius ?: KeyboardPrefs.DEFAULT_RADIUS, incoming.art,
+                    Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.height(12.dp))
+                Text(tr("名称") + "：" + incoming.skin.name, color = colors.text, fontSize = 15.sp)
+                if (incoming.author.isNotEmpty()) Text(tr("作者") + "：" + incoming.author, color = colors.text, fontSize = 15.sp)
+                if (incoming.images > 0) Text(tr("图片") + "：" + trFmt("%d 张", incoming.images), color = colors.text, fontSize = 15.sp)
+                if (conflict) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(tr("已有这款皮肤"), color = colors.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    for ((both, label) in listOf(false to "替换原来的", true to "另存一份")) {
+                        Row(Modifier.fillMaxWidth().clickable { keepBoth = both }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(keepBoth == both, onClick = { keepBoth = both })
+                            Text(tr(label), color = colors.text, fontSize = 15.sp)
+                        }
+                    }
+                    Text(tr(if (keepBoth) "两份都会保留。" else "原来的版本会被覆盖。"), color = colors.secondary, fontSize = 13.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ onAdd(incoming, conflict && keepBoth, true) }) { Text(tr("添加并使用"), fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onCancel) { Text(tr("取消")) }
+                TextButton({ onAdd(incoming, conflict && keepBoth, false) }) { Text(tr("仅添加")) }
+            }
+        },
+    )
 }
