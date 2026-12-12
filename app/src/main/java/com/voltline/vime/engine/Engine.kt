@@ -43,8 +43,8 @@ sealed interface Edit {
 }
 
 /** A candidate as EngineHost.encode gives it: `note` is shown under the
- *  text (a meaning or a suggested reading; until the strip draws `ruby`
- *  apart, the reading too), `ruby` above it. */
+ *  text (a meaning or a suggested reading), `ruby` above it (the reading of
+ *  a word found by its Mandarin reading, like furigana). */
 data class Candidate(
     val text: String,
     val note: String?,
@@ -64,7 +64,7 @@ data class Candidate(
             val ruby = item.optString("ruby").ifEmpty { null }
             val late = item.optJSONObject("late")
             return Candidate(
-                text, item.optString("note").ifEmpty { null } ?: ruby, index, ruby,
+                text, item.optString("note").ifEmpty { null }, index, ruby,
                 item.optBoolean("suggestion"), item.optBoolean("correction"),
                 late?.optInt("id"), late?.optJSONArray("changed")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(),
             )

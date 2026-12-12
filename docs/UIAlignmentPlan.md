@@ -12,6 +12,7 @@
 | 引擎与模型 | 系统字体缺字与不可显示 Emoji 过滤 | `SystemGlyphs`、`KeyboardEmojiAvailability.swift` | `engine/GlyphSupport.kt` |
 | 键盘界面 | 按键外观、按下色、预览气泡、停留时间、长按选项、四向小字、圆角缩放 | `KeyboardKey.swift`、`KeyHoldOptionsPopup.swift` | `keyboard/Keys.kt`、`Theme.kt` |
 | 键盘界面 | 候选栏、展开三列、九键展开左侧拼音列、缩短/延长/整句、重新转换 | `KeyboardCandidateButton.swift`、`KeyboardCandidatePanelLayout.swift` | `keyboard/Strip.kt` |
+| 键盘界面 | 候选栏防跳动（续接时保留滚动、过期候选不可点、按住时冻结）、展开面板选字后回到开头、读音（ruby）、纠错 V 标与改动字着色 | `KeyboardView+Refresh.swift`、`KeyboardView+Candidates.swift`、`KeyboardCandidateButton.swift`、`VimeCorrectionMarkView.swift` | `keyboard/Strip.kt`、`CorrectionMark.kt` |
 | 键盘界面 | 符号、表情（记住肤色）、颜文字、剪贴板、编辑、快捷设置面板 | `KeyboardSymbolPanel.swift`、`KeyboardSettingsPanel.swift`、`KeyboardEditPanel.swift` | `keyboard/SymbolPanels.kt`、`Panels.kt`、`Planes.kt` |
 | 键盘界面 | 非字母页隐藏 Vime 标志、键盘内提示条、语言键防误触、TalkBack 标签 | `KeyboardView+Refresh.swift`、`KeyboardView+Notice.swift`、`LanguageSwitchGuard.swift` | `Strip.kt`、`KeyboardScreen.kt`、`LanguageSwitchGuard.kt`、`Keys.kt` |
 | 键盘功能 | 单手模式（靠左/靠右 + 恢复全宽栏）、键盘高度调节（85%–120%） | `KeyboardView+OneHanded.swift`、`KeyboardHeightEditor.swift` | `KeyboardScreen.kt`、`Panels.kt`、`Theme.kt` |
@@ -28,10 +29,7 @@
 
 | # | 项目 | iOS 来源 | 当前差异与说明 |
 | --- | --- | --- | --- |
-| 1.5 | 候选纠错标记与扫光动画 | `Candidates/VimeCorrectionMarkView.swift`、`VimeCorrectionRingView.swift` | 尚未绘制纠错 V 标记与五色扫光动效 |
 | 2.3 | 5 种声音方案、6 种振动风格 | `Keyboard/KeySoundPlayer.swift`、`KeyboardHaptics.swift` | 目前仅支持系统按键音开关与单档振动强度，未打包 `KeySounds/` 音频资源 |
-| 2.9 | 假名注音与释义分开显示 | `Candidates/KeyboardCandidateButton.swift` | 引擎已给出独立的 `ruby` 字段（feat/engine-schemes），候选条还要把它画在字上方 |
-| 1.6 | 候选条防跳动（界面层） | `Keyboard/KeyboardView+Refresh.swift` `refreshCandidateStrip`、`KeyboardView.swift` `onCandidatesChange` | 引擎层的防跳动（日文 V6 连续性、中文连续锚点）是共享代码，已一致；界面层未对齐：iOS 原地复用按钮，新列表只是旧列表的延长时保留滚动位置，只在列表真正变了时回到开头；候选尚未更新时保留旧列表的外观但禁止点击（`candidatesAreCurrent`）；同一次按键里同步发出的候选更新合并成一次刷新。安卓 `Strip.kt` 用没有 key 的 LazyRow，首个候选一变就滚回开头，也没有禁止点击过期候选。已有用户反馈候选跳动明显 |
 
 ### 2. 进阶输入与大屏适配
 

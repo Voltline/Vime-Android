@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.voltline.vime.engine.Candidate
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.Panel
+import kotlinx.coroutines.launch
 
 /** A tap without a ripple, with the key feedback. */
 fun Modifier.tap(c: KeyboardController, onLongPress: (() -> Unit)? = null, action: () -> Unit) = pointerInput(action, onLongPress) {
@@ -172,19 +174,33 @@ private fun CandidateRow(
     trailing: KeyIcon, onTrailing: () -> Unit,
 ) {
     val list = rememberLazyListState()
-    LaunchedEffect(candidates.firstOrNull()?.text, composing) { list.scrollToItem(0) }
+    // refreshCandidateStrip: at most 20 on the strip; a list that only
+    // extends the one shown keeps its scroll position, any other returns
+    // to the start. The engine keeps the previous list while it computes
+    // (stale), so typing does not blank or reshuffle the strip.
+    val shown = remember(candidates) { candidates.take(20) }
+    val previous = remember { mutableStateOf<List<Candidate>>(emptyList()) }
+    LaunchedEffect(shown, composing) {
+        val old = previous.value
+        val extends = old.isNotEmpty() && shown.size >= old.size && old.indices.all { old[it].text == shown[it].text }
+        if (!extends) list.scrollToItem(0)
+        previous.value = shown
+    }
+    // A stale list keeps its look, but a tap on it must not discard the newer letters.
+    val current = !c.state.stale
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp), state = list, verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = m.h(4f))) {
             val reading = c.state.reconvert
             if (!composing && reading != null) item { ReconvertChip(c, m, colors, reading) }
-            itemsIndexed(candidates) { index, candidate ->
+            itemsIndexed(shown) { index, candidate ->
                 Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                     // KeyboardCandidateButton.separator: between suggestions only.
                     if (index > 0 && !composing) Box(Modifier.width(0.5.dp).height(m.v(18f)).background(colors.text.copy(alpha = 0.18f)))
                     CandidateCell(c, m, colors, candidate, highlighted = composing && index == 0, first = composing && index == 0,
-                        minWidth = if (composing) 0.dp else m.h(56f), modifier = Modifier.fillMaxHeight(),
+                        minWidth = if (composing) 0.dp else m.h(56f), modifier = Modifier.fillMaxHeight(), enabled = current,
+                        stillShown = { shown.getOrNull(index)?.text == it.text },
                         onLongPress = { c.promptForget(candidate.index, expanded = false, it) }) { c.select(candidate.index) }
                 }
             }
@@ -204,29 +220,101 @@ private fun CandidateRow(
 
 /** KeyboardCandidateButton: 18 pt text (the first candidate medium) with
  *  12 pt either side; the highlight hugs the text, 7 pt wider and 5 pt
- *  taller on each side, rounded up to 10 pt. */
+ *  taller on each side, rounded up to 10 pt. A reading (ruby) sits centred
+ *  over a 17 pt title and takes the note's place. While a finger is down
+ *  the cell keeps what it showed, and a release picks that candidate only
+ *  if the list still holds it there. */
 @Composable
 private fun CandidateCell(
     c: KeyboardController, m: Metrics, colors: Palette, candidate: Candidate, highlighted: Boolean, first: Boolean,
-    minWidth: Dp, modifier: Modifier = Modifier, start: Boolean = false, lines: Int = 1,
+    minWidth: Dp, modifier: Modifier = Modifier, start: Boolean = false, lines: Int = 1, enabled: Boolean = true,
+    stillShown: (Candidate) -> Boolean = { true },
     onLongPress: (androidx.compose.ui.geometry.Rect) -> Unit = {}, onTap: () -> Unit,
 ) {
     var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    // The candidate under the finger, frozen until it lifts.
+    var held by remember { mutableStateOf<Candidate?>(null) }
+    val touched = remember { arrayOfNulls<Candidate>(1) }
+    val shownNow by androidx.compose.runtime.rememberUpdatedState(candidate)
+    val enabledNow by androidx.compose.runtime.rememberUpdatedState(enabled)
+    val tapNow by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val longPressNow by androidx.compose.runtime.rememberUpdatedState(onLongPress)
+    val stillNow by androidx.compose.runtime.rememberUpdatedState(stillShown)
+    val shown = held ?: candidate
     Box(
         modifier.defaultMinSize(minWidth = minWidth)
             .onGloballyPositioned { bounds = it.boundsInRoot() }
-            .tap(c, onLongPress = { onLongPress(bounds) }, action = onTap).padding(horizontal = m.h(5f)),
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        touched[0] = shownNow
+                        held = shownNow
+                        c.feedback()
+                        tryAwaitRelease()
+                        held = null
+                    },
+                    // The release resolves the list touched, never its replacement.
+                    onTap = { val was = touched[0]; if (enabledNow && was != null && stillNow(was)) tapNow() },
+                    onLongPress = { if (enabledNow) longPressNow(bounds) },
+                )
+            }
+            .padding(horizontal = m.h(5f)),
         contentAlignment = if (start) Alignment.CenterStart else Alignment.Center,
     ) {
+        val ruby = shown.ruby
         Column(
-            Modifier.clip(RoundedCornerShape(m.v(10f))).background(if (highlighted) colors.key else Color.Transparent)
+            // A background, not a clip: the correction mark overhangs the box.
+            Modifier.background(if (highlighted) colors.key else Color.Transparent, RoundedCornerShape(m.v(10f)))
                 .padding(horizontal = m.h(7f), vertical = m.v(5f)),
-            horizontalAlignment = if (start) Alignment.Start else Alignment.CenterHorizontally,
+            horizontalAlignment = if (start && ruby == null) Alignment.Start else Alignment.CenterHorizontally,
         ) {
-            Text(candidate.text, color = colors.text, fontSize = m.sp(18f), maxLines = lines, overflow = TextOverflow.Ellipsis,
-                fontWeight = if (first) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal)
-            if (candidate.note != null) Text(candidate.note, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1)
+            if (ruby != null) Text(ruby, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CandidateTitle(m, colors, shown, first, lines, if (ruby != null) 17f else 18f)
+            if (ruby == null && shown.note != null) Text(shown.note, color = colors.secondary, fontSize = m.sp(10f), maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** The title, with a late correction's changed characters in brand blue
+ *  for 1.2 s and the Vime mark over its top-right corner (the lead only). */
+@Composable
+private fun CandidateTitle(m: Metrics, colors: Palette, candidate: Candidate, first: Boolean, lines: Int, points: Float) {
+    val weight = if (first) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal
+    val id = candidate.lateId?.takeIf { !candidate.suggestion }
+    if (id == null) {
+        Text(candidate.text, color = colors.text, fontSize = m.sp(points), maxLines = lines, overflow = TextOverflow.Ellipsis, fontWeight = weight)
+        return
+    }
+    // Only the lead plays; other cells show the settled colours.
+    val fresh = remember(id, first) { first && CorrectionPlayback.claim(id) }
+    val elapsed = CorrectionPlayback.elapsed(id)
+    val still = reducesMotion()
+    val blue = remember(id) {
+        androidx.compose.animation.core.Animatable(if (elapsed != null && elapsed < CORRECTED_TEXT_MS) 1f else 0f)
+    }
+    LaunchedEffect(id) {
+        val left = CORRECTED_TEXT_MS - (CorrectionPlayback.elapsed(id) ?: CORRECTED_TEXT_MS)
+        if (left > 0) {
+            kotlinx.coroutines.delay(left)
+            if (still) blue.snapTo(0f) else blue.animateTo(0f, androidx.compose.animation.core.tween(CORRECTED_FADE_MS))
+        }
+    }
+    val ink = androidx.compose.ui.graphics.lerp(colors.text, VimeBlue, blue.value)
+    val title = androidx.compose.ui.text.buildAnnotatedString {
+        var offset = 0
+        var at = 0
+        val text = candidate.text
+        while (at < text.length) {
+            val next = text.offsetByCodePoints(at, 1)
+            val changed = offset in candidate.lateChanged
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (changed) ink else colors.text)); append(text, at, next); pop()
+            at = next; offset++
+        }
+    }
+    Box {
+        Text(title, fontSize = m.sp(points), maxLines = lines, overflow = TextOverflow.Ellipsis, fontWeight = weight)
+        if (first) CorrectionMark(play = fresh, Modifier.align(Alignment.TopEnd).offset(x = CorrectionMarkSide - 1.dp, y = -CorrectionMarkSide / 2))
     }
 }
 
@@ -371,7 +459,11 @@ private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, mo
             if (row.isNotEmpty()) add(row)
         }
     }
-    androidx.compose.foundation.lazy.LazyColumn(modifier.padding(start = m.h(8f))) {
+    // selectCandidate: a pick that leaves input open lists the rest from
+    // its top, not at the depth the old list was scrolled to.
+    val listState = rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.foundation.lazy.LazyColumn(modifier.padding(start = m.h(8f)), state = listState) {
         itemsIndexed(rows) { rowIndex, row ->
             val lines = row.maxOf { it.third }
             val extra = if (lines > 1) m.v(22f) else 0.dp
@@ -385,7 +477,10 @@ private fun CandidateFlow(c: KeyboardController, m: Metrics, colors: Palette, mo
                     val candidate = candidates[index]
                     CandidateCell(c, m, colors, candidate, highlighted = index == 0, first = index == 0, minWidth = 0.dp,
                         modifier = Modifier.width(width).height(m.v(41f) + extra), lines = itemLines,
-                        onLongPress = { c.promptForget(candidate.index, expanded = true, it) }) { c.selectExpanded(candidate.index) }
+                        onLongPress = { c.promptForget(candidate.index, expanded = true, it) }) {
+                        scope.launch { listState.scrollToItem(0) }
+                        c.selectExpanded(candidate.index)
+                    }
                 }
             }
         }
