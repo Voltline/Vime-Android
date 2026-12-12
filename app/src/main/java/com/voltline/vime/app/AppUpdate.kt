@@ -1,6 +1,11 @@
 package com.voltline.vime.app
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.background
@@ -34,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voltline.vime.update.AppRelease
+import com.voltline.vime.update.UpdateJob
 import com.voltline.vime.update.UpdateManager
 import com.voltline.vime.update.UpdateManager.State
 
@@ -63,6 +69,15 @@ fun UpdateCard(colors: AppColors) {
         is State.Failed -> s.release
         else -> null
     } ?: return
+    // The first update the user sees is when to ask about notifications for the next one.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(release.tag) {
+        if (Build.VERSION.SDK_INT >= 33 && UpdateManager.autoCheck(context) && !UpdateJob.canNotify(context)
+            && UpdateManager.shouldAskForNotifications(context)) {
+            UpdateManager.markAskedForNotifications(context)
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     var confirmMetered by remember { mutableStateOf(false) }
     var showAll by remember(release.tag) { mutableStateOf(false) }
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
@@ -143,7 +158,7 @@ fun UpdateSettings(colors: AppColors) {
         }
         SettingRow("检查更新", colors, status, onClick = { UpdateManager.check(context, manual = true) })
         RowDivider(colors)
-        ToggleRow("自动检查更新", colors, auto, "打开 App 时检查，每天最多一次。只连接 GitHub，不发送任何个人信息。") {
+        ToggleRow("自动检查更新", colors, auto, "每天检查一次，发现新版本时发送通知。只连接 GitHub，不发送任何个人信息。") {
             auto = it; UpdateManager.setAutoCheck(context, it)
         }
         RowDivider(colors)

@@ -55,4 +55,4 @@ scripts/install.sh
 リリース署名は git 管理外の `keystore.properties` または環境変数から読み込みます。ブランチ保護ルールは [Voltline/Vime](https://github.com/Voltline/Vime) と統一されています（デフォルトブランチ：`dev`）。
 
 ## プライバシーとライセンス
-[GPL-3.0-or-later](../../LICENSE) の下で公開されています。キーボードはネットワークに接続しません。アプリは起動時（1 日 1 回まで、「Vime について」でオフ可）に GitHub Releases で新しいバージョンを確認し、アプリ内でダウンロードできます。詳細は [プライバシーポリシー](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md) をご覧ください。
+[GPL-3.0-or-later](../../LICENSE) の下で公開されています。キーボードはネットワークに接続しません。アプリは 1 日 1 回（起動時とバックグラウンドで。新しいバージョンがあれば通知、「Vime について」でオフ可）に GitHub Releases で新しいバージョンを確認し、アプリ内でダウンロードできます。詳細は [プライバシーポリシー](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md) をご覧ください。

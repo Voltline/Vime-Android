@@ -55,4 +55,4 @@ scripts/install.sh
 Release signing is read from git-ignored `keystore.properties` or environment variables (`VIME_KEYSTORE_PATH`, `VIME_KEYSTORE_PASSWORD`, `VIME_KEY_ALIAS`, `VIME_KEY_PASSWORD`), falling back to the local debug keystore when unset. Branch protection rules mirror [Voltline/Vime](https://github.com/Voltline/Vime) (`dev` is the default branch).
 
 ## Privacy & License
-Licensed under [GPL-3.0-or-later](../../LICENSE). The keyboard never goes online. The app checks GitHub Releases for a new version when it opens (at most once a day; turn it off in About Vime) and can download the update in the app; see the full [Privacy Policy](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md).
+Licensed under [GPL-3.0-or-later](../../LICENSE). The keyboard never goes online. The app checks GitHub Releases for a new version once a day, when it opens and in the background, and notifies you when one is out (turn it off in About Vime) and can download the update in the app; see the full [Privacy Policy](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md).

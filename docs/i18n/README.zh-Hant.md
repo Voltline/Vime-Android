@@ -57,4 +57,4 @@ scripts/install.sh
 正式簽名透過 git-ignored 的 `keystore.properties` 或環境變數提供；分支規則與 [Voltline/Vime](https://github.com/Voltline/Vime) 保持一致（`dev` 為預設分支）。
 
 ## 授權與隱私
-以 [GPL-3.0-or-later](../../LICENSE) 開源授權發布。鍵盤從不連網；主 App 開啟時會到 GitHub Releases 檢查新版本（每天最多一次，可在「關於 Vime」中關閉），並可在 App 內下載更新。完整隱私說明見 [Vime 隱私權政策](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)。
+以 [GPL-3.0-or-later](../../LICENSE) 開源授權發布。鍵盤從不連網；主 App 每天會到 GitHub Releases 檢查一次新版本（開啟時與背景各一次，發現新版本時傳送通知，可在「關於 Vime」中關閉），並可在 App 內下載更新。完整隱私說明見 [Vime 隱私權政策](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)。
