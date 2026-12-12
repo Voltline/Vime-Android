@@ -44,9 +44,16 @@ android {
     buildTypes {
         debug {
             if (providers.gradleProperty("parityDevice").orNull == "true") applicationIdSuffix = ".parity"
+            // -PminifyDebug=true runs the device tests against R8 output, as release ships.
+            if (providers.gradleProperty("minifyDebug").orNull == "true") {
+                isMinifyEnabled = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro", "proguard-test.pro")
+            }
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val releaseKey = signingConfigs.findByName("release")
             if (providers.gradleProperty("distribution").orNull == "true") {
                 check(releaseKey != null) { "Distribution requires release signing credentials" }
@@ -55,7 +62,8 @@ android {
         }
     }
     buildFeatures { compose = true; buildConfig = true }
-    androidResources { noCompress += listOf("bin", "louds", "binary", "txt", "yaml", "vimeml", "model") }
+    // Engine assets are copied to internal storage on first launch (EngineData)
+    // and read from there, never from the APK, so they ship compressed.
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
