@@ -15,7 +15,35 @@ sealed interface Edit {
     data class Move(val offset: Int) : Edit
 }
 
-data class Candidate(val text: String, val note: String?, val index: Int = 0)
+/** A candidate as EngineHost.encode gives it: `note` is shown under the
+ *  text (a meaning or a suggested reading; until the strip draws `ruby`
+ *  apart, the reading too), `ruby` above it. */
+data class Candidate(
+    val text: String,
+    val note: String?,
+    val index: Int = 0,
+    val ruby: String? = null,
+    val suggestion: Boolean = false,
+    val correction: Boolean = false,
+    /** A late correction replaced this lead: its id and the changed characters. */
+    val lateId: Int? = null,
+    val lateChanged: List<Int> = emptyList(),
+) {
+    companion object {
+        /** One item of a "candidates" list, or null when the font cannot draw it. */
+        fun parse(item: JSONObject, index: Int): Candidate? {
+            val text = item.getString("text")
+            if (!GlyphSupport.canDisplayText(text)) return null
+            val ruby = item.optString("ruby").ifEmpty { null }
+            val late = item.optJSONObject("late")
+            return Candidate(
+                text, item.optString("note").ifEmpty { null } ?: ruby, index, ruby,
+                item.optBoolean("suggestion"), item.optBoolean("correction"),
+                late?.optInt("id"), late?.optJSONArray("changed")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(),
+            )
+        }
+    }
+}
 
 /** The keyboard state Vime's session reports (see EngineHost.swift). */
 data class EngineState(
@@ -38,11 +66,26 @@ data class EngineState(
     val reconvert: String? = null,
     /** Japanese: the part of the reading being converted, for 缩短/延长. */
     val range: String? = null,
+    /** What the ー key types in this session (KeyboardInputTraits.prolongedInput). */
+    val prolonged: String? = null,
+    /** Digits on the number page go into the composition (数字转汉字). */
+    val convertsNumbers: Boolean = false,
+    /** Number-page symbols that join the composition while typing. */
+    val compositionSymbols: Set<String> = emptySet(),
+    /** The Chinese layout in use (ChineseKeyboardLayout's raw value). */
+    val chineseLayout: String = "fullPinyin",
+    /** Nine-key syllables that respell the input. */
+    val correctedSyllables: Set<String> = emptySet(),
+    /** The candidates are the previous input's, shown until the new ones arrive. */
+    val stale: Boolean = false,
 ) {
     val english: Boolean get() = language == "english"
 
     companion object {
         val empty = EngineState(emptyList(), false, "", emptyList(), emptyList(), null, null, null)
+
+        private fun strings(list: org.json.JSONArray?): List<String> =
+            list?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
 
         fun parse(json: String): EngineState {
             val obj = JSONObject(json)
@@ -58,12 +101,7 @@ data class EngineState(
                 }
             }.orEmpty()
             val candidates = obj.optJSONArray("candidates")?.let { list ->
-                (0 until list.length()).mapNotNull { i ->
-                    val item = list.getJSONObject(i)
-                    val text = item.getString("text")
-                    if (!GlyphSupport.canDisplayText(text)) null
-                    else Candidate(text, if (item.has("note")) item.getString("note") else null, index = i)
-                }
+                (0 until list.length()).mapNotNull { i -> Candidate.parse(list.getJSONObject(i), i) }
             }.orEmpty()
             val syllables = obj.optJSONArray("syllables")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
             return EngineState(
@@ -74,6 +112,11 @@ data class EngineState(
                 obj.optString("mode").ifEmpty { null }, obj.optString("comma").ifEmpty { "，" },
                 obj.optString("period").ifEmpty { "。" }, obj.optString("reconvert").ifEmpty { null },
                 obj.optString("range").ifEmpty { null },
+                obj.optString("prolonged").ifEmpty { null }, obj.optBoolean("convertsNumbers"),
+                strings(obj.optJSONArray("compositionSymbols")).toSet(),
+                obj.optString("chineseLayout").ifEmpty { "fullPinyin" },
+                strings(obj.optJSONArray("correctedSyllables")).toSet(),
+                obj.optBoolean("stale"),
             )
         }
     }

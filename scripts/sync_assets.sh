@@ -4,7 +4,6 @@
 # compiled data, azooKey's dictionary bundle and Vime's lexicons. Reads
 # Shared/Resources from the main Vime checkout, which also holds the locally
 # built, git-ignored lists (LearningExclusions.bin, PredictionBlocklist*.bin).
-# Leaves out the Core ML models (milestone M4) and Korean and glide data.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 vime=${VIME:-$root/../Vime}
@@ -21,7 +20,7 @@ rsync -a "$azookey/azooKey_emoji_dictionary_storage/EmojiDictionary/" "$bundle/E
 for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv ChineseEmojiHant.tsv \
          ChineseEmojiPinyin.tsv PinyinFalseFriends.tsv SupplementalLexicon.json OrthographyPreferences.json \
          EmojiCatalog.json KatakanaEnglish.tsv LearningExclusions.bin PredictionBlocklist.bin \
-         PredictionBlocklistJapanese.bin \
+         PredictionBlocklistJapanese.bin KoreanLexicon.bin PredictionBlocklistKorean.bin EnglishGlideLexicon.txt \
          VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
          VimeLMManifestZhV2KVBatchV4-fp32kv.json VimeLMManifestJaKVBatchV4-fp32kv.json; do
     if [ -f "$res/$f" ]; then cp "$res/$f" "$out/"; else echo "skipped (not in $res): $f"; fi
