@@ -69,7 +69,10 @@ internal object UpdateManager {
 
     /** On by default: Android has no store to bring updates. */
     fun autoCheck(context: Context) = store(context).getBoolean("autoCheck", true)
-    fun setAutoCheck(context: Context, on: Boolean) = store(context).edit().putBoolean("autoCheck", on).apply()
+    fun setAutoCheck(context: Context, on: Boolean) {
+        store(context).edit().putBoolean("autoCheck", on).apply()
+        UpdateJob.schedule(context)
+    }
 
     /** Test builds follow test builds unless the user opts out. */
     fun includesPrereleases(context: Context) = store(context).getBoolean("prereleases", isPrerelease(BuildConfig.VERSION_NAME))
@@ -98,12 +101,13 @@ internal object UpdateManager {
         if (manual) mutable.value = State.Checking
         job = scope.launch {
             val release = try {
-                val list = JSONArray(get(RELEASES, json = true))
-                AppRelease.pick(list, includesPrereleases(app), BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
+                latest(app)
             } catch (e: CancellationException) { throw e } catch (_: Exception) {
                 mutable.value = if (manual) State.Failed(null, Problem.Network) else State.Idle
                 return@launch
             }
+            // Only the app's own check counts: a notification swiped away
+            // shouldn't keep the card from showing when Vime next opens.
             store(app).edit().putLong("lastCheck", System.currentTimeMillis()).apply()
             if (release == null) {
                 folder(app).deleteRecursively()
@@ -111,6 +115,8 @@ internal object UpdateManager {
                 return@launch
             }
             if (manual) store(app).edit().remove("dismissed").apply()
+            // Seen here, so the background check needn't announce it.
+            markNotified(app, release)
             val file = apk(app, release)
             mutable.value = if (file.isFile && release.sha256 != null && digest(file) == release.sha256) State.Ready(release, file)
                 else State.Available(release)
@@ -148,6 +154,22 @@ internal object UpdateManager {
     }
 
     fun cancel() { job?.cancel() }
+
+    /** The newest release to offer, or null. Blocking; throws when GitHub can't be reached.
+     *  The app's check and the background job both come through here. */
+    fun latest(context: Context): AppRelease? {
+        val list = JSONArray(get(RELEASES, json = true))
+        return AppRelease.pick(list, includesPrereleases(context), BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
+    }
+
+    /** One notification per release, and none for one already seen in the app or set aside. */
+    fun shouldNotify(context: Context, release: AppRelease) =
+        store(context).getString("notified", null) != release.tag && !isDismissed(context, release)
+    fun markNotified(context: Context, release: AppRelease) = store(context).edit().putString("notified", release.tag).apply()
+
+    /** Asked once, the first time an update card shows, never at first launch. */
+    fun shouldAskForNotifications(context: Context) = !store(context).getBoolean("askedNotifications", false)
+    fun markAskedForNotifications(context: Context) = store(context).edit().putBoolean("askedNotifications", true).apply()
 
     /** Hands the verified APK to the system installer, first sending the user
      *  to allow installs from Vime if they haven't. */

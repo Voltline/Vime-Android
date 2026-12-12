@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import com.voltline.vime.app.SetupState
 import com.voltline.vime.app.VimeApp
 import com.voltline.vime.ime.KeyboardPrefs
+import com.voltline.vime.update.UpdateJob
+import com.voltline.vime.update.UpdateManager
 
 /** The app: 试打, 定制 and 设置, as on iOS. */
 class MainActivity : ComponentActivity() {
@@ -21,6 +23,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         prefs = KeyboardPrefs(this)
+        UpdateJob.schedule(this)
+        // Opened from the update notification: fetch it again so the card shows.
+        if (savedInstanceState == null && intent?.getBooleanExtra(UpdateJob.EXTRA, false) == true)
+            UpdateManager.check(this, manual = true)
         setContent {
             val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             VimeApp(prefs, setup, dark, initialPage = intent?.getStringExtra("open_page"))
@@ -33,7 +39,7 @@ class MainActivity : ComponentActivity() {
         prefs.reload()
         setup = SetupState.read(this)
         // Back from allowing Vime to install apps: carry on with the update.
-        com.voltline.vime.update.UpdateManager.resume(this)
+        UpdateManager.resume(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

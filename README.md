@@ -79,7 +79,7 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 ## 隐私
 
 - 转换、纠错、排序、联想和学习都在设备上完成；键盘从不联网，不上传输入内容或剪贴板。
-- 主 App 默认在打开时检查 GitHub Releases 上的新版本（每天最多一次，可在「关于 Vime」中关闭），也可在 App 内下载安装包；安装前会校验 SHA-256 和签名。请求不含任何个人信息。
+- 主 App 默认每天检查一次 GitHub Releases 上的新版本（打开 App 时和后台各一次，发现新版本时发送通知，可在「关于 Vime」中关闭），也可在 App 内下载安装包；安装前会校验 SHA-256 和签名。请求不含任何个人信息。
 - 完整说明见 Vime 的[隐私政策](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)。
 
 ## 项目结构

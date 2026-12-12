@@ -55,4 +55,4 @@ scripts/install.sh
 릴리스 서명은 git 제외 파일인 `keystore.properties` 또는 환경 변수로 설정하며, 브랜치 보호 규칙은 [Voltline/Vime](https://github.com/Voltline/Vime)와 동일합니다(기본 브랜치: `dev`).
 
 ## 개인정보 및 라이선스
-[GPL-3.0-or-later](../../LICENSE) 라이선스로 배포됩니다. 키보드는 네트워크에 연결하지 않습니다. 앱은 실행할 때(하루 한 번까지, "Vime 정보"에서 끌 수 있음) GitHub Releases에서 새 버전을 확인하고 앱 안에서 다운로드할 수 있습니다. 자세한 내용은 [개인정보 처리방침](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)을 참고하세요.
+[GPL-3.0-or-later](../../LICENSE) 라이선스로 배포됩니다. 키보드는 네트워크에 연결하지 않습니다. 앱은 하루에 한 번(실행할 때와 백그라운드에서, 새 버전이 있으면 알림, "Vime 정보"에서 끌 수 있음) GitHub Releases에서 새 버전을 확인하고 앱 안에서 다운로드할 수 있습니다. 자세한 내용은 [개인정보 처리방침](https://github.com/Voltline/Vime/blob/main/Docs/Guides/Privacy.md)을 참고하세요.
