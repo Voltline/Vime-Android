@@ -38,7 +38,18 @@ extension EngineHost {
         return ((input["prolonged"] as? Bool) == true, session.inputTraits.language == .korean)
     }
 
-    /// `{"x","y","touched","iki","prior","landscape","prolonged","pad","keys":[{"l","x","y","w","h"}]}`
+    /// KeyboardView.hitCalibrationBucket, named by Kotlin: portrait,
+    /// landscape, oneHandedLeft or oneHandedRight.
+    private static func bucket(_ input: [String: Any]) -> KeyHitCalibration.LayoutBucket {
+        switch input["bucket"] as? String {
+        case "landscape": return .landscape
+        case "oneHandedLeft": return .oneHandedLeft
+        case "oneHandedRight": return .oneHandedRight
+        default: return .portrait
+        }
+    }
+
+    /// `{"x","y","touched","iki","prior","bucket","prolonged","pad","keys":[{"l","x","y","w","h"}]}`
     /// → `{"letter","raw","calibrated","corrected","body":[x,y,w,h]}`.
     public func resolveLetterTap(_ json: String) -> String {
         guard let data = json.data(using: .utf8),
@@ -52,7 +63,7 @@ extension EngineHost {
                                                            width: Self.number(item["w"]), height: Self.number(item["h"])))
         }
         guard let raw = keys.first(where: { $0.letter == touched }) else { return "{}" }
-        let bucket: KeyHitCalibration.LayoutBucket = (input["landscape"] as? Bool) == true ? .landscape : .portrait
+        let bucket = Self.bucket(input)
         let (prolonged, korean) = padFlags(input)
         let model: (Character) -> KeyHitCalibration.EffectiveModel = { letter in
             self.hitCalibration.effectiveModel(for: letter, in: bucket, prolongedRow: prolonged, korean: korean,
@@ -166,7 +177,7 @@ extension EngineHost {
         }
     }
 
-    /// recordCalibratedLetterTap: `{"letter","raw","x","y","body":[..],"calibrated","corrected","landscape","prolonged","pad"}`.
+    /// recordCalibratedLetterTap: `{"letter","raw","x","y","body":[..],"calibrated","corrected","bucket","prolonged","pad"}`.
     public func letterTapDone(_ json: String) {
         guard let data = json.data(using: .utf8),
               let input = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -176,7 +187,7 @@ extension EngineHost {
         let point = CGPoint(x: Self.number(input["x"]), y: Self.number(input["y"]))
         let calibrated = (input["calibrated"] as? Bool) == true
         let corrected = (input["corrected"] as? Bool) == true
-        let bucket: KeyHitCalibration.LayoutBucket = (input["landscape"] as? Bool) == true ? .landscape : .portrait
+        let bucket = Self.bucket(input)
         let (prolonged, korean) = padFlags(input)
         let now = Date().timeIntervalSince1970
         let tracker = Self.hitTracker
