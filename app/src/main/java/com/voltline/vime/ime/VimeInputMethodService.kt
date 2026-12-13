@@ -68,7 +68,7 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        controller.selectionChanged(newSelStart, newSelEnd)
+        controller.selectionChanged(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
     }
 
     override fun onTrimMemory(level: Int) {
