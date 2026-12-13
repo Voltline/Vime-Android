@@ -118,6 +118,9 @@ class KeySpec(
     val stacked: Boolean = false,
     /** A letter key's letter, for hit correction and touch calibration. */
     val letter: Char? = null,
+    /** A key of the nine-key, kana or 천지인 pad: `letter` (a digit, kana or
+     *  stroke) is for touch calibration only, the key looks and acts as before. */
+    val pad: Boolean = false,
     /** Applies LanguageSwitchGuard accidental-tap suppression on tap (not swipe up). */
     val guardedTap: Boolean = false,
     /** TalkBack accessibility label; falls back to label or icon description. */
@@ -265,13 +268,39 @@ fun Plane(
     extra: @Composable BoxScope.() -> Unit = {},
 ) {
     Box(Modifier.size(metrics.width, metrics.planeHeight)) {
-        for (key in keys) Key(key, metrics, colors, overlay, feedback)
+        val aprons = remember(keys) { aprons(keys) }
+        for (key in keys) Key(key, metrics, colors, overlay, feedback, aprons[key] ?: Apron.None)
         extra()
     }
 }
 
+/** The band around a key's painted body that still takes its touches, in
+ *  points of the 440 basis. */
+class Apron(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    companion object { val None = Apron(0f, 0f, 0f, 0f) }
+}
+
+/** Letter and pad keys take the half of each gap beside them, as
+ *  KeyboardTouchSurface sends a touch between keys to a key; at an edge
+ *  with no key beyond, up to [APRON_MAX]. */
+private fun aprons(keys: List<Placed>): Map<Placed, Apron> {
+    fun half(gap: Float?) = if (gap == null) APRON_MAX else (gap / 2).coerceIn(0f, APRON_MAX)
+    return keys.filter { it.spec.letter != null }.associateWith { k ->
+        val rowMates = keys.filter { it !== k && it.y < k.y + k.h && it.y + it.h > k.y }
+        val columnMates = keys.filter { it !== k && it.x < k.x + k.w && it.x + it.w > k.x }
+        Apron(
+            left = half(rowMates.filter { it.x + it.w <= k.x + 0.01f }.maxOfOrNull { it.x + it.w }?.let { k.x - it }),
+            top = half(columnMates.filter { it.y + it.h <= k.y + 0.01f }.maxOfOrNull { it.y + it.h }?.let { k.y - it }),
+            right = half(rowMates.filter { it.x >= k.x + k.w - 0.01f }.minOfOrNull { it.x }?.let { it - (k.x + k.w) }),
+            bottom = half(columnMates.filter { it.y >= k.y + k.h - 0.01f }.minOfOrNull { it.y }?.let { it - (k.y + k.h) }),
+        )
+    }
+}
+private const val APRON_MAX = 5f
+
 @Composable
-fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: KeyOverlay, feedback: (KeySound) -> Unit) {
+fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: KeyOverlay, feedback: (KeySound) -> Unit,
+                 apronPt: Apron = Apron.None) {
     val spec by rememberUpdatedState(placed.spec)
     val letterKey = placed.spec.letter
     DisposableEffect(letterKey, overlay) {
@@ -320,7 +349,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
     // KeyboardKey.updateAppearance: any held key takes the pressed fill.
     val art = LocalSkinArt.current
     val imageRole = when {
-        spec.letter != null -> "letter." + spec.letter
+        spec.letter != null && !spec.pad -> "letter." + spec.letter
         spec.sound == KeySound.Return -> "return"
         spec.sound == KeySound.Space -> "space"
         spec.repeats -> "backspace"
@@ -338,10 +367,12 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
         spec.utility -> colors.utility
         else -> colors.key
     }
+    // The touch area adds the apron; the painted body (bounds) stays the key's own rect.
+    val apron = with(density) { Offset(metrics.h(apronPt.left).toPx(), metrics.v(apronPt.top).toPx()) }
     Box(
         Modifier
-            .offset(metrics.h(placed.x), metrics.v(placed.y))
-            .size(metrics.h(placed.w), metrics.v(placed.h))
+            .offset(metrics.h(placed.x - apronPt.left), metrics.v(placed.y - apronPt.top))
+            .size(metrics.h(placed.w + apronPt.left + apronPt.right), metrics.v(placed.h + apronPt.top + apronPt.bottom))
             .clearAndSetSemantics {
                 role = Role.Button
                 description?.let { contentDescription = translate(it, locale) }
@@ -368,28 +399,21 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     } else spec.onSwipeUp?.let { swipe -> addAction(spec.hint ?: "上滑清空", swipe) }
                 }
             }
-            .onGloballyPositioned {
-                bounds = it.boundsInRoot()
-                spec.letter?.let { letter -> overlay.letters.getOrPut(letter) { LetterSlot(bounds, spec) }.apply { rect = bounds; this.spec = spec } }
-            }
-            .drawBehind {
-                drawRoundRect(Color.Black.copy(alpha = (art?.shadow ?: 0.30f) * (art?.keyOpacity ?: 1f)), Offset(0f, shadow), size, CornerRadius(radius))
-                drawRoundRect(background, Offset.Zero, size, CornerRadius(radius), alpha = art?.keyOpacity ?: 1f)
-            }
-            .pointerInput(metrics.scale, overlay) {
+            .pointerInput(metrics.scale, overlay, apron) {
                 val threshold = 22.dp.toPx()
                 // iOS's gesture distances are in points of the 440 basis.
                 val unit = metrics.h(1f).toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    val downAt0 = down.position - apron
                     val touched = spec
                     val downAt = down.uptimeMillis
                     val hadOtherHeldKey = overlay.activePointers > 0
                     overlay.activePointers += 1
                     try {
                         val priorLetterDown = overlay.lastLetterDown
-                        val point = bounds.topLeft + down.position
+                        val point = bounds.topLeft + downAt0
                         // iOS's KeyboardTouchSurface.beginPress: the calibrated, corrected letter.
                         val hit = touched.letter?.let { letter ->
                             val iki = priorLetterDown?.let { downAt - it }?.takeIf { it in 1..1000 }
@@ -400,8 +424,8 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         val allowGuardedTap = if (touched.guardedTap) {
                             val w = bounds.width.coerceAtLeast(1f)
                             val h = bounds.height.coerceAtLeast(1f)
-                            val dx = ((down.position.x - w / 2f) / w).toDouble()
-                            val dy = ((down.position.y - h / 2f) / h).toDouble()
+                            val dx = ((downAt0.x - w / 2f) / w).toDouble()
+                            val dy = ((downAt0.y - h / 2f) / h).toDouble()
                             val ikiSec = priorLetterDown?.let { (downAt - it) / 1000.0 }?.takeIf { it >= 0.0 }
                             LanguageSwitchGuard.shouldAllow(
                                 LanguageSwitchGuard.TapContext(
@@ -419,7 +443,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         val keyRect = slot?.rect ?: bounds
                         // A lone letter press keeps its path while it may become a glide.
                         var glidePath: MutableList<Offset>? =
-                            if (!hadOtherHeldKey && touched.letter != null && overlay.allowsGlide()) mutableListOf(point) else null
+                            if (!hadOtherHeldKey && touched.letter.let { it != null && it.isLetter() && it.code < 128 } && overlay.allowsGlide()) mutableListOf(point) else null
                         var gliding = false
                         var lifted = false
                         pressed = true
@@ -488,7 +512,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                                 break
                             }
                             val delta = change.position - start
-                            val rootPoint = bounds.topLeft + change.position
+                            val rootPoint = bounds.topLeft + change.position - apron
                             if (gliding) { glidePath?.add(rootPoint); overlay.glidePoint(rootPoint); continue }
                             if (cursor) {
                                 val x = ((change.position.x - anchor.x) / (8 * unit)).toInt()
@@ -529,7 +553,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                                 continue
                             }
                             if (offering) {
-                                overlay.selected = overlay.optionIndex(bounds.left + change.position.x, unit)
+                                overlay.selected = overlay.optionIndex(bounds.left + change.position.x - apron.x, unit)
                                 continue
                             }
                             if (held) continue
@@ -598,7 +622,10 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         when {
                             cursor || held -> {}
                             offering -> option?.let { current.onHold?.invoke(it) }
-                            current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) current.onFlick?.invoke(chosen)
+                            current.flicks != null -> if (current.flicks.getOrNull(chosen)?.isNotBlank() == true) {
+                                current.onFlick?.invoke(chosen)
+                                if (chosen == 0) hit?.let { overlay.onLetterTap(it, point) }
+                            }
                             swiped && current.swipeOptions != null -> current.onSwipeOption?.invoke(swipeSide)
                             swiped -> current.onSwipeUp?.invoke()
                             repeated -> {}
@@ -611,6 +638,15 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         overlay.activePointers = (overlay.activePointers - 1).coerceAtLeast(0)
                     }
                 }
+            }
+            .padding(metrics.h(apronPt.left), metrics.v(apronPt.top), metrics.h(apronPt.right), metrics.v(apronPt.bottom))
+            .onGloballyPositioned {
+                bounds = it.boundsInRoot()
+                spec.letter?.let { letter -> overlay.letters.getOrPut(letter) { LetterSlot(bounds, spec) }.apply { rect = bounds; this.spec = spec } }
+            }
+            .drawBehind {
+                drawRoundRect(Color.Black.copy(alpha = (art?.shadow ?: 0.30f) * (art?.keyOpacity ?: 1f)), Offset(0f, shadow), size, CornerRadius(radius))
+                drawRoundRect(background, Offset.Zero, size, CornerRadius(radius), alpha = art?.keyOpacity ?: 1f)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -623,7 +659,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                 spec.sound == KeySound.Return && art.returnIcon -> Icon(KeyIcon.Return, colors.text, metrics.v(18f))
                 art.caption == "hidden" -> Unit
                 spec.icon != null || spec.repeats -> Unit
-                spec.letter == null -> KeyFace(spec, metrics, colors, flick, placed.h)
+                spec.letter == null || spec.pad -> KeyFace(spec, metrics, colors, flick, placed.h)
                 else -> Text(spec.label, Modifier.align(if (art.caption == "corner") Alignment.BottomEnd else Alignment.BottomCenter)
                     .padding(2.dp), color = colors.text, fontSize = metrics.sp(11f), maxLines = 1)
             }
