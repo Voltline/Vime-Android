@@ -159,7 +159,8 @@ fun cheonjiinPlane(c: KeyboardController): List<Placed> {
     val keys = mutableListOf<Placed>()
     fun letter(title: String, stroke: String, column: Int, row: Int, label: String) {
         keys += Placed(gx[column], top(row), gw[1], KEY_HEIGHT,
-            KeySpec(label = title, fontSize = 23f, preview = true, accessibilityLabel = label) { c.cheonjiin(stroke) })
+            KeySpec(label = title, fontSize = 23f, preview = true, accessibilityLabel = label,
+                letter = stroke.first(), pad = true) { c.cheonjiin(stroke) })
     }
     listOf("ㅣ" to "ㅣ（竖）", "ㆍ" to "ㆍ（点）", "ㅡ" to "ㅡ（横）").forEachIndexed { i, (stroke, label) -> letter(stroke, stroke, i + 1, 0, label) }
     cheonjiinConsonants.forEachIndexed { i, title ->
@@ -172,7 +173,7 @@ fun cheonjiinPlane(c: KeyboardController): List<Placed> {
     keys += Placed(gx[0], top(3), gw[0], KEY_HEIGHT, KeySpec(label = "123", utility = true, fontSize = 16f) { c.open(Panel.Numbers) })
     // A tap cycles . , ? ! like a consonant key; a flick enters one mark at once.
     keys += Placed(gx[1], top(3), gw[1], KEY_HEIGHT, KeySpec(
-        label = ".", fontSize = 23f, flicks = cheonjiinPunctuation, accessibilityLabel = "标点",
+        label = ".", fontSize = 23f, flicks = cheonjiinPunctuation, accessibilityLabel = "标点", letter = '.', pad = true,
         onFlick = { if (it == 0) c.cheonjiinPunctuation() else c.literal(cheonjiinPunctuation[it]) }))
     keys += Placed(gx[3], top(3), gw[3], KEY_HEIGHT, KeySpec(label = "符号", utility = true, fontSize = 16f) { c.open(Panel.Symbols) })
     keys += backspace(c, gx[4], top(0), gw[4], KEY_HEIGHT)
@@ -241,8 +242,9 @@ fun nineKeyPlane(c: KeyboardController): List<Placed> {
             }
             KeySpec(label = if (composing) "分词" else "，。?!", fontSize = 20f,
                 accessibilityLabel = if (composing) "分词" else "标点",
-                flicks = marks, flickHints = false, previewFlickCenter = !composing, onFlick = ::enter) { enter(0) }
-        } else KeySpec(label = letters[index], fontSize = 20f) { c.type((index + 1).toString()) }
+                flicks = marks, flickHints = false, previewFlickCenter = !composing, onFlick = ::enter,
+                letter = '1', pad = true) { enter(0) }
+        } else KeySpec(label = letters[index], fontSize = 20f, letter = '1' + index, pad = true) { c.type((index + 1).toString()) }
         keys += Placed(gx[column], top(row), gw[column], KEY_HEIGHT, spec)
     }
     keys += backspace(c, gx[4], top(0), gw[4], KEY_HEIGHT)
@@ -271,13 +273,15 @@ fun kanaPlane(c: KeyboardController): List<Placed> {
     for (index in 0 until 9) {
         val flicks = kanaFlicks[index]
         keys += Placed(gx[index % 3 + 1], top(index / 3), gw[1], KEY_HEIGHT,
-            KeySpec(label = flicks[0], fontSize = 23f, flicks = flicks, onFlick = { c.kana(index, it) }))
+            KeySpec(label = flicks[0], fontSize = 23f, flicks = flicks, onFlick = { c.kana(index, it) },
+                letter = flicks[0].first(), pad = true))
     }
-    keys += Placed(gx[1], top(3), gw[1], KEY_HEIGHT, KeySpec(label = "゛゜小", fontSize = 16f) { c.kanaModifier() })
+    keys += Placed(gx[1], top(3), gw[1], KEY_HEIGHT, KeySpec(label = "゛゜小", fontSize = 16f, letter = '゛', pad = true) { c.kanaModifier() })
     keys += Placed(gx[2], top(3), gw[2], KEY_HEIGHT,
-        KeySpec(label = "わ", fontSize = 23f, flicks = kanaFlicks[9], onFlick = { c.kana(9, it) }))
+        KeySpec(label = "わ", fontSize = 23f, flicks = kanaFlicks[9], onFlick = { c.kana(9, it) }, letter = 'わ', pad = true))
     keys += Placed(gx[3], top(3), gw[3], KEY_HEIGHT, KeySpec(
-        label = "、。?!", fontSize = 16f, flicks = listOf("、", "。", "？", "！", "…"), flickHints = false, onFlick = { c.kanaPunctuation(it) }))
+        label = "、。?!", fontSize = 16f, flicks = listOf("、", "。", "？", "！", "…"), flickHints = false, onFlick = { c.kanaPunctuation(it) },
+        letter = '、', pad = true))
     keys += backspace(c, gx[4], top(0), gw[4], KEY_HEIGHT)
     keys += Placed(gx[4], top(1), gw[4], KEY_HEIGHT, KeySpec(
         label = if (c.composing) c.state.spaceTitle ?: "空格" else "空格", utility = true, fontSize = 16f, sound = KeySound.Space) { c.space() })

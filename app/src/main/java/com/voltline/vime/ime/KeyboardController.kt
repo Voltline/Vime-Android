@@ -322,6 +322,8 @@ class KeyboardController(private val service: InputMethodService) {
 
     private val landscape get() = service.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val prolongedRow get() = prefs.prolongedKey && state.prolonged != null
+    /** The nine-key, kana or 천지인 pad shows: its keys calibrate without a language prior. */
+    private val padShowing get() = panel == Panel.Keyboard && !state.english && (usesNineKey || usesKana || usesKoreanTenKey)
 
     fun resolveLetter(overlay: KeyOverlay, letter: Char, point: androidx.compose.ui.geometry.Offset, iki: Long?): LetterHit? {
         if (!ready || editorField.privateInput || panel != Panel.Keyboard) return null
@@ -329,7 +331,8 @@ class KeyboardController(private val service: InputMethodService) {
         for ((key, slot) in overlay.letters) keys.put(letterRect(slot.rect).put("l", key.toString()))
         val input = org.json.JSONObject()
             .put("x", point.x.toDouble()).put("y", point.y.toDouble()).put("touched", letter.toString())
-            .put("iki", iki ?: -1).put("prior", !capsLocked && !(shifted && shiftTypesCapitals) && (!state.english || editorField.assists))
+            .put("iki", iki ?: -1).put("prior", !padShowing && !capsLocked && !(shifted && shiftTypesCapitals) && (!state.english || editorField.assists))
+            .put("pad", padShowing)
             .put("held", overlay.heldLetters)
             .put("landscape", landscape).put("prolonged", prolongedRow).put("keys", keys)
         val out = runCatching { org.json.JSONObject(NativeEngine.call("resolveLetterTap", 0, input.toString())) }.getOrNull() ?: return null
@@ -347,7 +350,7 @@ class KeyboardController(private val service: InputMethodService) {
             .put("x", point.x.toDouble()).put("y", point.y.toDouble())
             .put("body", org.json.JSONArray().put(hit.body.left.toDouble()).put(hit.body.top.toDouble()).put(hit.body.width.toDouble()).put(hit.body.height.toDouble()))
             .put("calibrated", hit.calibrated).put("corrected", hit.corrected)
-            .put("landscape", landscape).put("prolonged", prolongedRow)
+            .put("landscape", landscape).put("prolonged", prolongedRow).put("pad", padShowing)
         NativeEngine.call("letterTapDone", 0, input.toString())
     }
 
