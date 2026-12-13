@@ -161,6 +161,9 @@ internal fun CustomizePage(prefs: KeyboardPrefs, colors: AppColors, open: (Page)
         AppearanceRow("键位", tr(if (standard) "标准" else "已自定义"), colors, { open(Page.KeyLayout) }) {
             Icon(KeyIcon.Keyboard, colors.tint, 20.dp)
         }
+        AppearanceRow("工具栏", trFmt("%d 个按钮", prefs.toolbarItems.size), colors, { open(Page.Toolbar) }) {
+            Icon(KeyIcon.Grid, colors.tint, 20.dp)
+        }
         if (selected == null) {
             val view = LocalView.current
             val label = tr("按键圆角")

@@ -71,7 +71,7 @@ enum class Tab(val title: String) { Typing("试打"), Customize("定制"), Setti
 enum class Page(val title: String) {
     InputMethods("输入法"), Conversion("转换与联想"), FuzzyPinyin("模糊音"), Feel("手感与布局"), Clipboard("剪贴板"),
     Fonts("字体"), UserDict("用户词典"), LearnedWords("学习记录"),
-    KeyLayout("键位"), NumberSymbols("符号与括号"), AppLanguage("界面语言"),
+    KeyLayout("键位"), Toolbar("工具栏"), NumberSymbols("符号与括号"), AppLanguage("界面语言"),
     Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), Diagnostics("问题诊断"), About("关于 Vime"), Licenses("开源许可"),
 }
 
@@ -132,6 +132,7 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                             Page.LearnedWords -> LearnedWordsPage(colors)
                             Page.KeyLayout -> KeyLayoutPage(prefs, colors)
                             Page.NumberSymbols -> NumberSymbolsPage(prefs, colors)
+                            Page.Toolbar -> ToolbarPage(prefs, colors)
                             Page.AppLanguage -> AppLanguagePage(prefs, colors)
                             Page.Backup -> BackupPage(prefs, colors)
                             Page.Privacy -> PrivacyPage(colors) { pages += it }

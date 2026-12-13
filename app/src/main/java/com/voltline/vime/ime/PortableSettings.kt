@@ -21,7 +21,8 @@ object PortableSettings {
             "haptic" to "vime.hapticIntensity", "keyboardHeightScale" to "vime.heightFactor",
             "previewDwellMs" to "vime.previewHold", "japaneseRanking" to "vime.candidateRanking",
             "englishAutoCapitalize" to "vime.autoCapitalize", "englishDoubleSpacePeriod" to "vime.doubleSpacePeriod",
-            "numberRailSymbols" to "vime.numberSymbols")
+            "numberRailSymbols" to "vime.numberSymbols", "toolbarItems" to "vime.toolbarItems",
+            "brandGearBadge" to "vime.brandGearBadge")
     private val prefixed = setOf("emojiTones", "shuangpinScheme", "japanesePunctuation", "chineseDateFormat", "chineseTimeFormat")
 
     fun export(prefs: KeyboardPrefs): String {
