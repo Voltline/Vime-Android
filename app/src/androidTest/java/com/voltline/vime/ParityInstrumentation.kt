@@ -733,8 +733,14 @@ class ParityInstrumentation : Instrumentation() {
                 c.prefs.roundedKeyboardTop = true
                 check(KeyboardPrefs(targetContext).roundedKeyboardTop)
                 c.prefs.appLanguage = "ko"
+                c.prefs.toolbarItems = listOf("dismiss", "emoji", "edit")
+                c.prefs.brandGearBadge = true
             }
             val archive = PortableSettings.export(c.prefs)
+            // The shared iOS decoder keeps both toolbar keys (KeyboardPreferences.backupKeys).
+            val shared = JSONObject(NativeEngine.call("settingsArchive", 1, archive)).getJSONObject("settings")
+            check(shared.getJSONArray("vime.toolbarItems").toString() == """["emoji","edit","dismiss"]""")
+            check(shared.getBoolean("vime.brandGearBadge"))
             val parsed = JSONObject(archive)
             check(parsed.has("japaneseDictionary") && parsed.has("chineseDictionary"))
             val plist = Base64.decode(parsed.getString("settings"), Base64.DEFAULT)
@@ -750,6 +756,17 @@ class ParityInstrumentation : Instrumentation() {
                 c.prefs.roundedKeyboardTop = false
                 check(c.prefs.bottomRow.last() == "symbol:🙂")
                 check(c.prefs.customSwipeSymbols == mapOf("q" to "", "z" to "※"))
+                check(c.prefs.toolbarItems == listOf("emoji", "edit", "dismiss") && c.prefs.brandGearBadge)
+                // Defaults travel as reset keys, so importing them clears a customized toolbar.
+                c.prefs.toolbarItems = ToolbarItems.defaults
+                c.prefs.brandGearBadge = false
+            }
+            val plain = PortableSettings.export(c.prefs)
+            ui {
+                c.prefs.toolbarItems = listOf("clipboard")
+                c.prefs.brandGearBadge = true
+                check(c.prefs.importBackupJson(plain))
+                check(c.prefs.toolbarItems == ToolbarItems.defaults && !c.prefs.brandGearBadge)
             }
         }
         scenario("portable skin with background and per-key image") {
