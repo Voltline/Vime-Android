@@ -225,6 +225,9 @@ private val nw = Metrics.numberW
 /** The rail's height: three grid rows. */
 const val RAIL_HEIGHT = 2 * ROW_STEP + KEY_HEIGHT
 val railTop = top(0)
+/** Where the rails sit, for the touch cells of the keys around them. */
+val nineKeyRailBox = listOf(Placed(gx[0], railTop, gw[0], RAIL_HEIGHT, KeySpec()))
+val numberRailBox = listOf(Placed(nx[0], railTop, nw[0], RAIL_HEIGHT, KeySpec()))
 
 /** Chinese nine-key. The left rail is drawn separately ([NineKeyRail]). */
 fun nineKeyPlane(c: KeyboardController): List<Placed> {

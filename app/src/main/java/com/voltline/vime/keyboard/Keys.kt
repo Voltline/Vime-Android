@@ -265,38 +265,28 @@ class KeyOverlay {
 @Composable
 fun Plane(
     keys: List<Placed>, metrics: Metrics, colors: Palette, overlay: KeyOverlay, feedback: (KeySound) -> Unit,
+    reserved: List<Placed> = emptyList(),
     extra: @Composable BoxScope.() -> Unit = {},
 ) {
     Box(Modifier.size(metrics.width, metrics.planeHeight)) {
-        val aprons = remember(keys) { aprons(keys) }
+        // KeyboardTouchSurface: the whole plane is split among the keys, so a
+        // touch anywhere on it reaches the key whose cell holds it.
+        val width = metrics.width.value / metrics.scale
+        val aprons = remember(keys, reserved, width) {
+            touchCells(keys, width, Metrics.PLANE_HEIGHT, reserved).mapValues { (k, cell) ->
+                Apron(k.x - cell.left, k.y - cell.top, cell.right - (k.x + k.w), cell.bottom - (k.y + k.h))
+            }
+        }
         for (key in keys) Key(key, metrics, colors, overlay, feedback, aprons[key] ?: Apron.None)
         extra()
     }
 }
 
-/** The band around a key's painted body that still takes its touches, in
- *  points of the 440 basis. */
+/** The band around a key's painted body that still takes its touches
+ *  (its [TouchCell] less the body), in points of the 440 basis. */
 class Apron(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     companion object { val None = Apron(0f, 0f, 0f, 0f) }
 }
-
-/** Letter and pad keys take the half of each gap beside them, as
- *  KeyboardTouchSurface sends a touch between keys to a key; at an edge
- *  with no key beyond, up to [APRON_MAX]. */
-private fun aprons(keys: List<Placed>): Map<Placed, Apron> {
-    fun half(gap: Float?) = if (gap == null) APRON_MAX else (gap / 2).coerceIn(0f, APRON_MAX)
-    return keys.filter { it.spec.letter != null }.associateWith { k ->
-        val rowMates = keys.filter { it !== k && it.y < k.y + k.h && it.y + it.h > k.y }
-        val columnMates = keys.filter { it !== k && it.x < k.x + k.w && it.x + it.w > k.x }
-        Apron(
-            left = half(rowMates.filter { it.x + it.w <= k.x + 0.01f }.maxOfOrNull { it.x + it.w }?.let { k.x - it }),
-            top = half(columnMates.filter { it.y + it.h <= k.y + 0.01f }.maxOfOrNull { it.y + it.h }?.let { k.y - it }),
-            right = half(rowMates.filter { it.x >= k.x + k.w - 0.01f }.minOfOrNull { it.x }?.let { it - (k.x + k.w) }),
-            bottom = half(columnMates.filter { it.y >= k.y + k.h - 0.01f }.minOfOrNull { it.y }?.let { it - (k.y + k.h) }),
-        )
-    }
-}
-private const val APRON_MAX = 5f
 
 @Composable
 fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: KeyOverlay, feedback: (KeySound) -> Unit,
@@ -367,38 +357,13 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
         spec.utility -> colors.utility
         else -> colors.key
     }
-    // The touch area adds the apron; the painted body (bounds) stays the key's own rect.
+    // The touch area is the key's cell; the painted body (bounds) and its
+    // accessibility node stay the key's own rect.
     val apron = with(density) { Offset(metrics.h(apronPt.left).toPx(), metrics.v(apronPt.top).toPx()) }
     Box(
         Modifier
             .offset(metrics.h(placed.x - apronPt.left), metrics.v(placed.y - apronPt.top))
             .size(metrics.h(placed.w + apronPt.left + apronPt.right), metrics.v(placed.h + apronPt.top + apronPt.bottom))
-            .clearAndSetSemantics {
-                role = Role.Button
-                description?.let { contentDescription = translate(it, locale) }
-                onClick {
-                    feedback(spec.sound)
-                    val flickAction = spec.onFlick
-                    if (flickAction == null) spec.onTap() else flickAction(0)
-                    true
-                }
-                spec.onLongPress?.let { hold -> onLongClick { hold(); true } }
-                customActions = buildList {
-                    fun addAction(label: String, action: () -> Unit) {
-                        add(CustomAccessibilityAction(translate(label, locale)) { feedback(spec.sound); action(); true })
-                    }
-                    spec.onFlick?.let { flickAction ->
-                        spec.flicks?.forEachIndexed { index, value ->
-                            if (index > 0 && value.isNotBlank()) addAction(value) { flickAction(index) }
-                        }
-                    }
-                    spec.onHold?.let { choose -> spec.holds.filter { it != spec.label }.forEach { addAction(it) { choose(it) } } }
-                    spec.onWordRepeat?.let { addAction("前一词", it) }
-                    if (spec.swipeOptions != null) {
-                        spec.swipeOptions?.forEachIndexed { index, title -> addAction(title) { spec.onSwipeOption?.invoke(index) } }
-                    } else spec.onSwipeUp?.let { swipe -> addAction(spec.hint ?: "上滑清空", swipe) }
-                }
-            }
             .pointerInput(metrics.scale, overlay, apron) {
                 val threshold = 22.dp.toPx()
                 // iOS's gesture distances are in points of the 440 basis.
@@ -640,6 +605,32 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                 }
             }
             .padding(metrics.h(apronPt.left), metrics.v(apronPt.top), metrics.h(apronPt.right), metrics.v(apronPt.bottom))
+            .clearAndSetSemantics {
+                role = Role.Button
+                description?.let { contentDescription = translate(it, locale) }
+                onClick {
+                    feedback(spec.sound)
+                    val flickAction = spec.onFlick
+                    if (flickAction == null) spec.onTap() else flickAction(0)
+                    true
+                }
+                spec.onLongPress?.let { hold -> onLongClick { hold(); true } }
+                customActions = buildList {
+                    fun addAction(label: String, action: () -> Unit) {
+                        add(CustomAccessibilityAction(translate(label, locale)) { feedback(spec.sound); action(); true })
+                    }
+                    spec.onFlick?.let { flickAction ->
+                        spec.flicks?.forEachIndexed { index, value ->
+                            if (index > 0 && value.isNotBlank()) addAction(value) { flickAction(index) }
+                        }
+                    }
+                    spec.onHold?.let { choose -> spec.holds.filter { it != spec.label }.forEach { addAction(it) { choose(it) } } }
+                    spec.onWordRepeat?.let { addAction("前一词", it) }
+                    if (spec.swipeOptions != null) {
+                        spec.swipeOptions?.forEachIndexed { index, title -> addAction(title) { spec.onSwipeOption?.invoke(index) } }
+                    } else spec.onSwipeUp?.let { swipe -> addAction(spec.hint ?: "上滑清空", swipe) }
+                }
+            }
             .onGloballyPositioned {
                 bounds = it.boundsInRoot()
                 spec.letter?.let { letter -> overlay.letters.getOrPut(letter) { LetterSlot(bounds, spec) }.apply { rect = bounds; this.spec = spec } }

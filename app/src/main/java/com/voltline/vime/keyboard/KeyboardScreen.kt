@@ -120,6 +120,7 @@ fun KeyboardScreen(c: KeyboardController) {
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
         val isPortrait = maxWidth < 600.dp
         val oneHanded = if (isPortrait && c.panel == Panel.Keyboard) c.prefs.oneHanded else 0
+        androidx.compose.runtime.SideEffect { c.oneHandedShowing = oneHanded }
         val gutter = if (oneHanded != 0) minOf(maxWidth * 0.18f, 72.dp) else 0.dp
         val contentWidth = (maxWidth - gutter).coerceAtLeast(240.dp)
         // Leave room for the editor. Only an explicit height over 120%
@@ -176,14 +177,14 @@ fun KeyboardScreen(c: KeyboardController) {
                             Box(Modifier.size(m.width, m.planeHeight)) {
                                 when (c.panel) {
                                     Panel.Numbers -> if (tablet && !c.prefs.nineKeyNumbers && !c.editorField.phone) Plane(tabletPlane(c, full), m, colors, overlay, feedback)
-                                        else if (c.prefs.nineKeyNumbers || c.editorField.phone) Plane(numberPlane(c), m, colors, overlay, feedback) { OperatorRail(c, m, colors) }
+                                        else if (c.prefs.nineKeyNumbers || c.editorField.phone) Plane(numberPlane(c), m, colors, overlay, feedback, reserved = numberRailBox) { OperatorRail(c, m, colors) }
                                         else Plane(fullNumberPlane(c), m, colors, overlay, feedback)
                                     Panel.EmojiSearch -> Plane(qwertyPlane(c, search = true), m, colors, overlay, feedback)
                                     else -> when {
                                         tablet && (c.state.english || !(c.usesKana || c.usesNineKey || c.usesKoreanTenKey)) ->
                                             Plane(tabletPlane(c, full), m, colors, overlay, feedback)
                                         c.state.english -> Plane(qwertyPlane(c), m, colors, overlay, feedback)
-                                        c.usesNineKey -> Plane(nineKeyPlane(c), m, colors, overlay, feedback) { NineKeyRail(c, m, colors) }
+                                        c.usesNineKey -> Plane(nineKeyPlane(c), m, colors, overlay, feedback, reserved = nineKeyRailBox) { NineKeyRail(c, m, colors) }
                                         c.usesKana -> Plane(kanaPlane(c), m, colors, overlay, feedback)
                                         c.usesKoreanTenKey -> Plane(cheonjiinPlane(c), m, colors, overlay, feedback)
                                         c.usesBopomofo && c.layoutKeys.bopomofo.isNotEmpty() -> Plane(bopomofoPlane(c), m, colors, overlay, feedback)
