@@ -107,6 +107,8 @@ data class EngineState(
     val stale: Boolean = false,
     val suppressEnglish: Boolean = false,
     val numberForms: List<String> = emptyList(),
+    /** Where the caret stands in `preedit` (UTF-16) when not at its end; null at the end. */
+    val caret: Int? = null,
 ) {
     val english: Boolean get() = language == "english"
 
@@ -148,6 +150,7 @@ data class EngineState(
                 obj.optBoolean("stale"),
                 obj.optBoolean("suppressEnglish"),
                 strings(obj.optJSONArray("numberForms")).distinct(),
+                if (obj.has("caret")) obj.getInt("caret") else null,
             )
         }
     }

@@ -606,14 +606,38 @@ class KeyboardController(private val service: InputMethodService) {
         apply(NativeEngine.call("restoreSelection", 0, original))
     }
 
-    fun selectionChanged(start: Int, end: Int) {
+    fun selectionChanged(start: Int, end: Int, candidatesStart: Int = -1, candidatesEnd: Int = -1) {
         if (!active) return
+        if (candidatesStart >= 0) composingStart = candidatesStart
+        if (caretMovedInComposition(start, end, candidatesStart, candidatesEnd)) return
         if (start != end && start >= 0 && end >= 0 && kotlin.math.abs(start - end) <= 60) refreshSelection()
         else clearSelection()
         if (start != end) assistance.reset() else assistance.caretChanged()
         if (glideCommit != null && !applyingGlide && activeGlideCommit() == null) glideCommit = null
         if (deletedLine != null && (start != end || start != deletedAt)) discardLineUndo()
         updateLeftContext(ownDeletion = false)
+    }
+
+    /** Where the marked text starts in the field, from the last selection update that had one. */
+    private var composingStart = -1
+
+    /** A tap inside open Chinese pinyin: the engine moves its caret there,
+     *  so later keys and ⌫ act at it. Updates the keyboard's own edits cause
+     *  put the caret where the state has it, or come from an older marked
+     *  text (a different length), and change nothing. */
+    private fun caretMovedInComposition(start: Int, end: Int, candidatesStart: Int, candidatesEnd: Int): Boolean {
+        if (!ready || start != end || candidatesStart < 0 || !state.composing || state.language != "chinese") return false
+        val length = state.preedit.length
+        if (candidatesEnd - candidatesStart != length) return false
+        val offset = start - candidatesStart
+        val shown = state.caret ?: length
+        if (offset == shown) return false
+        // Inside the pinyin, or back to its end from inside.
+        if (offset <= 0 || offset > length || (offset == length && state.caret == null)) return false
+        val json = NativeEngine.call("moveCaret", offset, "")
+        if (org.json.JSONObject(json).optBoolean("unhandled")) return false
+        apply(json)
+        return true
     }
 
     private fun caret(): Int? = service.currentInputConnection
@@ -1135,8 +1159,12 @@ class KeyboardController(private val service: InputMethodService) {
                 service.sendDownUpKeyEvents(if (edit.offset < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
             }
         }
-        if (next.composing && next.preedit.isNotEmpty()) connection?.setComposingText(next.preedit, 1)
-        else if (state.composing || next.edits.isNotEmpty()) connection?.finishComposingText()
+        if (next.composing && next.preedit.isNotEmpty()) {
+            connection?.setComposingText(next.preedit, 1)
+            // setComposingText can only put the caret at either end; inside goes by setSelection.
+            if (next.caret != null && composingStart >= 0 && next.edits.isEmpty())
+                connection?.setSelection(composingStart + next.caret, composingStart + next.caret)
+        } else if (state.composing || next.edits.isNotEmpty()) connection?.finishComposingText()
         connection?.endBatchEdit()
         val languageChanged = next.language != state.language
         // A new list invalidates the long-press bubble, as iOS's token generation does.
