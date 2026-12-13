@@ -52,6 +52,7 @@ import com.voltline.vime.app.tr
 import com.voltline.vime.app.trFmt
 import com.voltline.vime.ime.KeyboardController
 import com.voltline.vime.ime.Panel
+import com.voltline.vime.ime.ToolbarItems
 import kotlinx.coroutines.launch
 
 @Composable
@@ -132,14 +133,18 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
     Row(Modifier.fillMaxSize().padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
         if (showBrand) {
             Box(
-                Modifier.size(m.toolbarButton).clip(CircleShape)
+                Modifier.size(m.toolbarButton)
                     .spokenLabel(if (c.panel == Panel.Settings) "返回键盘" else "快捷设置")
                     .tap(c) { c.toggleSettings() },
                 contentAlignment = Alignment.Center,
             ) {
-                val brand = LocalSkinArt.current?.images?.get("brand")
-                if (brand != null) androidx.compose.foundation.Image(brand, null, Modifier.fillMaxSize())
-                else VimeLogo(if (colors.dark && c.prefs.theme == com.voltline.vime.ime.KeyboardTheme.System) VimeBlue else colors.accent, m.toolbarButton * 0.82f)
+                Box(Modifier.fillMaxSize().clip(CircleShape), contentAlignment = Alignment.Center) {
+                    val brand = LocalSkinArt.current?.images?.get("brand")
+                    if (brand != null) androidx.compose.foundation.Image(brand, null, Modifier.fillMaxSize())
+                    else VimeLogo(if (colors.dark && c.prefs.theme == com.voltline.vime.ime.KeyboardTheme.System) VimeBlue else colors.accent, m.toolbarButton * 0.82f)
+                }
+                // Over the button's edge, so outside its circular clip.
+                if (c.prefs.brandGearBadge) BrandGearBadge(m.toolbarButton, colors.board)
             }
         }
         if (offer != null) {
@@ -159,17 +164,37 @@ private fun Toolbar(c: KeyboardController, m: Metrics, colors: Palette) {
                 contentAlignment = Alignment.Center) { Icon(KeyIcon.Undo, colors.accent, m.toolbarButton * 0.6f) }
             Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
         }
-        val mode = c.state.mode
-        if (mode != null) {
-            ToolbarButton(c, m, colors) { Text(mode, color = colors.secondary, fontSize = m.sp(17f), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
-            Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
+        // 工具栏按钮 (vime.toolbarItems), right-aligned. The reconversion
+        // controls take the toolbar over; ⌄ stays, rightmost.
+        val items = if (reading != null) listOf(ToolbarItems.DISMISS) else c.prefs.toolbarItems
+        for (id in items) {
+            if (id == ToolbarItems.DISMISS) continue
+            val shown = when (id) {
+                ToolbarItems.SCRIPT -> c.state.mode?.let { mode ->
+                    ToolbarButton(c, m, colors) { Text(mode, color = colors.secondary, fontSize = m.sp(17f), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+                }
+                ToolbarItems.EDIT -> PanelButton(c, m, colors, KeyIcon.Cursor, "文本编辑") { c.open(Panel.Edit) }
+                ToolbarItems.CLIPBOARD -> PanelButton(c, m, colors, KeyIcon.Clipboard, "剪贴板") { c.open(Panel.Clipboard) }
+                ToolbarItems.EMOJI -> PanelButton(c, m, colors, KeyIcon.Emoji, "表情") { c.open(Panel.Emoji) }
+                else -> null
+            }
+            if (shown != null) Spacer(Modifier.width(m.toolbarSpacing - m.toolbarButton))
         }
-        Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
-            .spokenLabel("收起键盘")
-            .tap(c) { c.hideKeyboard() }, contentAlignment = Alignment.Center) {
-            Icon(KeyIcon.ChevronDown, colors.secondary, m.toolbarButton * 0.7f)
+        if (ToolbarItems.DISMISS in items) {
+            Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key)
+                .spokenLabel("收起键盘")
+                .tap(c) { c.hideKeyboard() }, contentAlignment = Alignment.Center) {
+                Icon(KeyIcon.ChevronDown, colors.secondary, m.toolbarButton * 0.7f)
+            }
         }
     }
+}
+
+/** A toolbar button that opens a panel (文本编辑, 剪贴板, 表情). */
+@Composable
+private fun PanelButton(c: KeyboardController, m: Metrics, colors: Palette, icon: KeyIcon, label: String, open: () -> Unit) {
+    Box(Modifier.size(m.toolbarButton).clip(CircleShape).background(colors.key).spokenLabel(label).tap(c) { open() },
+        contentAlignment = Alignment.Center) { Icon(icon, colors.secondary, m.toolbarButton * 0.58f) }
 }
 
 /** ClipboardSuggestionView: the copy on one line (line breaks as ↵), a tap

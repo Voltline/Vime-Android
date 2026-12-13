@@ -116,6 +116,8 @@ class KeySpec(
     val radius: Float? = null,
     /** An icon with a title: stacked on a narrow key, side by side on a wide one. */
     val stacked: Boolean = false,
+    /** Shown greyed (复制 and 剪切 with nothing selected); its action does nothing. */
+    val dimmed: Boolean = false,
     /** A letter key's letter, for hit correction and touch calibration. */
     val letter: Char? = null,
     /** A key of the nine-key, kana or 천지인 pad: `letter` (a digit, kana or
@@ -664,7 +666,7 @@ private fun KeyFace(spec: KeySpec, metrics: Metrics, colors: Palette, flick: Int
         spec.accent -> colors.onAccent
         spec.highlighted -> colors.accent
         else -> colors.text
-    }
+    }.let { if (spec.dimmed) it.copy(alpha = it.alpha * 0.35f) else it }
     val flicks = spec.flicks
     if (flicks != null) {
         // The centre kana with its four flick kana around it

@@ -97,8 +97,11 @@ fun EmojiSearchStrip(c: KeyboardController, m: Metrics, colors: Palette) {
 @Composable
 private fun PanelHeader(c: KeyboardController, m: Metrics, colors: Palette, title: String, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(m.header).padding(horizontal = m.toolbarInset), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(m.toolbarButton).clip(androidx.compose.foundation.shape.CircleShape).tap(c) { c.toggleSettings() },
-            contentAlignment = Alignment.Center) { VimeLogo(colors.accent, m.toolbarButton * 0.82f) }
+        Box(Modifier.size(m.toolbarButton).tap(c) { c.toggleSettings() },
+            contentAlignment = Alignment.Center) {
+            VimeLogo(colors.accent, m.toolbarButton * 0.82f)
+            if (c.prefs.brandGearBadge) BrandGearBadge(m.toolbarButton, colors.board)
+        }
         Spacer(Modifier.width(m.h(12f)))
         Text(tr(title), color = colors.text, fontSize = m.sp(16f), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
         actions()
@@ -500,7 +503,8 @@ private fun ClipboardCard(c: KeyboardController, colors: Palette, entry: com.vol
 
 /** 文本编辑 (KeyboardEditPanel): five columns on three rows, the caret pad
  *  on the left and the editing keys on the right; arrows, word steps and
- *  ⌫ repeat while held. Copy, cut and select all are left to the system. */
+ *  ⌫ repeat while held. Unlike iOS it also copies, cuts, selects all and
+ *  extends a selection (选择). */
 @Composable
 fun EditPanel(c: KeyboardController, m: Metrics, colors: Palette, overlay: KeyOverlay) {
     Column(Modifier.fillMaxWidth()) {
@@ -515,22 +519,30 @@ fun editPlane(c: KeyboardController): List<Placed> {
     val unitW = (440f - 2 * left - 4 * spacing) / 5
     val unitH = (Metrics.PLANE_HEIGHT - 4f - 8f - 2 * spacing) / 3
     fun key(column: Int, row: Int, span: Int, label: String = "", icon: KeyIcon? = null, utility: Boolean = false,
-            repeats: Boolean = false, sound: com.voltline.vime.ime.KeySound = com.voltline.vime.ime.KeySound.Standard, action: () -> Unit) =
+            repeats: Boolean = false, sound: com.voltline.vime.ime.KeySound = com.voltline.vime.ime.KeySound.Standard,
+            accent: Boolean = false, dimmed: Boolean = false, action: () -> Unit) =
         Placed(left + column * (unitW + spacing), 4f + row * (unitH + spacing), span * unitW + (span - 1) * spacing, unitH,
             KeySpec(label = label, icon = icon, utility = utility, repeats = repeats, fontSize = 15f, sound = sound,
-                radius = 10f, stacked = span == 1 && label.isNotEmpty(), onTap = action))
+                accent = accent, dimmed = dimmed, radius = 10f, stacked = span == 1 && label.isNotEmpty(), onTap = action))
+    // Android only (docs/iOSDeviations.md): 全选, 复制, 剪切 and 选择 have the
+    // field act on its whole selection; with 选择 on the caret keys extend it.
+    val none = !c.hasSelection || c.editorField.password
     return listOf(
         key(0, 0, 1, "行首", KeyIcon.LineStart) { c.editStep(EditStep.LineStart) },
         key(1, 0, 1, icon = KeyIcon.ArrowUp, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_UP) },
         key(2, 0, 1, "行尾", KeyIcon.LineEnd) { c.editStep(EditStep.LineEnd) },
-        key(3, 0, 2, icon = KeyIcon.Backspace, utility = true, repeats = true, sound = com.voltline.vime.ime.KeySound.Delete) { c.backspace() },
+        key(3, 0, 1, "复制", KeyIcon.Copy, utility = true, dimmed = none) { c.copySelection() },
+        key(4, 0, 1, icon = KeyIcon.Backspace, utility = true, repeats = true, sound = com.voltline.vime.ime.KeySound.Delete) { c.backspace() },
         key(0, 1, 1, icon = KeyIcon.ArrowLeft, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_LEFT) },
         key(1, 1, 1, icon = KeyIcon.ArrowDown, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_DOWN) },
         key(2, 1, 1, icon = KeyIcon.ArrowRight, repeats = true) { c.moveCaret(KeyEvent.KEYCODE_DPAD_RIGHT) },
-        key(3, 1, 2, "换行", KeyIcon.Return, utility = true, sound = com.voltline.vime.ime.KeySound.Return) { c.newline() },
+        key(3, 1, 1, "剪切", KeyIcon.Cut, utility = true, dimmed = none) { c.cutSelection() },
+        key(4, 1, 1, icon = KeyIcon.Return, utility = true, sound = com.voltline.vime.ime.KeySound.Return) { c.newline() },
         key(0, 2, 1, "前一词", KeyIcon.WordLeft, repeats = true) { c.editStep(EditStep.WordLeft) },
         key(1, 2, 1, "后一词", KeyIcon.WordRight, repeats = true) { c.editStep(EditStep.WordRight) },
-        key(2, 2, 3, "粘贴", KeyIcon.Paste, utility = true) { c.paste() },
+        key(2, 2, 1, "选择", KeyIcon.Select, accent = c.selecting) { c.toggleSelecting() },
+        key(3, 2, 1, "全选", KeyIcon.SelectAll, utility = true) { c.selectAll() },
+        key(4, 2, 1, "粘贴", KeyIcon.Paste, utility = true) { c.paste() },
     )
 }
 

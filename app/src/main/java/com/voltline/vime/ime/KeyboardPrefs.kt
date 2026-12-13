@@ -129,6 +129,19 @@ class KeyboardPrefs(context: Context) {
         list.forEach { arr.put(it) }
         putString("numberRailSymbols", arr.toString())
     }
+    /** 工具栏按钮: ids of [ToolbarItems], left to right. */
+    var toolbarItems: List<String>
+        get() = toolbarItemsStored
+        set(value) { toolbarItemsStored = ToolbarItems.normalized(value) }
+    private var toolbarItemsStored by Pref({
+        val raw = getString("toolbarItems", null) ?: return@Pref ToolbarItems.defaults
+        runCatching {
+            val arr = org.json.JSONArray(raw)
+            ToolbarItems.normalized(List(arr.length()) { arr.getString(it) })
+        }.getOrDefault(ToolbarItems.defaults)
+    }) { list -> putString("toolbarItems", org.json.JSONArray(ToolbarItems.normalized(list)).toString()) }
+    /** 设置图标: a small gear on the toolbar's V, off by default. */
+    var brandGearBadge by bool("brandGearBadge", false)
     /** Off until turned on in the app, with its explanation (iOS's opt-in). */
     var clipboardHistory by bool("clipboardHistory", false)
     /** The language the keyboard opens in: 0 Chinese, 1 Japanese, 2 Korean. */
@@ -249,6 +262,8 @@ class KeyboardPrefs(context: Context) {
             .put("customSwipeSymbols", JSONObject(customSwipeSymbols))
             .put("bottomRow", org.json.JSONArray(bottomRow))
             .put("numberRailSymbols", org.json.JSONArray(numberRailSymbols))
+            .put("toolbarItems", org.json.JSONArray(toolbarItems))
+            .put("brandGearBadge", brandGearBadge)
             .put("theme", theme.ordinal)
             .put("keySound", keySound)
             .put("vime.keySound", keySoundScheme.rawValue)

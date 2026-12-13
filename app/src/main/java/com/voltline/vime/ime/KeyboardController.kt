@@ -608,6 +608,7 @@ class KeyboardController(private val service: InputMethodService) {
 
     fun selectionChanged(start: Int, end: Int, candidatesStart: Int = -1, candidatesEnd: Int = -1) {
         if (!active) return
+        fieldSelection = start to end
         if (candidatesStart >= 0) composingStart = candidatesStart
         if (caretMovedInComposition(start, end, candidatesStart, candidatesEnd)) return
         if (start != end && start >= 0 && end >= 0 && kotlin.math.abs(start - end) <= 60) refreshSelection()
@@ -850,6 +851,7 @@ class KeyboardController(private val service: InputMethodService) {
         }
         if (next == Panel.EmojiSearch) { emojiQuery = ""; searchEmoji() }
         if (next == Panel.Numbers && panel != Panel.Numbers) numberSymbols = false
+        if (next != Panel.Edit) selecting = false
         panel = next
         if (next == Panel.Keyboard) refreshSelection() else clearSelection()
         assistance.reset()
@@ -936,8 +938,54 @@ class KeyboardController(private val service: InputMethodService) {
 
     // Text editing panel
 
+    /** The field's selection as the last update gave it (start, end). */
+    var fieldSelection by mutableStateOf(-1 to -1); private set
+    val hasSelection get() = fieldSelection.first >= 0 && fieldSelection.first != fieldSelection.second
+    /** 选择 on: the caret keys extend the selection from where it was turned on. */
+    var selecting by mutableStateOf(false); private set
+    private var selectionAnchor = -1
+
+    fun toggleSelecting() {
+        if (composing) apply(NativeEngine.confirm())
+        selecting = !selecting
+        val (start, end) = fieldSelection
+        // An existing selection keeps its start fixed; the caret keys move its end.
+        selectionAnchor = if (selecting) minOf(start, end) else -1
+    }
+
+    /** 全选, 复制, 剪切 (Android only): the field itself acts on its whole
+     *  selection, so nothing is lost the way a keyboard's partial read is on iOS. */
+    fun selectAll() {
+        if (composing) apply(NativeEngine.confirm())
+        service.currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+        selecting = true
+        selectionAnchor = 0
+    }
+
+    fun copySelection() {
+        if (!hasSelection || editorField.password) return
+        service.currentInputConnection?.performContextMenuAction(android.R.id.copy)
+        showNotice("已复制")
+    }
+
+    fun cutSelection() {
+        if (!hasSelection || editorField.password) return
+        service.currentInputConnection?.performContextMenuAction(android.R.id.cut)
+        selecting = false
+        selectionAnchor = -1
+    }
+
     fun moveCaret(keyCode: Int) {
         if (composing) apply(NativeEngine.confirm())
+        if (selecting) {
+            // Shift held: the field extends the selection, as with a hardware keyboard.
+            val connection = service.currentInputConnection ?: return
+            val time = android.os.SystemClock.uptimeMillis()
+            val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+            connection.sendKeyEvent(KeyEvent(time, time, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
+            connection.sendKeyEvent(KeyEvent(time, time, KeyEvent.ACTION_UP, keyCode, 0, meta))
+            return
+        }
         service.sendDownUpKeyEvents(keyCode)
     }
 
@@ -956,6 +1004,26 @@ class KeyboardController(private val service: InputMethodService) {
             EditStep.LineEnd -> EditSteps.lineEnd(after)
             EditStep.WordLeft -> -EditSteps.wordLeft(before)
             EditStep.WordRight -> EditSteps.wordRight(after)
+        }
+        if (selecting) {
+            // The end away from the anchor moves; the text around it is the field's.
+            val text = extracted?.text?.toString()
+            val (start, end) = fieldSelection
+            if (text == null || extracted.startOffset != 0 || selectionAnchor < 0) {
+                repeat(kotlin.math.abs(steps)) { moveCaret(if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+                return
+            }
+            val focus = (if (start == selectionAnchor) end else start).coerceIn(0, text.length)
+            val head = text.substring(0, focus)
+            val tail = text.substring(focus)
+            val move = when (action) {
+                EditStep.LineStart -> -EditSteps.lineStart(head)
+                EditStep.LineEnd -> EditSteps.lineEnd(tail)
+                EditStep.WordLeft -> -EditSteps.wordLeft(head)
+                EditStep.WordRight -> EditSteps.wordRight(tail)
+            }
+            connection.setSelection(selectionAnchor, (focus + move).coerceIn(0, text.length))
+            return
         }
         if (extracted != null) {
             val caret = extracted.startOffset + maxOf(extracted.selectionStart, extracted.selectionEnd) + steps

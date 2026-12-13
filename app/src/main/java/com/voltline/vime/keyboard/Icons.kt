@@ -17,10 +17,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /** Key and toolbar symbols, drawn so they look the same on every device. */
 enum class KeyIcon { ArrowLeft, ArrowUp, ArrowDown, LineStart, LineEnd, WordLeft, WordRight, Paste, Clipboard, ChevronLeft, ChevronRight, Eraser, ArrowRight, Backspace, Shift, ShiftOn, CapsLock, Emoji, ChevronDown, ChevronUp, Close, Return, Left, Right, Up, Down, Undo, Search, Pin, PinOn, Trash,
-    Sliders, Speaker, TextBox, Vibration, Cursor, Keyboard, Grid, Globe, UpDown, Check }
+    Sliders, Speaker, TextBox, Vibration, Cursor, Keyboard, Grid, Globe, UpDown, Check, Copy, Cut, SelectAll, Select }
 
 @Composable
 fun Icon(icon: KeyIcon, color: Color, size: Dp, modifier: Modifier = Modifier) {
@@ -123,6 +124,35 @@ fun DrawScope.drawIcon(icon: KeyIcon, color: Color) {
                 drawLine(color, p(0.36f, 0.62f), p(0.58f, 0.62f), stroke.width * 0.8f, StrokeCap.Round)
             }
         }
+        KeyIcon.Copy -> {
+            // doc.on.doc: one page over another.
+            drawRoundRect(color, p(0.3f, 0.3f), Size(w * 0.46f, w * 0.54f), androidx.compose.ui.geometry.CornerRadius(w * 0.07f), style = stroke)
+            drawPath(path(0.2f to 0.66f, 0.2f to 0.2f, 0.58f to 0.2f), color, style = stroke)
+        }
+        KeyIcon.Cut -> {
+            // scissors: two handles, blades crossing above them.
+            drawCircle(color, w * 0.11f, p(0.3f, 0.74f), style = stroke)
+            drawCircle(color, w * 0.11f, p(0.7f, 0.74f), style = stroke)
+            drawLine(color, p(0.37f, 0.65f), p(0.68f, 0.14f), stroke.width, StrokeCap.Round)
+            drawLine(color, p(0.63f, 0.65f), p(0.32f, 0.14f), stroke.width, StrokeCap.Round)
+        }
+        KeyIcon.SelectAll -> {
+            // selection corners around lines of text.
+            for ((x, y, dx, dy) in listOf(floatArrayOf(0.16f, 0.2f, 1f, 1f), floatArrayOf(0.84f, 0.2f, -1f, 1f),
+                    floatArrayOf(0.16f, 0.8f, 1f, -1f), floatArrayOf(0.84f, 0.8f, -1f, -1f))) {
+                drawPath(path(x to y + dy * 0.16f, x to y, x + dx * 0.16f to y), color, style = stroke)
+            }
+            drawLine(color, p(0.34f, 0.42f), p(0.66f, 0.42f), stroke.width * 0.8f, StrokeCap.Round)
+            drawLine(color, p(0.34f, 0.58f), p(0.58f, 0.58f), stroke.width * 0.8f, StrokeCap.Round)
+        }
+        KeyIcon.Select -> {
+            // a highlighted run between two selection handles.
+            drawRect(color.copy(alpha = color.alpha * 0.3f), p(0.26f, 0.36f), Size(w * 0.48f, w * 0.28f))
+            drawLine(color, p(0.22f, 0.3f), p(0.22f, 0.7f), stroke.width, StrokeCap.Round)
+            drawLine(color, p(0.78f, 0.3f), p(0.78f, 0.7f), stroke.width, StrokeCap.Round)
+            drawCircle(color, w * 0.07f, p(0.22f, 0.22f))
+            drawCircle(color, w * 0.07f, p(0.78f, 0.78f))
+        }
         KeyIcon.ChevronLeft -> drawPath(path(0.6f to 0.22f, 0.34f to 0.5f, 0.6f to 0.78f), color, style = stroke)
         KeyIcon.ChevronRight -> drawPath(path(0.4f to 0.22f, 0.66f to 0.5f, 0.4f to 0.78f), color, style = stroke)
         KeyIcon.ArrowRight -> {
@@ -213,5 +243,33 @@ fun VimeLogo(color: Color, size: Dp, modifier: Modifier = Modifier) {
         }
         drawPath(v, color, style = stroke)
         drawLine(color, p(0.65f, 0.69f), p(0.77f, 0.69f), stroke.width, StrokeCap.Round)
+    }
+}
+
+/** 设置图标 on: a small gear (Docs/logo.svg's eight rounded teeth, #2474f5)
+ *  over the top-right of the toolbar's round V button, at its 45° point,
+ *  ringed in the board colour. The V itself stays as it is. */
+@Composable
+fun BrandGearBadge(button: Dp, board: Color, modifier: Modifier = Modifier) {
+    val diameter = button * 0.38f
+    Canvas(modifier.size(button)) {
+        val r = size.minDimension / 2
+        val center = Offset(r + r * 0.7071f, r - r * 0.7071f)
+        val gear = diameter.toPx() / 2
+        drawCircle(board, gear + 1.5.dp.toPx(), center)
+        val teeth = Path()
+        val steps = 96
+        for (i in 0..steps) {
+            val a = i * 2 * Math.PI / steps
+            // Eight teeth, rounded: a raised cosine between the root and the tip.
+            val phase = Math.cos(a * 8)
+            val radius = gear * (0.8f + 0.2f * (((phase + 1) / 2).let { Math.pow(it, 0.6) }).toFloat())
+            val x = center.x + radius * Math.cos(a).toFloat()
+            val y = center.y + radius * Math.sin(a).toFloat()
+            if (i == 0) teeth.moveTo(x, y) else teeth.lineTo(x, y)
+        }
+        teeth.close()
+        drawPath(teeth, Color(0xFF2474F5))
+        drawCircle(board, gear * 0.34f, center)
     }
 }

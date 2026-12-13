@@ -11,7 +11,7 @@ internal fun decodeSettings(
     for (key in listOf("keySound", "kanaLayout", "nineKeyNumbers", "previews", "autoPairBrackets", "prolongedKey",
         "englishCompletion", "englishContractions", "englishAutoCapitalize", "glideTyping", "englishDoubleSpacePeriod",
         "chineseInputEnabled", "japaneseInputEnabled", "koreanInputEnabled", "koreanTenKey",
-        "japaneseRanking", "roundedKeyboardTop")) {
+        "japaneseRanking", "roundedKeyboardTop", "brandGearBadge")) {
         if (obj.has(key)) put(key, obj.get(key) as Boolean)
     }
     for ((key, range) in mapOf("theme" to KeyboardTheme.entries.indices, "oneHanded" to 0..2,
@@ -54,6 +54,11 @@ internal fun decodeSettings(
         for (key in swipes.keys()) require(key.length == 1 && key[0] in 'a'..'z' &&
             (swipes.get(key) == "" || KeyboardLayout.symbol(swipes.get(key) as String)))
         put("customSwipeSymbols", swipes.toString())
+    }
+    if (obj.has("toolbarItems")) {
+        val items = obj.getJSONArray("toolbarItems")
+        // Unknown ids from a newer version are ignored, as on iOS.
+        put("toolbarItems", org.json.JSONArray(ToolbarItems.normalized(List(items.length()) { items.get(it) as String })).toString())
     }
     if (obj.has("numberRailSymbols")) {
         val rail = obj.getJSONArray("numberRailSymbols")
