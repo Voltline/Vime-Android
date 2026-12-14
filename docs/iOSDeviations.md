@@ -36,3 +36,22 @@ Vime Android 的键盘以 iOS 源码为准对齐。下面是 Android **有意**�
   - V 标志本身不变。
 - Android 与 iOS 的界面差别：Android 的面板（文本编辑、剪贴板、快捷设置）有自己的标题栏，左边是 V，右边是返回按钮，所以打开面板时不显示工具栏按钮。iOS 会把当前面板对应的按钮显示为选中状态。
 - 备份：Android 已经把这两个键映射到 `.vimebackup`。iOS 把它们加入 `KeyboardPreferences.sharedKeys` 之后，Android 重新同步引擎，两端就能互相导入；在那之前，Android 导出的备份里不会带上这两项。
+
+## 新引擎深测版（引擎与日志）
+
+2026-12-14 起，与 iOS `feat/native-engine-trial` 同步。规则相同的部分：
+- 默认使用新引擎（Vime-Engine 的 C++ VimeNative），「设置 → 引擎与日志」里可以关闭。
+- 键盘不会自己切换。只有词库缺失或打不开时才用原来的引擎，日志里记一条 `engine_fallback`，原因是 `missing_dictionary` 或 `open_failed`。
+- 这两个开关只对本机生效，不进 `.vimebackup`。
+- 诊断日志的格式与 iOS 相同：`vime_diagnostic_log`，schema 1，行类型和事件名一致。日志默认开启，总量上限 64 MiB，满了删最旧的。可以导出成 zip 分享，也可以清除。
+
+Android 的不同之处：
+- **切换要等进程重启**。两个引擎库导出同名的 JNI 函数，一个进程只能加载其中一个，所以改开关后要等 Vime 重新启动才生效。新引擎打不开词库时，Android 会记下失败（按资源版本），然后结束进程；系统重新拉起后用原来的引擎。iOS 是在同一个进程里直接换用旧会话。
+- **多一个回退原因 `missing_library`**：安装包里没有 `libVimeNative.so` 时使用。iOS 没有这种情况。
+- **不用模型排序**。原生库编译时不带 `VIME_MODEL`，因为 App 还没有附带 VML1 权重，候选只按词库排序。
+- **日志只有一份**。App 和键盘在 Android 上是同一个进程，`process` 字段写的是先启动日志的那一方。
+- **采样字段不同**。内存字段是 PSS、Java 堆、原生堆、`Debug.MemoryInfo` 的各项和可用内存，iOS 是 footprint。温度是 `PowerManager.currentThermalStatus`。头部还记录了 `memoryClass`，以及 `ApplicationExitInfo` 里上一个进程结束的原因（`previousExits`）。
+- **系统回调对应 iOS 事件**：`onTrimMemory` 记为 `memory_warning`，带 `level`。视图事件对应输入法的 `onCreateInputView`、`onStartInputView`、`onWindowShown`、`onFinishInputView` 和 `onWindowHidden`。
+- **没有 MetricKit 报告**。
+
+构建：先运行 `scripts/build_native_engine.sh`，生成 `jniLibs/arm64-v8a/libVimeNative.so`；再在 `sync_assets.sh` 之后运行 `scripts/build_native_dictionary.sh`，把 `native.vdict` 和 `vime_radical.dict.yaml` 放进 `assets/engine`。

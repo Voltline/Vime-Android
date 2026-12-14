@@ -106,6 +106,8 @@ internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCo
                 LinkRow("启用指南", colors) { open(Page.Guide) }
                 RowDivider(colors)
                 LinkRow("界面语言", colors, value = AppLocale.fromCode(prefs.appLanguage).label) { open(Page.AppLanguage) }
+                RowDivider(colors)
+                LinkRow("引擎与日志", colors) { open(Page.EngineLog) }
                 if (BuildConfig.DEBUG) {
                     RowDivider(colors)
                     LinkRow("问题诊断", colors) { open(Page.Diagnostics) }

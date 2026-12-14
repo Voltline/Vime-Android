@@ -80,7 +80,8 @@ private object EngineUserDictionaries {
                     return@post
                 }
                 val ok = runCatching {
-                    NativeEngine.start(
+                    NativeEngine.open(
+                        appContext,
                         File(appContext.filesDir, "vime").path,
                         resources.path,
                         File(appContext.cacheDir, "vime").path,

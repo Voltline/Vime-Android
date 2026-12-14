@@ -72,7 +72,7 @@ enum class Page(val title: String) {
     InputMethods("输入法"), Conversion("转换与联想"), FuzzyPinyin("模糊音"), Feel("手感与布局"), Clipboard("剪贴板"),
     Fonts("字体"), UserDict("用户词典"), LearnedWords("学习记录"),
     KeyLayout("键位"), Toolbar("工具栏"), NumberSymbols("符号与括号"), AppLanguage("界面语言"),
-    Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), Diagnostics("问题诊断"), About("关于 Vime"), Licenses("开源许可"),
+    Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), EngineLog("引擎与日志"), Diagnostics("问题诊断"), About("关于 Vime"), Licenses("开源许可"),
 }
 
 /** Whether Vime is turned on in the system's keyboard list, and chosen. */
@@ -139,6 +139,7 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                             Page.PrivacyPolicy -> PrivacyPolicyPage(colors)
                             Page.Guide -> GuidePage(setup, colors) { prefs.hasCompletedOnboarding = false }
                             Page.Diagnostics -> DiagnosticsPage(colors, setup)
+                            Page.EngineLog -> EngineLogPage(colors)
                             Page.About -> AboutPage(colors) { pages += it }
                             Page.Licenses -> LicensesPage(colors)
                         }

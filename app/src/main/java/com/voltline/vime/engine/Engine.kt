@@ -7,7 +7,10 @@ import java.io.File
 /** The keyboard's primary languages (iOS's KeyboardInputLanguage without
  *  English, which is a mode inside each). `glyph` names it on the language key. */
 enum class InputLanguage(val code: Int, val glyph: String, val title: String) {
-    Chinese(0, "中", "中文"), Japanese(1, "あ", "日语"), Korean(2, "한", "韩语"),
+    Chinese(0, "中", "中文"), Japanese(1, "あ", "日语"), Korean(2, "한", "韩语");
+
+    /** iOS KeyboardInputLanguage's raw value, for the diagnostic log. */
+    val diagnosticName: String get() = name.lowercase()
 }
 
 /** ChineseKeyboardLayout, by the codes EngineHost.setMode takes. 0 and 1
@@ -21,6 +24,9 @@ enum class ChineseLayout(val code: Int, val title: String, val detail: String, v
     Quick(5, "速成", "取仓颉首尾两码，默认繁体", true),
     Wubi(6, "五笔", "五笔字型 86 版，z 加拼音反查"),
     Jyutping(7, "粤拼", "粤语拼音，默认港式繁体", true);
+
+    /** iOS ChineseKeyboardLayout's raw value, for the diagnostic log. */
+    val diagnosticName: String get() = name.replaceFirstChar(Char::lowercaseChar)
 
     /** 仓颉, 速成 and 五笔 show roots on the letter keys. */
     val shapeCode: Boolean get() = this == Cangjie || this == Quick || this == Wubi

@@ -1,6 +1,7 @@
 package com.voltline.vime.ime
 
 import android.content.ClipboardManager
+import com.voltline.vime.diagnostics.DiagnosticLog
 import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
@@ -216,9 +217,16 @@ class KeyboardController(private val service: InputMethodService) {
                 if (stopped) return@post
                 val ok = resources != null && runCatching {
                     NativeEngine.listener = engineListener
-                    NativeEngine.start(File(service.filesDir, "vime").path, resources.path,
+                    NativeEngine.open(service, File(service.filesDir, "vime").path, resources.path,
                         File(service.cacheDir, "vime").path)
                 }.getOrDefault(false)
+                // As iOS logs each session: the engine that serves it, and
+                // why the native engine does not when it is turned on.
+                NativeEngine.fallbackReason?.let {
+                    DiagnosticLog.record(DiagnosticLog.Event.EngineFallback, tags = mapOf("language" to language.diagnosticName, "reason" to it))
+                }
+                if (ok) DiagnosticLog.record(DiagnosticLog.Event.SessionCreated,
+                    tags = mapOf("engine" to NativeEngine.kind.tag, "language" to language.diagnosticName))
                 ready = ok; failed = !ok
                 if (ok) {
                     syncFieldPrivacy()
@@ -239,8 +247,13 @@ class KeyboardController(private val service: InputMethodService) {
         if (ready) NativeEngine.call("privateInput", if (editorField.privateInput) 1 else 0, "")
     }
 
-    fun trimMemory() {
-        if (ready) NativeEngine.call("handleMemoryPressure", 0, "")
+    fun trimMemory(level: Int = 0) {
+        DiagnosticLog.record(DiagnosticLog.Event.MemoryWarning, DiagnosticLog.memory() + ("level" to level.toDouble()),
+            mapOf("engine" to NativeEngine.kind.tag))
+        if (ready) {
+            NativeEngine.call("handleMemoryPressure", 0, "")
+            DiagnosticLog.record(DiagnosticLog.Event.MemoryPressureHandled, DiagnosticLog.memory(), mapOf("engine" to NativeEngine.kind.tag))
+        }
     }
 
     fun stop() {
@@ -408,7 +421,11 @@ class KeyboardController(private val service: InputMethodService) {
 
     /** The logo: quick settings, and back; from 文本编辑 it opens settings. */
     fun toggleSettings() = open(if (panel == Panel.Settings) Panel.Keyboard else Panel.Settings)
-    fun select(index: Int) { call { NativeEngine.select(index) } }
+    fun select(index: Int) {
+        // The position only, never the candidate (iOS NativeInputSession).
+        DiagnosticLog.count("select.${if (state.composing) "composition" else "suggestion"}.index.${minOf(index, 10)}")
+        call { NativeEngine.select(index) }
+    }
     fun chooseSyllable(syllable: String) {
         if (state.stale || syllable !in state.syllables) return
         if (panel == Panel.Candidates && syllable == state.syllable) return
@@ -813,9 +830,17 @@ class KeyboardController(private val service: InputMethodService) {
         if (language == value || value !in prefs.enabledLanguages) return
         if (editorField.password) return
         restoreFieldLanguage()
+        DiagnosticLog.record(DiagnosticLog.Event.LanguageSwitched, tags = mapOf("from" to language.diagnosticName,
+            "to" to value.diagnosticName, "engine" to NativeEngine.kind.tag))
         language = value; modeChanged()
     }
-    fun setChineseLayout(value: ChineseLayout) { if (layout != value) { layout = value; modeChanged() } }
+    fun setChineseLayout(value: ChineseLayout) {
+        if (layout == value) return
+        layout = value
+        DiagnosticLog.record(DiagnosticLog.Event.LayoutChanged, tags = mapOf("chineseLayout" to value.diagnosticName,
+            "shuangpin" to prefs.shuangpinScheme, "kana" to prefs.kanaLayout.toString(), "koreanTenKey" to prefs.koreanTenKey.toString()))
+        modeChanged()
+    }
     fun setKoreanTenKey(value: Boolean) { prefs.koreanTenKey = value; pushPreferences() }
     fun setKanaLayout(value: Boolean) { prefs.kanaLayout = value }
     fun setLiveConversion(value: Boolean) { prefs.liveConversion = value; pushPreferences() }
@@ -878,7 +903,10 @@ class KeyboardController(private val service: InputMethodService) {
         literal(form)
     }
 
-    fun selectExpanded(index: Int) { call { NativeEngine.call("selectExpanded", index, "") } }
+    fun selectExpanded(index: Int) {
+        DiagnosticLog.count("select.expanded.index.${minOf(index, 50) / 10 * 10}")
+        call { NativeEngine.call("selectExpanded", index, "") }
+    }
 
     /** 缩短 (-1), 延长 (+1), 整句 (0) in the expanded panel. */
     fun adjustRange(delta: Int) = command("adjustRange", delta)
@@ -1178,7 +1206,15 @@ class KeyboardController(private val service: InputMethodService) {
 
     private inline fun call(body: () -> String): Unit? {
         if (!ready) return null
+        if (!DiagnosticLog.active) { apply(body()); return Unit }
+        // Key to the edit applied (iOS typeToMarked), and to the frame that
+        // shows the candidates (inputToCandidateInteractive).
+        val started = System.nanoTime()
         apply(body())
+        DiagnosticLog.stage("typeToMarked", (System.nanoTime() - started) / 1e6)
+        if (state.candidates.isNotEmpty()) android.view.Choreographer.getInstance().postFrameCallback {
+            DiagnosticLog.stage("inputToCandidateInteractive", (System.nanoTime() - started) / 1e6)
+        }
         return Unit
     }
 

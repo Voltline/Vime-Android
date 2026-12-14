@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         prefs = KeyboardPrefs(this)
+        com.voltline.vime.diagnostics.DiagnosticLog.start(this, com.voltline.vime.diagnostics.DiagnosticLog.Process.App)
         UpdateJob.schedule(this)
         // Opened from the update notification: fetch it again so the card shows.
         if (savedInstanceState == null && intent?.getBooleanExtra(UpdateJob.EXTRA, false) == true)

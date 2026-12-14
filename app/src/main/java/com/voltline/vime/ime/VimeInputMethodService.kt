@@ -1,5 +1,7 @@
 package com.voltline.vime.ime
 
+import com.voltline.vime.diagnostics.DiagnosticLog
+import com.voltline.vime.engine.NativeEngine
 import android.inputmethodservice.InputMethodService
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -29,11 +31,15 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onCreate()
         savedState.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        // Before the controller opens the engine, so opening it is logged.
+        DiagnosticLog.start(this, DiagnosticLog.Process.Keyboard)
+        DiagnosticLog.record(DiagnosticLog.Event.ProcessStarted, DiagnosticLog.memory())
         controller = KeyboardController(this)
         controller.start()
     }
 
     override fun onCreateInputView(): View {
+        DiagnosticLog.record(DiagnosticLog.Event.ViewDidLoad, DiagnosticLog.memory())
         window.window?.decorView?.let {
             it.setViewTreeLifecycleOwner(this)
             it.setViewTreeSavedStateRegistryOwner(this)
@@ -53,11 +59,28 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        if (!restarting) {
+            DiagnosticLog.setVisible(true)
+            DiagnosticLog.record(DiagnosticLog.Event.ViewWillAppear, DiagnosticLog.memory(),
+                mapOf("engine" to NativeEngine.kind.tag, "language" to controller.language.diagnosticName))
+        }
         controller.startInput(restarting)
         if (!restarting && !controller.editorField.privateInput) controller.prefs.lastKeyboardUse = System.currentTimeMillis()
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        DiagnosticLog.record(DiagnosticLog.Event.ViewDidAppear)
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        DiagnosticLog.record(DiagnosticLog.Event.ViewDidDisappear, DiagnosticLog.memory())
+        DiagnosticLog.setVisible(false)
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
+        DiagnosticLog.record(DiagnosticLog.Event.ViewWillDisappear, DiagnosticLog.memory())
         controller.finishInput()
         // Also reached from super.onDestroy() while the keyboard is showing;
         // a destroyed lifecycle can't move back.
@@ -73,7 +96,7 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (::controller.isInitialized) controller.trimMemory()
+        if (::controller.isInitialized) controller.trimMemory(level)
     }
 
     override fun onDestroy() {
@@ -81,6 +104,7 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // finishes the input view first, which needs the controller and a live lifecycle.
         super.onDestroy()
         controller.stop()
+        DiagnosticLog.flush()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
     }
 }
