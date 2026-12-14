@@ -12,7 +12,9 @@
 # Vime-Engine's Native/tools/language_pack.py compiles every layout of
 # Chinese, Japanese, Korean and English from sources pinned to a commit and a
 # SHA-256 (Native/data/sources.json), plus the words Vime curates for the old
-# engines, so both engines know them. The first run needs --fetch and a
+# engines, so both engines know them, and ranks the words Vime's Rime build
+# downweights (salted hashes in Vime's Scripts/rime_*downweights.sha256) as
+# the old engine does. The first run needs --fetch and a
 # signed-in GitHub CLI; later runs work offline from the cache. The same
 # sources give the same file. Checkouts: $VIME (default ../Vime) and
 # $VIME_ENGINE (default ../Vime-Engine-ios, branch feat/native-engine).
@@ -41,6 +43,8 @@ echo "Compiling the language pack" >&2
 python3 -B "$native/tools/language_pack.py" "$work/all.vdict" --cache "$cache" --compiler "$work/vime-dictc" \
     --layouts zh nineKey shuangpin bopomofo cangjie quick wubi jyutping ja korean english \
     --zh-supplement "$vime/Scripts/rime_words.txt" --zh-glyphs "$vime/Scripts/ios_han_glyphs.txt" \
+    --zh-downweight-hashes "$vime/Scripts/rime_downweights.sha256" \
+    --zh-soft-downweight-hashes "$vime/Scripts/rime_soft_downweights.sha256" \
     --ja-supplement "$vime/Scripts/japanese_words.txt" --ja-supplement "$vime/Shared/Resources/SupplementalLexicon.json" \
     --ja-orthography "$vime/Shared/Resources/OrthographyPreferences.json" "$@"
 

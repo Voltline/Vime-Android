@@ -105,12 +105,12 @@ object NativeEngine {
         if (!DiagnosticLog.active) return body()
         val started = SystemClock.elapsedRealtimeNanos()
         val result = body()
-        DiagnosticLog.nativeCommand(name, (SystemClock.elapsedRealtimeNanos() - started) / 1e6, status(result))
+        DiagnosticLog.nativeCommand(name, (SystemClock.elapsedRealtimeNanos() - started) / 1e6, failure(result))
         return result
     }
 
     /** The host's non-zero `status`, read without parsing the whole frame. */
-    private fun status(frame: String): Int? {
+    fun failure(frame: String): Int? {
         val at = frame.indexOf("\"status\":")
         if (at < 0) return null
         var i = at + 9

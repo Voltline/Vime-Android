@@ -290,7 +290,14 @@ class KeyboardController(private val service: InputMethodService) {
     fun cheonjiinNext() = command("cheonjiinNext")
 
     fun type(text: String) {
-        if (editorField.password) commit(text) else call { NativeEngine.type(text) } ?: commit(text)
+        if (editorField.password) commit(text) else call {
+            val frame = NativeEngine.type(text)
+            // The native engine rejects a key its layout cannot take; the
+            // frame still carries the state. Insert the key as typed rather
+            // than drop it (the old engine never refused one).
+            if (NativeEngine.kind == NativeEngine.Kind.Native && NativeEngine.failure(frame) != null &&
+                text.codePointCount(0, text.length) == 1) NativeEngine.insertLiteral(text) else frame
+        } ?: commit(text)
     }
 
     fun literal(text: String) {
@@ -894,8 +901,20 @@ class KeyboardController(private val service: InputMethodService) {
         val convert = state.convertsNumbers && prefs.japaneseNumberForms && editorField.assists
         val numeric = state.preedit.isNotEmpty() && state.preedit.all { it in "0123456789０１２３４５６７８９.．" }
         if ((digits && (convert || (composing && !state.convertsNumbers))) ||
-            (composing && !numeric && value in state.compositionSymbols)) type(value) else literal(value)
+            (composing && !numeric && value in compositionSymbols)) type(value) else literal(value)
     }
+
+    /** Symbols that continue the composition rather than end it. The native
+     *  host reports only a number's decimal point, so add the marks the old
+     *  sessions took, as iOS NativeInputSession does: the pinyin separator,
+     *  and in Japanese the apostrophe of kan'i, hyphen, prolonged mark and @. */
+    private val compositionSymbols: Set<String> get() =
+        if (NativeEngine.kind != NativeEngine.Kind.Native) state.compositionSymbols
+        else state.compositionSymbols + when (state.language) {
+            "chinese" -> setOf("'")
+            "japanese" -> setOf("'", "-", "ー", "@")
+            else -> emptySet()
+        }
 
     fun chooseNumberForm(form: String) {
         if (!composing || form !in state.numberForms) return
