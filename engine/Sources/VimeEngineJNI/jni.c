@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <android/looper.h>
 #include "VimeEngineJNI.h"
+#include "VimeABI.h"
 
 // libdispatch's main queue, which Swift's main actor runs on. On Linux-like
 // systems nothing drains it unless a run loop asks: it signals this eventfd
@@ -47,6 +48,7 @@ static jstring take(JNIEnv *env, char *text) {
     return take(env, state); } while (0)
 
 JNIEXPORT jboolean JNICALL JNI(start)(JNIEnv *env, jclass cls, jstring data, jstring resources, jstring cache) {
+    if (vime_v1_version() != 1) return JNI_FALSE;
     static int watching = 0;
     if (!watching) {
         (*env)->GetJavaVM(env, &vm);

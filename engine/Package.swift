@@ -14,7 +14,7 @@ let package = Package(
     targets: [
         .target(name: "VimeEngine", dependencies: [.product(name: "VimeCore", package: "VimeEngine")],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "VimeEngineJNI", dependencies: ["VimeEngine"],
+        .target(name: "VimeEngineJNI", dependencies: ["VimeEngine", .product(name: "VimeABI", package: "VimeEngine")],
                 linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))]),
     ]
 )
