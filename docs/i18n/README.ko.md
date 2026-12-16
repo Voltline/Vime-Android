@@ -14,7 +14,7 @@
 
 설정에서 키보드와 모델 상태, 사전 항목 수를 확인하고 다음 단어 추천, 키 소리, 클립보드 읽기를 전환할 수 있습니다. 백업은 학습 및 개인정보 메뉴에 있습니다.
 
-Vime for Android는 기기에서 입력을 처리하는 중·일·영 키보드 [Vime](https://github.com/Voltline/Vime)의 안드로이드 클라이언트입니다. iOS 버전과 동일한 핵심 입력 엔진(`Shared/` Swift 코드: 정렬, 오타 교정, 학습, 다음 단어 추천)을 `libVimeEngine.so`로 크로스 컴파일해 JNI로 연결하며, 중국어 입력은 [librime](https://github.com/rime/librime), 일본어 가나-한자 변환은 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)를 사용합니다. 키보드 UI는 Jetpack Compose로 구현되었고 모든 변환·학습·추천은 기기 내부에서만 실행되며 네트워크 권한을 요청하지 않습니다.
+Vime for Android는 기기에서 입력을 처리하는 중·일·영 키보드 [Vime](https://github.com/Voltline/Vime)의 안드로이드 클라이언트입니다. iOS 버전과 동일한 핵심 입력 엔진(`VimeEngine` Swift 코드: 정렬, 오타 교정, 학습, 다음 단어 추천)을 `libVimeEngine.so`로 크로스 컴파일해 JNI로 연결하며, 중국어 입력은 [librime](https://github.com/rime/librime), 일본어 가나-한자 변환은 [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter)를 사용합니다. 키보드 UI는 Jetpack Compose로 구현되었고 모든 변환·학습·추천은 기기 내부에서만 실행되며 네트워크 권한을 요청하지 않습니다.
 
 ## 주요 기능
 
@@ -45,8 +45,9 @@ Vime for Android는 기기에서 입력을 처리하는 중·일·영 키보드 
 Android 9 이상(`arm64-v8a`), JDK 21, Android SDK(platform 37.1, NDK r30), Swift 6.4.3 및 Swift SDK for Android가 필요합니다.
 
 ```bash
-scripts/sync_vime_rime.sh
-scripts/sync_vime_shared.sh
+# VIME_ENGINE_PATH=/path/to/Vime-Engine
+# VIME_RESOURCES=/path/to/Resources
+python3 scripts/verify_engine.py
 scripts/build_engine.sh
 scripts/sync_assets.sh
 scripts/install.sh

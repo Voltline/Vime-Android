@@ -1,13 +1,11 @@
 #!/bin/bash
-# Copies the keyboard's resources into the app's assets, laid out like the iOS
-# keyboard bundle that Vime's code reads (Bundle.keyboardResources): Rime's
-# compiled data, azooKey's dictionary bundle and Vime's lexicons. Reads
-# Shared/Resources from the main Vime checkout, which also holds the locally
-# built, git-ignored lists (LearningExclusions.bin, PredictionBlocklist*.bin).
+# Package host resources separately from the portable engine source.
+# VIME_RESOURCES may point at an exported Shared/Resources directory.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 vime=${VIME:-$root/../Vime}
-res=$vime/Shared/Resources
+res=${VIME_RESOURCES:-$vime/Shared/Resources}
+[ -d "$res/RimeData.bundle" ] || { echo "Missing RimeData.bundle in $res" >&2; exit 1; }
 out=$root/app/src/main/assets/engine
 azookey=$(find "$root/engine/.build/checkouts" -path "*/Sources/KanaKanjiConverterModuleWithDefaultDictionary" -type d | head -1)
 [ -n "$azookey" ] || { echo "build the engine first (scripts/build_engine.sh)"; exit 1; }
@@ -66,5 +64,5 @@ if [ -d "$res/KeySounds" ]; then
     done
 fi
 # The app copies assets to internal storage once per data version.
-echo "$(git -C "$vime" rev-parse --short HEAD)-$(date +%s)" > "$out/VERSION"
+echo "$(cut -c1-12 "$root/engine/VimeEngine.sha256")-$(date +%s)" > "$out/VERSION"
 du -sh "$out"
