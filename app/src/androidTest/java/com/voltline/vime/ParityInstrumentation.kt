@@ -79,6 +79,33 @@ class ParityInstrumentation : Instrumentation() {
             }
             checkRanking()
             checkInput()
+            scenario("host ABI preserves supplementary characters and embedded zero") {
+                field(0)
+                ui {
+                    val literal = "茶🍵\u0000点心"
+                    val result = JSONObject(NativeEngine.insertLiteral(literal))
+                    check(result.getJSONArray("edits").getJSONObject(0).getString("insert") == literal)
+                }
+            }
+            scenario("host ABI edits before the Chinese preedit caret") {
+                field(0)
+                input("nihaoshijie")
+                waitFor { !c.state.stale && c.state.preedit.contains("hao") }
+                ui {
+                    val marked = c.state.preedit
+                    val offset = marked.indexOf("hao") + 3
+                    c.selectionChanged(offset, offset, 0, marked.length)
+                    check(c.state.caret == offset)
+                    c.backspace()
+                    c.type("i")
+                }
+                waitFor { !c.state.stale && c.state.candidates.any { it.text == "你还" } }
+                ui {
+                    check(c.state.preedit.filterNot { it.isWhitespace() } == "nihaishijie")
+                    c.clearComposition()
+                    check(!c.composing)
+                }
+            }
             checkFeatures()
             checkStores()
         } catch (e: Throwable) {

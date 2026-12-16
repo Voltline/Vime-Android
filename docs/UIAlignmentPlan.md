@@ -1,5 +1,9 @@
 # Android 与 iOS 对齐清单
 
+## 共享引擎 M3
+
+三个仓库统一使用 `shared-engine`。引擎提交由 `engine/VimeEngine.revision` 锁定。JNI 使用引擎包的 `VimeABI.h`，启动、同步命令和异步状态都由包内 HostABI 提供。Kotlin 保留 JSON 解析和输入框交互。回归增加组字中间编辑和 UTF-16 往返。
+
 ## 共享引擎 M2（2026-12-16）
 
 Android 基线为 `d6b8604`，iOS 基线为 `d9e740fd`，两端引用 `Vime-Engine` 的 `c641d45`。引擎保留 Rime 和 azooKey。客户端的 C 入口传递组字内光标和分步删除，具体处理随 Swift 包内的 EngineHost 一起编译。
