@@ -45,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -120,7 +122,7 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                 Box(Modifier.weight(1f)) {
                     val page = pages.lastOrNull()
                     if (page != null) PageScaffold(tr(page.title), colors,
-                        scroll = pageScroll.getOrPut(page) { ScrollState(0) }, backLabel = tr("返回"), onBack = ::goBack) {
+                        scroll = pageScroll.getOrPut(page) { ScrollState(0) }, backLabel = tr("返回"), iconOnly = page == Page.KeyLayout, onBack = ::goBack) {
                         when (page) {
                             Page.InputMethods -> InputMethodsPage(prefs, colors)
                             Page.Conversion -> ConversionPage(prefs, colors) { pages += Page.FuzzyPinyin }
@@ -166,13 +168,23 @@ private fun TabScaffold(title: String, colors: AppColors, scroll: ScrollState = 
 }
 
 @Composable
-private fun PageScaffold(title: String, colors: AppColors, scroll: ScrollState, backLabel: String = "返回", onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun PageScaffold(title: String, colors: AppColors, scroll: ScrollState, backLabel: String = "返回", iconOnly: Boolean = false, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(48.dp)) {
-            Row(Modifier.align(Alignment.CenterStart).clickable(onClick = onBack).padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(KeyIcon.ChevronLeft, colors.tint, 20.dp)
-                Text(backLabel, color = colors.tint, fontSize = 17.sp)
+        Box(Modifier.fillMaxWidth().height(if (iconOnly) 56.dp else 48.dp)) {
+            if (iconOnly) {
+                val circle = RoundedCornerShape(50)
+                Box(Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(44.dp)
+                    .clip(circle).background(colors.card.copy(alpha = .8f)).border(.5.dp, colors.divider, circle)
+                    .clickable(onClick = onBack).semantics { contentDescription = backLabel },
+                    contentAlignment = Alignment.Center) {
+                    Icon(KeyIcon.ChevronLeft, colors.text, 22.dp)
+                }
+            } else {
+                Row(Modifier.align(Alignment.CenterStart).clickable(onClick = onBack).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(KeyIcon.ChevronLeft, colors.tint, 20.dp)
+                    Text(backLabel, color = colors.tint, fontSize = 17.sp)
+                }
             }
             Text(title, color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
         }
