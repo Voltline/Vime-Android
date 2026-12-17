@@ -1,3 +1,6 @@
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import java.util.Properties
 
 plugins {
@@ -67,7 +70,50 @@ android {
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
+// Use the released archive unless a developer explicitly selects a source build.
+val engineAar = providers.gradleProperty("vimeEngineAar").getOrElse("locked").let { option ->
+    if (option == "source") return@let null
+    if (option != "locked") return@let rootProject.file(option)
+    val lock = JsonSlurper().parse(rootProject.file("engine/AndroidRelease.json")) as Map<*, *>
+    val revision = rootProject.file("engine/VimeEngine.revision").readText().trim()
+    require(lock["engine"] == revision) { "Restore AndroidRelease.json with the engine revision" }
+    val archive = rootProject.file("vendor/engine/VimeEngine-$revision.aar")
+    require(archive.isFile) { "Run python3 scripts/engine_release.py fetch first" }
+    val digest = MessageDigest.getInstance("SHA-256")
+    archive.inputStream().buffered().use { stream ->
+        val buffer = ByteArray(1024 * 1024)
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    require(digest.digest().joinToString("") { "%02x".format(it) } == lock["aar_sha256"]) {
+        "AAR checksum differs from AndroidRelease.json"
+    }
+    archive
+}
+if (engineAar != null) {
+    val expected = rootProject.file("engine/VimeEngine.sha256").readText().trim()
+    ZipFile(engineAar).use { zip ->
+        val marker = requireNotNull(zip.getEntry("META-INF/vime-engine.sha256")) { "Missing engine fingerprint" }
+        val actual = zip.getInputStream(marker).bufferedReader().use { it.readText().trim() }
+        require(actual == expected) { "Engine AAR does not match engine/VimeEngine.sha256" }
+    }
+    val hostDirectory = layout.buildDirectory.dir("generated/hostAssets")
+    val hostAssets = tasks.register<Sync>("syncHostAssets") {
+        from("src/main/assets") { exclude("engine/**") }
+        into(hostDirectory)
+    }
+    tasks.named("preBuild") { dependsOn(hostAssets) }
+    android.sourceSets.getByName("main") {
+        jniLibs.setSrcDirs(emptyList<String>())
+        assets.setSrcDirs(listOf(hostDirectory))
+    }
+}
+
 dependencies {
+    if (engineAar != null) implementation(files(engineAar))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     val bom = platform("androidx.compose:compose-bom:2026.12.00")

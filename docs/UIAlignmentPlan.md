@@ -1,5 +1,24 @@
 # Android 与 iOS 对齐清单
 
+## 共享引擎 M6
+
+开发主线默认使用锁定 AAR，源码模式显式选择 source。已发布版本和使用方式见 [README](../README.md)。
+
+## 共享引擎 M3
+
+三个仓库统一使用 `shared-engine`。引擎提交由 `engine/VimeEngine.revision` 锁定。JNI 使用引擎包的 `VimeABI.h`，启动、同步命令和异步状态都由包内 HostABI 提供。Kotlin 保留 JSON 解析和输入框交互。回归增加组字中间编辑和 UTF-16 往返。
+
+## 共享引擎 M2（2026-12-16）
+
+Android 基线为 `d6b8604`，iOS 基线为 `d9e740fd`，两端引用 `Vime-Engine` 的 `c641d45`。引擎保留 Rime 和 azooKey。客户端的 C 入口传递组字内光标和分步删除，具体处理随 Swift 包内的 EngineHost 一起编译。
+
+本地验证覆盖源码指纹 4 项、JVM 25 项、arm64 Android 36 模拟器 68 个场景。20 组既有 iOS 对照数据的首选、前五集合和顺序一致。Debug 和 Release 均通过构建与 ZIP 校验，打包的动态库与新编译的文件逐字节一致，包含两个 INT8 模型。lintDebug 有 22 个警告、3 个提示，零错误。构建仅用于验证。
+
+## 最初拆包记录（2026-12-12）
+
+本分支用 SwiftPM 引用共享包，删除旧源码同步脚本和构建补丁。安卓仍持有 JNI、C 入口、Compose 键盘和输入框连接。下文同步脚本及文件数量是历史记录，当前构建步骤见 [README](../README.md#开发)。设备回归需覆盖候选顺序、敏感输入框学习隔离、韩英混输、日期时区和词库导入。
+
+
 当前进度见[功能对照与验收记录](FunctionalParity.md)，包含合并词典分支后的实现、证据与剩余差异。下文保留第一轮历史记录。
 
 2026-12-12。基线为 Vime `a47e1fa` 和 Vime-Android `cbbd1e5`。按设置、键盘、宿主、Swift 桥和资源对照。只统计已合入基线的代码，其他工作区正在进行的词典和首页练习改动另行复核。表内的“已有”表示找到实现，不代表已经逐机验收。文末记录本分支改动。
@@ -100,3 +119,19 @@
 按 iOS 的状态卡、常用开关、六个设置入口和底部导航重新分组。设置页保留 Android 输入法选择器和界面语言。检查切换「下一词联想」后卡片与子页同步、首次开启剪贴板的确认，以及从「转换与联想 → 模糊音」返回时保持位置。词典计数包括中日两种语言。
 
 上轮的候选差异已定位到独立测试包的词典残留和中文模型是否预热。设备回归现在逐项核对前五个候选。对比条件、复现和范围见[两端候选顺序](FunctionalParity.md#两端候选顺序)。
+
+### M6 升级回归（2026-12-17）
+
+仅使用可丢弃的模拟器和 `com.voltline.vime.parity`。本轮以 `d6b8604` 的客户端工程配合 beta 4 发布 APK 中经校验的 JNI 和资源建立旧版测试包。测试包装载的是 beta 4 的引擎，使用测试签名和独立包名。正式签名升级需在发布验收中另测。
+
+1. 在新工程执行 `./gradlew -PparityDevice=true :app:assembleDebug :app:assembleDebugAndroidTest`，准备使用相同调试签名的旧版 parity APK。
+2. 先安装旧版 parity APK 和新版 androidTest APK。在旧进程内执行以下 seed 命令，检查输出含 PARITY PASSED。
+3. 用 adb install -r 覆盖安装新版 parity APK，保留数据。执行 verify 命令，确认中日文用户词典、中文学习记录和韩文开关均保留。
+4. 最后运行 `scripts/test_device_parity.sh`。常规回放会重置测试数据，必须放在升级验证之后。本轮 70 项通过，和 20 组 iOS 参考首选、前五顺序一致。
+
+```sh
+runner=com.voltline.vime.parity.test/com.voltline.vime.ParityInstrumentation
+adb shell am instrument -w -e migration seed "$runner"
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am instrument -w -e migration verify "$runner"
+```

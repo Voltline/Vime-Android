@@ -14,7 +14,7 @@
 
 設定画面にキーボードの状態、モデルの読み込み状況、辞書の件数を表示します。次の単語の予測、キー音、クリップボードの読み取りを切り替えられます。バックアップは学習とプライバシーから開けます。
 
-Vime for Android は、端末内で入力を処理する中・日・英キーボード [Vime](https://github.com/Voltline/Vime) の Android 版クライアントです。iOS 版と同一の入力エンジン（`Shared/` の Swift コード：変換・並び替え・誤入力補正・学習・予測）を `libVimeEngine.so` にクロスコンパイルし、JNI 経由で利用しています。中国語入力は [librime](https://github.com/rime/librime)、日本語のかな漢字変換は [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) を採用し、UI は Jetpack Compose で iOS 版の外観・ジェスチャーに合わせて実装されています。すべての処理は端末内で完結し、ネットワーク権限は一切要求しません。
+Vime for Android は、端末内で入力を処理する中・日・英キーボード [Vime](https://github.com/Voltline/Vime) の Android 版クライアントです。iOS 版と同一の入力エンジン（`VimeEngine` の Swift コード：変換・並び替え・誤入力補正・学習・予測）を `libVimeEngine.so` にクロスコンパイルし、JNI 経由で利用しています。中国語入力は [librime](https://github.com/rime/librime)、日本語のかな漢字変換は [azooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) を採用し、UI は Jetpack Compose で iOS 版の外観・ジェスチャーに合わせて実装されています。すべての処理は端末内で完結し、ネットワーク権限は一切要求しません。
 
 ## 主な機能
 
@@ -45,8 +45,10 @@ Vime for Android は、端末内で入力を処理する中・日・英キーボ
 Android 9 以上（`arm64-v8a`）、JDK 21、Android SDK（platform 37.1, NDK r30）、Swift 6.4.3、Swift SDK for Android が必要です。
 
 ```bash
-scripts/sync_vime_rime.sh
-scripts/sync_vime_shared.sh
+# VIME_ENGINE_PATH=/path/to/Vime-Engine
+# VIME_RESOURCES=/path/to/Resources
+python3 scripts/verify_engine.py
+export ORG_GRADLE_PROJECT_vimeEngineAar=source
 scripts/build_engine.sh
 scripts/sync_assets.sh
 scripts/install.sh
