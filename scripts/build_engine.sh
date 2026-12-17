@@ -16,7 +16,7 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 cd "$root/engine"
 swift build -j "${VIME_BUILD_JOBS:-6}" --disable-automatic-resolution -c release --product VimeEngine --swift-sdk swift-6.4.3-RELEASE_android \
     --triple aarch64-unknown-linux-android28 --static-swift-stdlib
-out=$root/app/src/main/jniLibs/arm64-v8a
+out=${VIME_AAR_STAGE:-$root/app/src/main}/jniLibs/arm64-v8a
 mkdir -p "$out"
 lib=.build/release/libVimeEngine.so
 "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip -o "$out/libVimeEngine.so" "$lib"

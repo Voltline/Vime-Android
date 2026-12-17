@@ -6,10 +6,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 vime=${VIME:-$root/../Vime}
 res=${VIME_RESOURCES:-$vime/Shared/Resources}
 [ -d "$res/RimeData.bundle" ] || { echo "Missing RimeData.bundle in $res" >&2; exit 1; }
-out=$root/app/src/main/assets/engine
+out=${VIME_AAR_STAGE:-$root/app/src/main}/assets/engine
 azookey=$(find "$root/engine/.build/checkouts" -path "*/Sources/KanaKanjiConverterModuleWithDefaultDictionary" -type d | head -1)
 [ -n "$azookey" ] || { echo "build the engine first (scripts/build_engine.sh)"; exit 1; }
-rm -rf "$out"; mkdir -p "$out"
+if [[ -z ${VIME_AAR_STAGE:-} ]]; then rm -rf "$out"; fi
+mkdir -p "$out"
 rsync -a "$res/RimeData.bundle/" "$out/RimeData.bundle/"
 bundle=$out/AzooKeyKanaKanjiConverter_KanaKanjiConverterModuleWithDefaultDictionary.bundle
 mkdir -p "$bundle"
@@ -22,7 +23,14 @@ for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv Chine
          PredictionBlocklistJapanese.bin KoreanLexicon.bin PredictionBlocklistKorean.bin EnglishGlideLexicon.txt \
          VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
          VimeLMManifestZhV2KVBatchV4-fp32kv.json VimeLMManifestJaKVBatchV4-fp32kv.json; do
-    if [ -f "$res/$f" ]; then cp "$res/$f" "$out/"; else echo "skipped (not in $res): $f"; fi
+    if [ -f "$res/$f" ]; then
+        cp "$res/$f" "$out/"
+    elif [[ -n ${VIME_AAR_STAGE:-} ]]; then
+        echo "Missing AAR resource: $f" >&2
+        exit 1
+    else
+        echo "skipped (not in $res): $f"
+    fi
 done
 
 # On-device VimeML language models (Chinese v2 + Japanese v6), converted to `.vimeml`
@@ -56,7 +64,7 @@ sync_vimeml_model "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc" "$vimeml_root/art
 # Key sound schemes (5 schemes x 3 variants) into res/raw with lowercase_underscore names.
 raw_out=$root/app/src/main/res/raw
 mkdir -p "$raw_out"
-if [ -d "$res/KeySounds" ]; then
+if [[ -z ${VIME_AAR_STAGE:-} && -d "$res/KeySounds" ]]; then
     for wav in "$res/KeySounds"/KeySound-*.wav; do
         [ -f "$wav" ] || continue
         base=$(basename "$wav" | tr '[:upper:]-' '[:lower:]_')

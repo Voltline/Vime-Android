@@ -145,3 +145,18 @@ keyPassword=...
 ## 许可与致谢
 
 Vime for Android 以 [GPL-3.0-or-later](LICENSE) 许可发布，与 Vime 相同。中文输入使用 [librime](https://github.com/rime/librime) 和 [OpenCC](https://github.com/BYVoid/OpenCC)，假名汉字转换使用 [AzooKeyKanaKanjiConverter](https://github.com/azooKey/AzooKeyKanaKanjiConverter)；它们及其数据保留各自的许可，详见 Vime 仓库的[第三方声明](https://github.com/Voltline/Vime/blob/main/Shared/Resources/ThirdPartyNotices.txt)。
+
+### 使用本地 AAR（M5 试验）
+
+拿到匹配当前版本的 arm64-v8a AAR 后，只需 Android 工程、JDK 和 Android 构建环境。先对照交付方提供的 SHA-256，再从仓库根目录执行：
+
+```sh
+aar=/absolute/path/to/VimeEngine.aar
+shasum -a 256 "$aar"
+./gradlew -PvimeEngineAar="$aar" :app:assembleDebug :app:testDebugUnitTest
+python3 scripts/verify_aar_apk.py "$aar" app/build/outputs/apk/debug/app-debug.apk
+```
+
+Gradle 检查引擎源码指纹，使用包内 JNI、C++ 运行库、词典和模型，保留客户端许可与隐私文件。源码指纹不覆盖客户端 JNI 和模型资源，整包完整性以文件 SHA-256 为准。去掉参数即可恢复源码联调。
+
+制包方按源码构建章节准备 Swift Android SDK、引擎源码、宿主资源及两份模型后运行 `python3 scripts/package_engine.py`。输出位于 `build/engine/`，脚本打印整包摘要。文件名中的提交只标识引擎，同一引擎重新打包可能使用不同资源。当前仅验证本地分发。

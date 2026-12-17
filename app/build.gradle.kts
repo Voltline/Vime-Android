@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 import java.util.Properties
 
 plugins {
@@ -67,7 +68,29 @@ android {
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
+// Optional binary distribution. Keep the source build usable in the same checkout.
+val engineAar = providers.gradleProperty("vimeEngineAar").orNull?.let { rootProject.file(it) }
+if (engineAar != null) {
+    val expected = rootProject.file("engine/VimeEngine.sha256").readText().trim()
+    ZipFile(engineAar).use { zip ->
+        val marker = requireNotNull(zip.getEntry("META-INF/vime-engine.sha256")) { "Missing engine fingerprint" }
+        val actual = zip.getInputStream(marker).bufferedReader().use { it.readText().trim() }
+        require(actual == expected) { "Engine AAR does not match engine/VimeEngine.sha256" }
+    }
+    val hostDirectory = layout.buildDirectory.dir("generated/hostAssets")
+    val hostAssets = tasks.register<Sync>("syncHostAssets") {
+        from("src/main/assets") { exclude("engine/**") }
+        into(hostDirectory)
+    }
+    tasks.named("preBuild") { dependsOn(hostAssets) }
+    android.sourceSets.getByName("main") {
+        jniLibs.setSrcDirs(emptyList<String>())
+        assets.setSrcDirs(listOf(hostDirectory))
+    }
+}
+
 dependencies {
+    if (engineAar != null) implementation(files(engineAar))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     val bom = platform("androidx.compose:compose-bom:2026.12.00")
