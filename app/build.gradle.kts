@@ -70,13 +70,14 @@ android {
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
-// Optional binary distribution. Keep the source build usable in the same checkout.
-val engineAar = providers.gradleProperty("vimeEngineAar").orNull?.let { option ->
+// Use the released archive unless a developer explicitly selects a source build.
+val engineAar = providers.gradleProperty("vimeEngineAar").getOrElse("locked").let { option ->
+    if (option == "source") return@let null
     if (option != "locked") return@let rootProject.file(option)
     val lock = JsonSlurper().parse(rootProject.file("engine/AndroidRelease.json")) as Map<*, *>
     val revision = rootProject.file("engine/VimeEngine.revision").readText().trim()
     require(lock["engine"] == revision) { "Restore AndroidRelease.json with the engine revision" }
-    val archive = rootProject.file("build/engine/VimeEngine-$revision.aar")
+    val archive = rootProject.file("vendor/engine/VimeEngine-$revision.aar")
     require(archive.isFile) { "Run python3 scripts/engine_release.py fetch first" }
     val digest = MessageDigest.getInstance("SHA-256")
     archive.inputStream().buffered().use { stream ->

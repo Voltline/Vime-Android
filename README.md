@@ -97,9 +97,19 @@ Vime for Android 是 [Vime](https://github.com/Voltline/Vime) 的安卓客户端
 
 ## 开发
 
-需要准备 JDK 21、Android SDK（platform 37.1、NDK r30），以及 Swift 6.4.3 和 Swift SDK for Android。
+默认使用[已发布的加密 AAR](#使用已发布的-android-引擎)。准备 JDK 21、Android SDK（platform 37.1）、Python 3、GitHub CLI 和授权密钥后执行以下命令。
 
 ```bash
+python3 scripts/engine_release.py fetch
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
+
+### 源码联调
+
+额外准备 NDK r30、Swift 6.4.3 和 Swift SDK for Android。在当前终端设置下列环境变量，或单次向 Gradle 传入 `-PvimeEngineAar=source`。
+
+```bash
+export ORG_GRADLE_PROJECT_vimeEngineAar=source
 python3 scripts/verify_engine.py
 scripts/build_engine.sh     # 构建 libVimeEngine.so，输出到 app/src/main/jniLibs
 scripts/sync_assets.sh      # Rime 数据、azooKey 词典、词表与 VimeML 模型 → App 资源
@@ -107,7 +117,7 @@ scripts/test_input_parity.sh # 键盘、输入框、选中框位置和备份规�
 scripts/install.sh          # 安装到正在运行的模拟器并选中 Vime
 ```
 
-默认从相邻的 `../Vime-Engine` 编译 Swift 包，使用 `engine/VimeEngine.revision` 对应提交。资源默认读取 `../Vime/Shared/Resources`，可通过 `VIME` 指定其他 iOS 工作树。单独检出引擎时，在执行上面命令前分别设置以下路径。
+源码模式默认从相邻的 `../Vime-Engine` 编译 Swift 包，使用 `engine/VimeEngine.revision` 对应提交。资源默认读取 `../Vime/Shared/Resources`，可通过 `VIME` 指定其他 iOS 工作树。单独检出引擎时，在执行上面命令前分别设置以下路径。
 
 ```bash
 export VIME_ENGINE_PATH=/absolute/path/to/Vime-Engine
@@ -155,7 +165,7 @@ python3 scripts/engine_release.py fetch
 ./gradlew -PvimeEngineAar=locked :app:assembleDebug :app:testDebugUnitTest
 ```
 
-`fetch` 从 Vime-Engine 的预发布下载密文，验证当前桥接代码、密文摘要、AES-256-GCM 认证标签、整包摘要、源码指纹和资源版本，通过后才替换本地 AAR。Gradle 的 `locked` 模式构建前再次验证整包摘要。清理根目录 build 后重新执行 fetch。临时本地包可使用 `-PvimeEngineAar=/absolute/path/to/file.aar`，该模式只核对引擎源码指纹。省略参数使用源码联调。
+`fetch` 从 Vime-Engine 的预发布下载密文，验证当前桥接代码、密文摘要、AES-256-GCM 认证标签、整包摘要、源码指纹和资源版本，通过后才替换本地 AAR。Gradle 的 `locked` 模式构建前再次验证整包摘要。已解密文件缓存在忽略的 `vendor/engine/`，清理 build 后仍可使用。临时本地包可使用 `-PvimeEngineAar=/absolute/path/to/file.aar`，该模式只核对引擎源码指纹。省略参数默认使用 locked。
 
 ### 制包与发布
 

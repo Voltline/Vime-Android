@@ -130,7 +130,9 @@ def transfer(action, tmp):
         run("gh", "release", "download", tag, "--repo", REPO, "--pattern", name, "--dir", tmp)
         out = tmp / name[:-4]
         unlock(tmp / name, out, lock)
-        print(out.replace(DIST / out.name))
+        cache = ROOT / "vendor/engine"
+        cache.mkdir(parents=True, exist_ok=True)
+        print(out.replace(cache / out.name))
 
 
 def main():

@@ -48,6 +48,7 @@ Requires Android 9+ (`arm64-v8a`), JDK 21, Android SDK (platform 37.1, NDK r30),
 # VIME_ENGINE_PATH=/path/to/Vime-Engine
 # VIME_RESOURCES=/path/to/Resources
 python3 scripts/verify_engine.py
+export ORG_GRADLE_PROJECT_vimeEngineAar=source
 scripts/build_engine.sh
 scripts/sync_assets.sh
 scripts/install.sh

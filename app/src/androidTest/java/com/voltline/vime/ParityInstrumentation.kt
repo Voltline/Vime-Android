@@ -40,9 +40,11 @@ class ParityInstrumentation : Instrumentation() {
     private var failures = 0
     private val text get() = editor.view.text.toString()
 
+    private var migration: String? = null
     private var replay = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        migration = arguments?.getString("migration")
         replay = arguments?.getString("m4") == "true"
         start()
     }
@@ -54,35 +56,7 @@ class ParityInstrumentation : Instrumentation() {
                 editor = Editor(targetContext)
                 c = KeyboardController(editor)
             }
-            scenario("reset disables history and clears pinned entries") {
-                ui {
-                    c.prefs.clipboardHistory = true
-                    c.clipboard.add("reset")
-                    check(c.clipboard.setPinned(c.clipboard.entries().first().id, true))
-                    c.prefs.resetToDefaults()
-                    check(!c.prefs.clipboardHistory && c.clipboard.entries().isEmpty())
-                }
-            }
-            ui {
-                c.prefs.koreanInputEnabled = true
-                c.start()
-            }
-            waitFor(90000) { c.ready }
-            // Dictionary round trips at the end of a previous run register 日本.
-            // An empty preference store alone does not remove that ranking signal.
-            scenario("isolated ranking stores and dashboard counts") {
-                learning("clear", "all")
-                ui {
-                    for (lang in listOf("zh", "ja")) {
-                        val empty = JSONObject().put("version", 1).put("entries", JSONArray())
-                        val request = JSONObject().put("lang", lang).put("op", "save").put("archive", empty.toString())
-                        check(JSONObject(NativeEngine.call("dictionary", 0, request.toString())).getBoolean("ok"))
-                    }
-                }
-                val summary = checkNotNull(readSettingsSummary())
-                check(summary.optInt("dictionary", -1) == 0 && summary.optInt("learned", -1) == 0) { summary.toString() }
-            }
-            if (replay) measureInput() else checkParity()
+            if (migration != null) checkUpgrade() else runScenarios()
         } catch (e: Throwable) {
             failures++
             output.appendLine(e.stackTraceToString())
@@ -92,6 +66,72 @@ class ParityInstrumentation : Instrumentation() {
         output.appendLine(if (failures == 0) "PARITY PASSED" else "PARITY FAILURES $failures")
         finish(if (failures == 0) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", output.toString()) })
+    }
+
+    // Run seed on the previous APK, then verify after adb install -r without resetting stores.
+    private fun checkUpgrade() {
+        check(migration == "seed" || migration == "verify")
+        val seed = migration == "seed"
+        ui {
+            if (seed) c.prefs.koreanInputEnabled = true
+            check(c.prefs.koreanInputEnabled)
+            c.start()
+        }
+        waitFor(90000) { c.ready }
+        if (seed) {
+            val payload = "你好\tni hao\t123\n".toByteArray()
+            learning("import", "zh") { put("data", Base64.encodeToString(payload, Base64.NO_WRAP)) }
+        }
+        check(learning("list", "zh").getJSONArray("entries").toString().contains("你好"))
+        ui {
+            for (lang in listOf("zh", "ja")) {
+                val request = JSONObject().put("lang", lang)
+                val expected = if (lang == "zh") "早安" else "朝食"
+                if (seed) {
+                    val item = JSONObject().put("id", UUID.randomUUID().toString().uppercase())
+                    if (lang == "zh") item.put("pinyin", "zao an").put("text", expected)
+                    else item.put("reading", "ちょうしょく").put("surface", expected).put("kind", "word")
+                    val data = JSONObject().put("version", 1).put("entries", JSONArray().put(item))
+                    request.put("op", "save").put("archive", data.toString())
+                    check(JSONObject(NativeEngine.call("dictionary", 0, request.toString())).getBoolean("ok"))
+                }
+                val result = NativeEngine.call("dictionary", 0, request.put("op", "list").toString())
+                check(JSONObject(result).getJSONArray("entries").toString().contains(expected))
+            }
+        }
+        output.appendLine("PASS migration $migration")
+    }
+
+    private fun runScenarios() {
+        scenario("reset disables history and clears pinned entries") {
+            ui {
+                c.prefs.clipboardHistory = true
+                c.clipboard.add("reset")
+                check(c.clipboard.setPinned(c.clipboard.entries().first().id, true))
+                c.prefs.resetToDefaults()
+                check(!c.prefs.clipboardHistory && c.clipboard.entries().isEmpty())
+            }
+        }
+        ui {
+            c.prefs.koreanInputEnabled = true
+            c.start()
+        }
+        waitFor(90000) { c.ready }
+        // Dictionary round trips at the end of a previous run register 日本.
+        // An empty preference store alone does not remove that ranking signal.
+        scenario("isolated ranking stores and dashboard counts") {
+            learning("clear", "all")
+            ui {
+                for (lang in listOf("zh", "ja")) {
+                    val empty = JSONObject().put("version", 1).put("entries", JSONArray())
+                    val request = JSONObject().put("lang", lang).put("op", "save").put("archive", empty.toString())
+                    check(JSONObject(NativeEngine.call("dictionary", 0, request.toString())).getBoolean("ok"))
+                }
+            }
+            val summary = checkNotNull(readSettingsSummary())
+            check(summary.optInt("dictionary", -1) == 0 && summary.optInt("learned", -1) == 0) { summary.toString() }
+        }
+        if (replay) measureInput() else checkParity()
     }
 
     private fun checkParity() {
