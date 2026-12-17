@@ -146,17 +146,22 @@ keyPassword=...
 
 Vime for Android 以 [GPL-3.0-or-later](LICENSE) 许可发布，与 Vime 相同。中文输入使用 [librime](https://github.com/rime/librime) 和 [OpenCC](https://github.com/BYVoid/OpenCC)，假名汉字转换使用 [AzooKeyKanaKanjiConverter](https://github.com/azooKey/AzooKeyKanaKanjiConverter)；它们及其数据保留各自的许可，详见 Vime 仓库的[第三方声明](https://github.com/Voltline/Vime/blob/main/Shared/Resources/ThirdPartyNotices.txt)。
 
-### 使用本地 AAR（M5 试验）
+## 使用已发布的 Android 引擎
 
-拿到匹配当前版本的 arm64-v8a AAR 后，只需 Android 工程、JDK 和 Android 构建环境。先对照交付方提供的 SHA-256，再从仓库根目录执行：
+准备 Android 工程、JDK 21、Android SDK、Python 3 和已登录的 GitHub CLI。授权开发者将独立密钥放在用户配置目录 `~/.config/vime/engine-android.key`（权限 0600），或通过 `VIME_AAR_KEY_FILE` 指定密钥文件路径。无需下载 Swift SDK 或另外检出 iOS 和引擎源码。
 
 ```sh
-aar=/absolute/path/to/VimeEngine.aar
-shasum -a 256 "$aar"
-./gradlew -PvimeEngineAar="$aar" :app:assembleDebug :app:testDebugUnitTest
-python3 scripts/verify_aar_apk.py "$aar" app/build/outputs/apk/debug/app-debug.apk
+python3 scripts/engine_release.py fetch
+./gradlew -PvimeEngineAar=locked :app:assembleDebug :app:testDebugUnitTest
 ```
 
-Gradle 检查引擎源码指纹，使用包内 JNI、C++ 运行库、词典和模型，保留客户端许可与隐私文件。源码指纹不覆盖客户端 JNI 和模型资源，整包完整性以文件 SHA-256 为准。去掉参数即可恢复源码联调。
+`fetch` 从 Vime-Engine 的预发布下载密文，验证当前桥接代码、密文摘要、AES-256-GCM 认证标签、整包摘要、源码指纹和资源版本，通过后才替换本地 AAR。Gradle 的 `locked` 模式构建前再次验证整包摘要。清理根目录 build 后重新执行 fetch。临时本地包可使用 `-PvimeEngineAar=/absolute/path/to/file.aar`，该模式只核对引擎源码指纹。省略参数使用源码联调。
 
-制包方按源码构建章节准备 Swift Android SDK、引擎源码、宿主资源及两份模型后运行 `python3 scripts/package_engine.py`。输出位于 `build/engine/`，脚本打印整包摘要。文件名中的提交只标识引擎，同一引擎重新打包可能使用不同资源。当前仅验证本地分发。
+### 制包与发布
+
+在有完整资源的构建机运行。密钥独立于应用签名和 iOS 资源密钥。首次初始化或轮换时由维护者执行 `python3 scripts/engine_release.py keygen`，妥善备份并通过私密渠道分发。轮换时用新文件名并保留旧密钥以支持回退。密钥和明文 AAR 都留在仓库外或忽略的构建目录中。加密用于控制开发包的获取，安装 APK 中的资源仍可提取。
+
+1. 按源码构建章节准备两份模型、资源、引擎与 Swift Android SDK。同步并提交 `engine/VimeEngine.revision`、`engine/VimeEngine.sha256` 和桥接修改，确认工作树干净。
+2. 执行 `python3 scripts/engine_release.py prepare`。自动制包、构建 Debug APK、运行单测、核对 APK 资源、加密并解密回验。检查 `engine/AndroidRelease.json`，用 locked 模式复测后提交该文件。不要在发布前重跑 prepare，每次生成的密文不同。
+3. 执行 `python3 scripts/engine_release.py publish`。脚本复验密文，在 Vime-Engine 对应提交创建带唯一标签的 GitHub 预发布，只上传 .aar.gcm 和版本清单。发布后在干净检出按上方步骤回验。日常提交不会触发发布。
+4. 回退时恢复上一版客户端提交及对应的三个版本文件和桥接代码，使用相应密钥重新 fetch 并构建。需要恢复当前版本时重复相同步骤。首次发布以前的版本沿用本地 AAR 或源码方式。
