@@ -40,7 +40,12 @@ class ParityInstrumentation : Instrumentation() {
     private var failures = 0
     private val text get() = editor.view.text.toString()
 
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    private var replay = false
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        replay = arguments?.getString("m4") == "true"
+        start()
+    }
 
     override fun onStart() {
         try {
@@ -77,37 +82,7 @@ class ParityInstrumentation : Instrumentation() {
                 val summary = checkNotNull(readSettingsSummary())
                 check(summary.optInt("dictionary", -1) == 0 && summary.optInt("learned", -1) == 0) { summary.toString() }
             }
-            checkRanking()
-            checkInput()
-            scenario("host ABI preserves supplementary characters and embedded zero") {
-                field(0)
-                ui {
-                    val literal = "茶🍵\u0000点心"
-                    val result = JSONObject(NativeEngine.insertLiteral(literal))
-                    check(result.getJSONArray("edits").getJSONObject(0).getString("insert") == literal)
-                }
-            }
-            scenario("host ABI edits before the Chinese preedit caret") {
-                field(0)
-                input("nihaoshijie")
-                waitFor { !c.state.stale && c.state.preedit.contains("hao") }
-                ui {
-                    val marked = c.state.preedit
-                    val offset = marked.indexOf("hao") + 3
-                    c.selectionChanged(offset, offset, 0, marked.length)
-                    check(c.state.caret == offset)
-                    c.backspace()
-                    c.type("i")
-                }
-                waitFor { !c.state.stale && c.state.candidates.any { it.text == "你还" } }
-                ui {
-                    check(c.state.preedit.filterNot { it.isWhitespace() } == "nihaishijie")
-                    c.clearComposition()
-                    check(!c.composing)
-                }
-            }
-            checkFeatures()
-            checkStores()
+            if (replay) measureInput() else checkParity()
         } catch (e: Throwable) {
             failures++
             output.appendLine(e.stackTraceToString())
@@ -117,6 +92,110 @@ class ParityInstrumentation : Instrumentation() {
         output.appendLine(if (failures == 0) "PARITY PASSED" else "PARITY FAILURES $failures")
         finish(if (failures == 0) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", output.toString()) })
+    }
+
+    private fun checkParity() {
+        checkRanking()
+        checkInput()
+        scenario("host ABI preserves supplementary characters and embedded zero") {
+            field(0)
+            ui {
+                val literal = "茶🍵\u0000点心"
+                val result = JSONObject(NativeEngine.insertLiteral(literal))
+                check(result.getJSONArray("edits").getJSONObject(0).getString("insert") == literal)
+            }
+        }
+        scenario("host ABI edits before the Chinese preedit caret") {
+            field(0)
+            input("nihaoshijie")
+            waitFor { !c.state.stale && c.state.preedit.contains("hao") }
+            ui {
+                val marked = c.state.preedit
+                val offset = marked.indexOf("hao") + 3
+                c.selectionChanged(offset, offset, 0, marked.length)
+                check(c.state.caret == offset)
+                c.backspace()
+                c.type("i")
+            }
+            waitFor { !c.state.stale && c.state.candidates.any { it.text == "你还" } }
+            ui {
+                check(c.state.preedit.filterNot { it.isWhitespace() } == "nihaishijie")
+                c.clearComposition()
+                check(!c.composing)
+            }
+        }
+        checkFeatures()
+        checkStores()
+    }
+
+    // -e m4 true on a clean .parity install. Measure the real controller,
+    // including JNI and editor work. The first non-stale observation is an
+    // upper bound, since asynchronous updates are sampled from the UI queue.
+    private fun measureInput() {
+        val traces = listOf(
+            Triple("short", 0, "nihao"),
+            Triple("long55", 0, "womenjintianxiawuqukafeitingtantanzhegexiangmudejinzhan"),
+            Triple("long60", 0, "zhegewentiwomenyijingtaolunlehenjiulekeshihaishimeiyoujieguo"),
+            Triple("nine", 1, "64426744543"), Triple("flypy", 2, "nihcuijp"),
+            Triple("romaji", 0, "kyouhaiitenkidesune"), Triple("kana", 0, "きょうはいいてんきですね")
+        )
+        fun stats(values: List<Long>): String {
+            val sorted = values.sorted()
+            return listOf(50, 95, 99, 100).joinToString(",") { sorted[(sorted.size * it - 1) / 100].toString() }
+        }
+        for (enabled in listOf(false, true)) {
+            ui {
+                c.prefs.shuangpinScheme = "flypy"
+                c.prefs.japaneseRanking = enabled
+                c.prefs.chineseLanguageModel = enabled
+                c.prefs.phraseSuggestions = true
+            }
+            for ((name, layout, keys) in traces) {
+                val ja = name == "romaji" || name == "kana"
+                field(if (ja) 1 else 0, layout)
+                if (enabled) {
+                    val end = System.nanoTime() + 30_000_000_000L
+                    while (!learning("summary", "all").getBoolean(if (ja) "ja" else "zh")) {
+                        check(System.nanoTime() < end) { "model unavailable for $name" }
+                        Thread.sleep(50)
+                    }
+                }
+                for (pass in 0..1) for (delete in listOf(false, true)) {
+                    val sync = mutableListOf<Long>()
+                    val ready = mutableListOf<Long>()
+                    var empty = 0
+                    for (key in keys) {
+                        var start = 0L
+                        var observed = 0L
+                        fun observe() {
+                            if (!c.state.stale) {
+                                observed = System.nanoTime()
+                                if (c.state.candidates.isEmpty()) empty++
+                            }
+                        }
+                        ui {
+                            if (!delete || c.composing) {
+                                start = System.nanoTime()
+                                if (delete) c.backspace() else c.type(key.toString())
+                                sync.add((System.nanoTime() - start) / 1000)
+                                observe()
+                            }
+                        }
+                        if (start == 0L) break
+                        while (observed == 0L) {
+                            check(System.nanoTime() - start < 5_000_000_000L) { "timeout in $name" }
+                            Thread.sleep(1)
+                            ui { observe() }
+                        }
+                        ready.add((observed - start) / 1000)
+                        if (enabled) Thread.sleep(((start + 40_000_000 - System.nanoTime()) / 1_000_000).coerceAtLeast(0L))
+                    }
+                    ui { check(c.composing != delete) { "composition in $name" } }
+                    check(sync.isNotEmpty())
+                    if (pass == 1) output.appendLine("M4 $name model=$enabled delete=$delete n=${sync.size} empty=$empty sync_us=${stats(sync)} observed_us=${stats(ready)}")
+                }
+            }
+        }
     }
 
     private fun ui(action: () -> Unit) {
