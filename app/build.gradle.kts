@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 import java.util.Properties
 
@@ -69,7 +71,27 @@ android {
 }
 
 // Optional binary distribution. Keep the source build usable in the same checkout.
-val engineAar = providers.gradleProperty("vimeEngineAar").orNull?.let { rootProject.file(it) }
+val engineAar = providers.gradleProperty("vimeEngineAar").orNull?.let { option ->
+    if (option != "locked") return@let rootProject.file(option)
+    val lock = JsonSlurper().parse(rootProject.file("engine/AndroidRelease.json")) as Map<*, *>
+    val revision = rootProject.file("engine/VimeEngine.revision").readText().trim()
+    require(lock["engine"] == revision) { "Restore AndroidRelease.json with the engine revision" }
+    val archive = rootProject.file("build/engine/VimeEngine-$revision.aar")
+    require(archive.isFile) { "Run python3 scripts/engine_release.py fetch first" }
+    val digest = MessageDigest.getInstance("SHA-256")
+    archive.inputStream().buffered().use { stream ->
+        val buffer = ByteArray(1024 * 1024)
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    require(digest.digest().joinToString("") { "%02x".format(it) } == lock["aar_sha256"]) {
+        "AAR checksum differs from AndroidRelease.json"
+    }
+    archive
+}
 if (engineAar != null) {
     val expected = rootProject.file("engine/VimeEngine.sha256").readText().trim()
     ZipFile(engineAar).use { zip ->
