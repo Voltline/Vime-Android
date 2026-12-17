@@ -65,6 +65,20 @@ private data class I18nEntry(val zhHant: String, val ja: String, val en: String,
 private fun t(zhHant: String, ja: String, en: String, ko: String) = I18nEntry(zhHant, ja, en, ko)
 
 private val i18nTable: Map<String, I18nEntry> = mapOf(
+    "添加符号键" to t("加入符號鍵", "記号キーを追加", "Add Symbol Key", "기호 키 추가"),
+    "表情键" to t("表情鍵", "絵文字キー", "Emoji Key", "이모티콘 키"),
+    "逗号键（上滑句号）" to t("逗號鍵（上滑句號）", "読点キー（上フリックで句点）", "Punctuation Key", "쉼표 키 (위로 밀어 마침표)"),
+    "语言切换键" to t("語言切換鍵", "言語切替キー", "Language Key", "언어 전환 키"),
+    "底行" to t("底列", "最下段", "Bottom Row", "하단 행"),
+    "不上滑" to t("停用上滑", "上フリックなし", "Swipe disabled", "위로 밀기 꺼짐"),
+    "此符号键已存在" to t("已有此符號鍵", "この記号キーは追加済みです", "This key is already in the bottom row.", "이미 추가된 기호 키입니다."),
+    "输入 1–4 个字符，加在空格左边。" to t("輸入 1–4 個字元，加在空白鍵左側。", "1〜4 文字をスペースキーの左に追加します。", "Enter 1–4 characters to add a key to the left of Space.", "1~4자를 입력하면 스페이스 키 왼쪽에 추가됩니다."),
+    "最多 4 个字符，留空则不上滑。" to t("最多 4 個字元，留空則停用上滑。", "最大4文字。空欄で上フリックを無効にします。", "Up to 4 characters. Leave blank to disable swiping up.", "최대 4자입니다. 비워 두면 위로 밀기가 꺼집니다."),
+    "拖动右侧手柄调整顺序。空格和语言切换键不能移除，最多添加 2 个符号键。" to t(
+        "拖曳右側把手調整順序。空白鍵和語言切換鍵無法移除，最多可加入 2 個符號鍵。",
+        "右のハンドルで並べ替えます。スペースキーと言語切替キーは削除できません。記号キーは2個まで追加できます。",
+        "Drag the handles to reorder. Space and Language are required. Add up to two symbol keys.",
+        "오른쪽 손잡이를 끌어 순서를 바꾸세요. 스페이스와 언어 전환 키는 제거할 수 없으며 기호 키는 최대 2개까지 추가할 수 있습니다."),
     "上滑符号" to t("上滑符號", "上フリック記号", "Swipe-up symbols", "위로 밀기 기호"),
     "下方" to t("下方", "下", "Below", "아래"),
     "不显示" to t("不顯示", "表示しない", "Hidden", "표시 안 함"),

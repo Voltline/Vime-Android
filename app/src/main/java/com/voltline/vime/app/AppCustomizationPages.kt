@@ -4,19 +4,14 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -119,124 +113,6 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
                         fonts = CustomFontStore.list(context)
                     }.padding(4.dp))
                 }
-            }
-        }
-    }
-}
-
-/** 4.8 Key swipe-up symbol customization page. */
-@Composable
-fun KeyLayoutPage(prefs: KeyboardPrefs, colors: AppColors) {
-    val letters = remember { "qwertyuiopasdfghjklzxcvbnm".map { it.toString() } }
-    var overrides by remember { mutableStateOf(prefs.customSwipeSymbols) }
-    var selectedKey by remember { mutableStateOf("q") }
-    val defaults = KeyboardLayout.swipeDefaults
-    var symbolInput by remember(selectedKey) { mutableStateOf(overrides[selectedKey] ?: defaults.getValue(selectedKey)) }
-
-    SectionTitle("上滑符号", colors)
-    Group(colors) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (row in listOf(letters.subList(0, 10), letters.subList(10, 19), letters.subList(19, 26))) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (letter in row) {
-                        val on = letter == selectedKey
-                        val custom = overrides[letter] ?: defaults[letter]
-                        Column(
-                            Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(8.dp))
-                                .background(if (on) colors.tint else colors.fill)
-                                .clickable { selectedKey = letter },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(letter.uppercase(), color = if (on) Color.White else colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            if (!custom.isNullOrEmpty()) {
-                                Text(custom, color = if (on) Color.White.copy(alpha = 0.85f) else colors.tint, fontSize = 10.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    SectionTitle(trFmt("键 %s 的上滑符号", selectedKey.uppercase()), colors)
-    Group(colors) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(
-                symbolInput,
-                { if (it.isEmpty() || KeyboardLayout.symbol(it)) symbolInput = it },
-                Modifier.weight(1f),
-                textStyle = TextStyle(color = colors.text, fontSize = 17.sp),
-                cursorBrush = SolidColor(colors.tint),
-                singleLine = true,
-            )
-            Text(tr("保存"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable {
-                    val next = overrides.toMutableMap()
-                    if (symbolInput == defaults[selectedKey]) next.remove(selectedKey) else next[selectedKey] = symbolInput.trim()
-                    overrides = next
-                    prefs.customSwipeSymbols = next
-                }.padding(horizontal = 8.dp, vertical = 4.dp))
-        }
-    }
-
-    Group(colors) {
-        SettingRow("恢复此键默认符号", colors, onClick = {
-            overrides = overrides - selectedKey
-            prefs.customSwipeSymbols = overrides
-            symbolInput = defaults.getValue(selectedKey)
-        })
-    }
-    Footnote("点按字母修改上滑输入的符号，留空则不上滑。", colors)
-    BottomRowEditor(prefs, colors)
-    var reset by remember { mutableStateOf(false) }
-    if (overrides.isNotEmpty() || prefs.bottomRow != KeyboardLayout.standard) {
-        Spacer(Modifier.height(12.dp))
-        Group(colors) { SettingRow("恢复默认", colors, onClick = { reset = true }) }
-    }
-    if (reset) ConfirmChange("恢复默认键位？", "恢复默认", { reset = false }) {
-        overrides = emptyMap()
-        prefs.customSwipeSymbols = emptyMap()
-        prefs.bottomRow = KeyboardLayout.standard
-        symbolInput = defaults.getValue(selectedKey)
-        reset = false
-    }
-}
-
-@Composable
-private fun BottomRowEditor(prefs: KeyboardPrefs, colors: AppColors) {
-    val row = prefs.bottomRow
-    var input by remember { mutableStateOf("") }
-    val names = mapOf("emoji" to "表情", "space" to "空格", "language" to "切换语言", "punctuation" to "标点")
-    SectionTitle("键盘底排", colors)
-    Group(colors) {
-        row.forEachIndexed { index, key ->
-            if (index > 0) RowDivider(colors)
-            SettingRow(names[key] ?: key.substringAfter(':'), colors) {
-                fun move(to: Int) {
-                    prefs.bottomRow = row.toMutableList().apply { add(to, removeAt(index)) }
-                }
-                if (index > 0) Text(tr("左移"), color = colors.tint, modifier = Modifier.clickable { move(index - 1) }.padding(8.dp))
-                if (index < row.lastIndex) Text(tr("右移"), color = colors.tint, modifier = Modifier.clickable { move(index + 1) }.padding(8.dp))
-                if (key !in KeyboardLayout.required) Text(tr("移除"), color = Color(0xFFFF3B30),
-                    modifier = Modifier.clickable { prefs.bottomRow = row - key }.padding(8.dp))
-            }
-        }
-        for (key in KeyboardLayout.standard - row.toSet()) {
-            SettingRow(names.getValue(key), colors, onClick = { prefs.bottomRow = row + key }) {
-                Text(tr("添加"), color = colors.tint)
-            }
-        }
-        if (row.count { it.startsWith("symbol:") } < 2) {
-            RowDivider(colors)
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicTextField(input, { if (it.isEmpty() || KeyboardLayout.symbol(it)) input = it },
-                    Modifier.weight(1f), textStyle = TextStyle(color = colors.text, fontSize = 17.sp),
-                    cursorBrush = SolidColor(colors.tint), singleLine = true)
-                val next = row + "symbol:$input"
-                val valid = KeyboardLayout.valid(next)
-                Text(tr("添加符号"), color = if (valid) colors.tint else colors.secondary,
-                    modifier = Modifier.clickable(enabled = valid) { prefs.bottomRow = next; input = "" }.padding(8.dp))
             }
         }
     }

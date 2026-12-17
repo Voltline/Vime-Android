@@ -21,6 +21,15 @@ internal object KeyboardLayout {
         row.count { it.startsWith("symbol:") } <= 2 &&
         row.all { it in standard || (it.startsWith("symbol:") && symbol(it.substringAfter(':'))) }
 
+    fun insert(row: List<String>, key: String): List<String>? {
+        val index = if (key == "emoji") 0 else row.indexOf("space")
+        if (index < 0) return null
+        return row.toMutableList().apply { add(index, key) }.takeIf(::valid)
+    }
+
+    fun move(row: List<String>, from: Int, to: Int): List<String> =
+        row.toMutableList().apply { add(to, removeAt(from)) }
+
     fun parse(array: JSONArray): List<String> =
         List(array.length()) { array.get(it) as String }.also { require(valid(it)) }
 
