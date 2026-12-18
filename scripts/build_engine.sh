@@ -14,8 +14,19 @@ export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
 export ANDROID_NDK="$ANDROID_NDK_HOME"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 cd "$root/engine"
-swift build -j "${VIME_BUILD_JOBS:-6}" --disable-automatic-resolution -c release --product VimeEngine --swift-sdk swift-6.4.3-RELEASE_android \
-    --triple aarch64-unknown-linux-android28 --static-swift-stdlib
+sdk=swift-6.4.3-RELEASE_android
+triple=aarch64-unknown-linux-android28
+# SwiftPM links libdispatch with the static runtime but does not expose
+# its C headers to CRime. Keep NDK headers ahead of Swift's headers.
+resources=$(swift sdk configure --show-configuration "$sdk" "$triple" |
+    sed -n 's/^swiftStaticResourcesPath: //p')
+[[ -f "$resources/dispatch/dispatch.h" ]] || {
+    echo "Missing libdispatch headers for $sdk ($triple)" >&2
+    exit 1
+}
+swift build -j "${VIME_BUILD_JOBS:-6}" --disable-automatic-resolution -c release --product VimeEngine --swift-sdk "$sdk" \
+    --triple "$triple" --static-swift-stdlib \
+    -Xcxx -idirafter -Xcxx "$resources" -Xcxx -DVIME_RIME_USE_DISPATCH=1
 out=${VIME_AAR_STAGE:-$root/app/src/main}/jniLibs/arm64-v8a
 mkdir -p "$out"
 lib=.build/release/libVimeEngine.so
