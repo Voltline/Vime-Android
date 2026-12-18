@@ -342,6 +342,37 @@ class ParityInstrumentation : Instrumentation() {
                 choose(word)
             }
         }
+        scenario("dense nine-key lookup after backspace and retyping") {
+            // The final keys exercise the four-lane system dictionary lookup.
+            val keys = "94686649663694675429426"
+            var modelEnabled = false
+            ui {
+                modelEnabled = c.prefs.chineseLanguageModel
+                c.prefs.chineseLanguageModel = false
+            }
+            try {
+                field(0, 1)
+                input(keys)
+                waitFor { !c.state.stale && c.state.candidates.isNotEmpty() }
+                var preedit = ""
+                var first = ""
+                ui {
+                    preedit = c.state.preedit
+                    first = c.state.candidates.first().text
+                    check(preedit.isNotEmpty())
+                    c.backspace()
+                }
+                waitFor { !c.state.stale && c.state.preedit != preedit }
+                input(keys.takeLast(1))
+                waitFor { !c.state.stale && c.state.preedit == preedit &&
+                    c.state.candidates.firstOrNull()?.text == first }
+            } finally {
+                ui {
+                    c.clearComposition()
+                    c.prefs.chineseLanguageModel = modelEnabled
+                }
+            }
+        }
         for ((scheme, _) in shuangpinSchemes) scenario("shuangpin $scheme") {
             ui { c.prefs.shuangpinScheme = scheme }
             field(0, 2)
