@@ -130,8 +130,9 @@ Android 基线为 `d6b8604`，iOS 基线为 `d9e740fd`，两端引用 `Vime-Engi
 4. 最后运行 `scripts/test_device_parity.sh`。常规回放会重置测试数据，必须放在升级验证之后。本轮 70 项通过，和 20 组 iOS 参考首选、前五顺序一致。
 
 ```sh
+serial=emulator-5556  # a disposable emulator, never a phone
 runner=com.voltline.vime.parity.test/com.voltline.vime.ParityInstrumentation
-adb shell am instrument -w -e migration seed "$runner"
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am instrument -w -e migration verify "$runner"
+adb -s "$serial" shell am instrument -w -e migration seed "$runner"
+adb -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "$serial" shell am instrument -w -e migration verify "$runner"
 ```

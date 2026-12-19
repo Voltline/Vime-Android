@@ -198,15 +198,23 @@ fun ClipboardPinsSection(colors: AppColors) {
         }
     }
     if (entries.isNotEmpty()) {
+        // Pinned entries are kept by hand; a second tap confirms, like reset.
+        var confirmClear by remember { mutableStateOf(false) }
         Spacer(Modifier.height(12.dp))
         Group(colors) {
-            SettingRow("清空全部剪贴板记录", colors, subtitle = "删除最近 24 小时记录与全部固定条目", onClick = {
-                ClipboardStore(context).use { store ->
-                    store.clearAll()
-                    entries = emptyList()
+            SettingRow(if (confirmClear) "再次点击确认清空全部剪贴板记录" else "清空全部剪贴板记录", colors,
+                subtitle = "删除最近 24 小时记录与全部固定条目", onClick = {
+                if (confirmClear) {
+                    ClipboardStore(context).use { store ->
+                        store.clearAll()
+                        entries = emptyList()
+                    }
+                    confirmClear = false
+                } else {
+                    confirmClear = true
                 }
             }) {
-                Text(tr("清空"), color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(tr(if (confirmClear) "确认清空" else "清空"), color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

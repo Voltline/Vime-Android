@@ -665,6 +665,8 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "导出失败，请检查存储权限" to t("匯出失敗，請檢查儲存權限", "書き出しに失敗しました。ストレージ権限を確認してください", "Export failed; please check storage permissions", "내보내기 실패: 저장소 권한을 확인하세요"),
     "已恢复设置，重新打开键盘生效" to t("已還原設定，重新開啟鍵盤生效", "設定を復元しました。次回キーボードを開くと反映されます", "Settings restored; reopen the keyboard to apply", "설정을 복원했습니다. 키보드를 다시 열면 적용됩니다"),
     "导入失败：文件格式不受支持" to t("匯入失敗：檔案格式不受支援", "読み込みに失敗しました：非対応のファイル形式です", "Import failed: unsupported file format", "가져오기 실패: 지원되지 않는 파일 형식입니다"),
+    "再次点击确认清空全部剪贴板记录" to t("再次點擊確認清除所有剪貼簿記錄", "もう一度タップしてクリップボード履歴をすべて消去", "Tap again to confirm clearing all clipboard history", "다시 탭하여 클립보드 기록 모두 지우기 확인"),
+    "确认清空" to t("確認清除", "消去を確定", "Confirm Clear", "지우기 확인"),
     "再次点击确认恢复默认设置" to t("再次點擊確認還原預設設定", "もう一度タップして初期設定に戻す", "Tap again to confirm resetting to defaults", "다시 탭하여 기본 설정 초기화 확인"),
     "重置键盘设置并清空剪贴板历史（含固定项），保留已学习的词库" to t("重設鍵盤設定並清空剪貼簿記錄（含固定項目），保留已學習的詞庫", "キーボード設定を初期化し、固定項目を含むクリップボード履歴を消去します。学習辞書は保持されます", "Resets keyboard settings and clears clipboard history, including pinned items. Keeps learned words.", "키보드 설정을 초기화하고 고정 항목을 포함한 클립보드 기록을 삭제합니다. 학습한 단어는 유지합니다."),
     "已恢复全部默认设置" to t("已還原全部預設設定", "すべての設定を初期状態に戻しました", "All settings reset to defaults", "모든 설정이 기본값으로 초기화되었습니다"),
