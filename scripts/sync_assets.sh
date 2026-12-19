@@ -7,8 +7,15 @@ vime=${VIME:-$root/../Vime}
 res=${VIME_RESOURCES:-$vime/Shared/Resources}
 [ -d "$res/RimeData.bundle" ] || { echo "Missing RimeData.bundle in $res" >&2; exit 1; }
 out=${VIME_AAR_STAGE:-$root/app/src/main}/assets/engine
-azookey=$(find "$root/engine/.build/checkouts" -path "*/Sources/KanaKanjiConverterModuleWithDefaultDictionary" -type d | head -1)
-[ -n "$azookey" ] || { echo "build the engine first (scripts/build_engine.sh)"; exit 1; }
+# azooKey's default dictionaries: vendored as git submodules in an engine
+# that carries azooKey's converter itself, else in the SwiftPM checkout.
+vendored=$root/engine/Dependencies/AzooKey/Sources/KanaKanjiConverterModuleWithDefaultDictionary
+if [ -d "$vendored/azooKey_dictionary_storage/Dictionary" ]; then
+    azookey=$vendored
+else
+    azookey=$(find "$root/engine/.build/checkouts" -path "*/Sources/KanaKanjiConverterModuleWithDefaultDictionary" -type d 2>/dev/null | head -1)
+fi
+[ -n "$azookey" ] || { echo "azooKey's dictionaries not found: run git submodule update --init --recursive in the engine checkout, or build the engine first (scripts/build_engine.sh)" >&2; exit 1; }
 if [[ -z ${VIME_AAR_STAGE:-} ]]; then rm -rf "$out"; fi
 mkdir -p "$out"
 rsync -a "$res/RimeData.bundle/" "$out/RimeData.bundle/"
