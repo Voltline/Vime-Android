@@ -6,6 +6,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 engine=${VIME_ENGINE_PATH:-$root/../Vime-Engine}
 VIME_ENGINE_PATH=$(cd "$engine" && pwd -P)
 export VIME_ENGINE_PATH
+. "$root/scripts/azookey_dictionaries.sh"
+prepare_azookey_dictionaries "$VIME_ENGINE_PATH"
 python3 "$root/scripts/verify_engine.py"
 . ~/.swiftly/env.sh
 export ANDROID_HOME=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
