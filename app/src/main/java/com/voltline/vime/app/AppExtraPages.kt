@@ -46,6 +46,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import android.content.Intent
+import android.text.format.Formatter
+import com.voltline.vime.backup.LocalBackups
 
 private data class PracticePrompt(val target: String, val hint: String)
 
@@ -288,6 +291,8 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
     }
     status?.let { Footnote(it, colors) }
 
+    AutomaticBackups(colors)
+
     SectionTitle("重置", colors)
     Group(colors) {
         SettingRow(
@@ -311,3 +316,65 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
     Footnote("备份不含学习记录、剪贴板、字体和皮肤。请妥善保管含用户词典的文件。", colors)
 }
 
+
+/** The daily local snapshots ([LocalBackups]): back up now, or restore one. */
+@Composable
+private fun AutomaticBackups(colors: AppColors) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var snapshots by remember { mutableStateOf(LocalBackups.list(context)) }
+    var confirm by remember { mutableStateOf<File?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val format = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
+
+    SectionTitle("自动备份", colors)
+    Group(colors) {
+        SettingRow("立即备份", colors, onClick = {
+            if (working) return@SettingRow
+            working = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { LocalBackups.snapshot(context) != null }
+                snapshots = LocalBackups.list(context)
+                working = false
+                note = if (ok) "已备份" else "备份失败"
+            }
+        }) {
+            Text(tr("备份"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        snapshots.forEach { snapshot ->
+            RowDivider(colors)
+            val armed = confirm == snapshot.file
+            val time = format.format(java.util.Date(snapshot.time))
+            SettingRow(
+                if (armed) trFmt("再次点击恢复到 %s", time) else time,
+                colors,
+                subtitle = Formatter.formatShortFileSize(context, snapshot.size) +
+                    (if (snapshot.beforeRestore) " · " + tr("恢复前自动保存") else ""),
+                onClick = {
+                    if (working) return@SettingRow
+                    if (!armed) { confirm = snapshot.file; return@SettingRow }
+                    working = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { LocalBackups.prepareRestore(context, snapshot.file) }
+                        if (ok) {
+                            // The swap happens before anything opens the files again.
+                            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                            launch?.component?.let { context.startActivity(Intent.makeRestartActivityTask(it)) }
+                            Runtime.getRuntime().exit(0)
+                        }
+                        working = false
+                        confirm = null
+                        snapshots = LocalBackups.list(context)
+                        note = "恢复失败，当前数据没有改动"
+                    }
+                },
+            ) {
+                Text(tr(if (armed) "确认恢复" else "恢复"), color = if (armed) Color(0xFFFF3B30) else colors.tint,
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    note?.let { Footnote(it, colors) }
+    Footnote(trFmt("每天在手机空闲时，把学习记录、用户词典、设置、皮肤和字体备份到本机，保留最近 %d 份。恢复前会先保存当前状态。卸载 Vime 或清除其数据时，这些备份会一起删除。", LocalBackups.KEEP), colors)
+}

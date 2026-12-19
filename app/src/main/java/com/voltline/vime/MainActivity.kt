@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.voltline.vime.app.SetupState
+import com.voltline.vime.backup.BackupJob
 import com.voltline.vime.app.VimeApp
 import com.voltline.vime.ime.KeyboardPrefs
 import com.voltline.vime.update.UpdateJob
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = KeyboardPrefs(this)
         UpdateJob.schedule(this)
+        BackupJob.schedule(this)
         // Opened from the update notification: fetch it again so the card shows.
         if (savedInstanceState == null && intent?.getBooleanExtra(UpdateJob.EXTRA, false) == true)
             UpdateManager.check(this, manual = true)

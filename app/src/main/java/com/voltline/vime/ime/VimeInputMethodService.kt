@@ -31,6 +31,8 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         controller = KeyboardController(this)
         controller.start()
+        // Keyboard-only users never open the app, so the keyboard schedules it too.
+        com.voltline.vime.backup.BackupJob.schedule(this)
     }
 
     override fun onCreateInputView(): View {
