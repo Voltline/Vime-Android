@@ -7,11 +7,13 @@ vime=${VIME:-$root/../Vime}
 res=${VIME_RESOURCES:-$vime/Shared/Resources}
 [ -d "$res/RimeData.bundle" ] || { echo "Missing RimeData.bundle in $res" >&2; exit 1; }
 out=${VIME_AAR_STAGE:-$root/app/src/main}/assets/engine
-# azooKey's default dictionaries: vendored as git submodules in an engine
-# that carries azooKey's converter itself, else in the SwiftPM checkout.
-vendored=$root/engine/Dependencies/AzooKey/Sources/KanaKanjiConverterModuleWithDefaultDictionary
-if [ -d "$vendored/azooKey_dictionary_storage/Dictionary" ]; then
-    azookey=$vendored
+# azooKey's default dictionaries: in the engine checkout when it vendors
+# azooKey's converter (same engine path as build_engine.sh), else in the
+# SwiftPM checkout of an engine that still depends on azooKey.
+. "$root/scripts/azookey_dictionaries.sh"
+prepare_azookey_dictionaries "${VIME_ENGINE_PATH:-$root/../Vime-Engine}"
+if [ -n "$azookey_vendored" ]; then
+    azookey=$azookey_vendored
 else
     azookey=$(find "$root/engine/.build/checkouts" -path "*/Sources/KanaKanjiConverterModuleWithDefaultDictionary" -type d 2>/dev/null | head -1)
 fi
