@@ -8,4 +8,5 @@
     <exclude domain="database" path="clipboard.db-wal" />
     <exclude domain="database" path="clipboard.db-shm" />
     <exclude domain="file" path="engine/" />
+    <exclude domain="file" path="backups/" />
 </full-backup-content>
