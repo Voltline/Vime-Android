@@ -36,3 +36,7 @@ Vime Android 的键盘以 iOS 源码为准对齐。下面是 Android **有意**�
   - V 标志本身不变。
 - Android 与 iOS 的界面差别：Android 的面板（文本编辑、剪贴板、快捷设置）有自己的标题栏，左边是 V，右边是返回按钮，所以打开面板时不显示工具栏按钮。iOS 会把当前面板对应的按钮显示为选中状态。
 - 备份：Android 已经把这两个键映射到 `.vimebackup`。iOS 把它们加入 `KeyboardPreferences.sharedKeys` 之后，Android 重新同步引擎，两端就能互相导入；在那之前，Android 导出的备份里不会带上这两项。
+
+## 候选备注的语言
+
+候选下方的引擎备注只显示简体中文原文，例如「用户词典」「个人记忆」「部分转换」「正确读音 ふんいき」。这些文字由引擎的 `String(localized:)` 生成，iOS 按 `Localizable.xcstrings` 翻译；Android 上它返回原文，App 的界面语言不影响它。iOS 新增的引擎备注（如误读纠正的「正确读音 %@」）在 Android 上同样不翻译。
