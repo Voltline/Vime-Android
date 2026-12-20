@@ -28,7 +28,7 @@ rsync -a "$azookey/azooKey_emoji_dictionary_storage/EmojiDictionary/" "$bundle/E
 python3 "$root/scripts/build_kana_index.py" "$bundle/Dictionary" "$out/KanaReading.bin"
 for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv ChineseEmojiHant.tsv \
          ChineseEmojiPinyin.tsv PinyinFalseFriends.tsv SupplementalLexicon.json OrthographyPreferences.json \
-         EmojiCatalog.json KatakanaEnglish.tsv LearningExclusions.bin PredictionBlocklist.bin \
+         EmojiCatalog.json KatakanaEnglish.tsv JapaneseMisreadings.tsv LearningExclusions.bin PredictionBlocklist.bin \
          PredictionBlocklistJapanese.bin KoreanLexicon.bin PredictionBlocklistKorean.bin EnglishGlideLexicon.txt \
          VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
          VimeLMManifestZhV2KVBatchV4-fp32kv.json VimeLMManifestJaKVBatchV4-fp32kv.json; do

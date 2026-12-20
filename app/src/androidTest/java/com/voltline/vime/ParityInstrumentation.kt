@@ -385,6 +385,18 @@ class ParityInstrumentation : Instrumentation() {
             choose("日本")
             ui { check(c.state.reconvert != null); c.reconvert(); check(c.composing) }
         }
+        scenario("Japanese misreading offers the intended word") {
+            field(1)
+            input("fuinki")
+            waitFor { !c.state.stale && c.state.candidates.any { it.text == "雰囲気" } }
+            ui {
+                val word = c.state.candidates.first { it.text == "雰囲気" }
+                check(word.note == "正确读音 ふんいき") { "note=${word.note}" }
+                // Never the lead or the first row: after min(5, count) engine candidates.
+                check(word.index in 1..5) { "index=${word.index}" }
+            }
+            choose("雰囲気")
+        }
         scenario("kana flick") {
             field(1)
             ui { c.kana(0, 1); check(c.composing && text == "い") }
