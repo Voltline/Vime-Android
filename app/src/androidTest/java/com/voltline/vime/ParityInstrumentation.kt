@@ -646,6 +646,16 @@ class ParityInstrumentation : Instrumentation() {
                 check(c.prefs.importBackupJson(settings) && c.prefs.appLanguage == "system")
             }
         }
+        scenario("iOS backup with learning sections over 8 MB imports settings") {
+            ui {
+                val settings = c.prefs.exportBackupJson()
+                // iOS adds these base64 sections; Android keeps its own learning and ignores them.
+                val padded = JSONObject(settings).put("chineseLearnedWords", "A".repeat(9 shl 20))
+                    .put("candidatePreferences", "e30=").put("koreanLearning", "e30=")
+                c.prefs.appLanguage = "ko"
+                check(c.prefs.importBackupJson(padded.toString()) && c.prefs.appLanguage == "system")
+            }
+        }
     }
 
     private fun learning(op: String, lang: String, configure: JSONObject.() -> Unit = {}): JSONObject {
