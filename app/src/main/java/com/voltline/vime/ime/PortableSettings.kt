@@ -7,7 +7,8 @@ import org.json.JSONObject
 /** The common .vimebackup format. The native layer owns plist and dictionary
  *  validation. Only the explicit mapping below may change Android preferences. */
 object PortableSettings {
-    const val LIMIT = 8 * 1024 * 1024
+    // Same cap as the engine's KeyboardSettingsBackup.maximumBytes: iOS backups now carry learning.
+    const val LIMIT = 32 * 1024 * 1024
     private val language = listOf("chinese", "japanese", "korean")
     private val layout = listOf("fullPinyin", "nineKey", "shuangpin", "bopomofo", "cangjie", "quick", "wubi", "jyutping")
     private val indexed = mapOf("language" to language, "layout" to layout, "oneHanded" to listOf("off", "left", "right"),
