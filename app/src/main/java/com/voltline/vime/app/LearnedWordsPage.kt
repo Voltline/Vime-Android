@@ -20,11 +20,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voltline.vime.engine.NativeEngine
+import com.voltline.vime.ime.KeyboardPrefs
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
-private data class LearnedWord(val text: String, val reading: String, val count: Int)
-private data class LearningResult(val rows: List<LearnedWord>, val added: Int?, val skipped: Int)
+internal data class LearnedWord(val text: String, val reading: String, val count: Int)
+internal data class LearningResult(val rows: List<LearnedWord>, val added: Int?, val skipped: Int)
 
 internal fun loadSettingsSummary(context: Context, done: (JSONObject?) -> Unit) =
     LearningStore.summary(context, done)
@@ -45,7 +46,7 @@ internal fun readSettingsSummary(): JSONObject? {
 
 // Only the store API may run away from the main actor. Serialize reads and writes,
 // including a reload after each edit, so a stale snapshot cannot undo a deletion.
-private object LearningStore {
+internal object LearningStore {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
@@ -57,6 +58,21 @@ private object LearningStore {
                 // snapshot. Retry briefly, then show unavailable counts as a dash.
                 val counts = readSettingsSummary()
                 main.post { done(counts) }
+            }
+        }
+    }
+
+    /** 个性化统计 (stats) or 清除兴趣方向 (clearInterest); null when it failed. */
+    fun personalization(context: Context, op: String, done: (JSONObject?) -> Unit) {
+        startLearningStore(context.applicationContext) { error ->
+            if (error != null) return@startLearningStore done(null)
+            worker.execute {
+                val reply = runCatching {
+                    JSONObject(NativeEngine.call("personalization", 0, JSONObject().put("op", op).toString()))
+                        .also { check(!it.has("error") && it.has(if (op == "stats") "counts" else "ok")) }
+                }.getOrNull()
+                if (op == "clearInterest" && reply != null) KeyboardPrefs(context.applicationContext).noteLearningCleared()
+                main.post { done(reply) }
             }
         }
     }
@@ -77,6 +93,7 @@ private object LearningStore {
                         request.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
                     }
                     val reply = call(request)
+                    if (op == "clear") KeyboardPrefs(app).noteLearningCleared()
                     if (op == "export") {
                         val bytes = Base64.decode(reply.getString("data"), Base64.DEFAULT)
                         requireNotNull(app.contentResolver.openOutputStream(requireNotNull(uri), "wt")).use { it.write(bytes) }

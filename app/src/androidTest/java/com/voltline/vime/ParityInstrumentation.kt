@@ -42,9 +42,11 @@ class ParityInstrumentation : Instrumentation() {
 
     private var migration: String? = null
     private var replay = false
+    private var restart: Int? = null
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         migration = arguments?.getString("migration")
+        restart = arguments?.getString("restart")?.toInt()
         replay = arguments?.getString("m4") == "true"
         start()
     }
@@ -56,7 +58,11 @@ class ParityInstrumentation : Instrumentation() {
                 editor = Editor(targetContext)
                 c = KeyboardController(editor)
             }
-            if (migration != null) checkUpgrade() else runScenarios()
+            when {
+                migration != null -> checkUpgrade()
+                restart != null -> checkRestart(checkNotNull(restart))
+                else -> runScenarios()
+            }
         } catch (e: Throwable) {
             failures++
             output.appendLine(e.stackTraceToString())
@@ -658,6 +664,100 @@ class ParityInstrumentation : Instrumentation() {
         }
     }
 
+    private fun personal(op: String) =
+        JSONObject(NativeEngine.call("personalization", 0, JSONObject().put("op", op).toString()))
+
+    // How many abbreviated rounds after some text looked for an interest. A slow
+    // device can miss the model's window, so try a few times.
+    private fun interestRounds(): Int {
+        fun triggered() = personal("stats").getJSONObject("counts").optInt("semanticTriggered")
+        val before = triggered()
+        repeat(8) {
+            field(0)
+            input("xuexi")
+            choose("学习")
+            input("yy")
+            waitFor { c.composing && !c.state.stale }
+            Thread.sleep(400)
+            field(0)
+            Thread.sleep(300)
+            if (triggered() > before) return triggered() - before
+        }
+        return 0
+    }
+
+    private fun learnInterests() {
+        for ((letters, word) in listOf("yinyue" to "音乐", "dianying" to "电影", "zuqiu" to "足球", "lanqiu" to "篮球",
+            "lvyou" to "旅游", "biancheng" to "编程", "kafei" to "咖啡", "youxi" to "游戏", "lishi" to "历史")) {
+            field(0)
+            input(letters)
+            choose(word)
+        }
+        field(0)
+    }
+
+    private fun learnedWords(lang: String) = learning("list", lang).getJSONArray("entries").toString()
+
+    // Run -e restart 1, 2, 3 and 4 in turn; every run is a new process.
+    private fun checkRestart(step: Int) {
+        ui { c.start() }
+        waitFor(90000) { c.ready }
+        when (step) {
+            1 -> {
+                learning("clear", "all")
+                check(personal("clearInterest").getBoolean("ok"))
+                ui {
+                    c.prefs.personalSpelling = true
+                    c.prefs.personalInterests = true
+                    c.prefs.noteLearningCleared()
+                }
+                learnInterests()
+                field(1)
+                input("nihon")
+                choose("日本")
+                field(1)
+                waitFor(10000) { learnedWords("ja").contains("日本") }
+                // Queued for azooKey, which next runs after the restart.
+                val entries = learning("list", "ja").getJSONArray("entries")
+                for (i in 0 until entries.length()) entries.getJSONObject(i).let {
+                    learning("forget", "ja") { put("text", it.getString("text")).put("reading", it.getString("reading")) }
+                }
+                Thread.sleep(500)
+            }
+            2 -> {
+                check(interestRounds() > 0) { "the interest was lost with the process" }
+                check(!learnedWords("ja").contains("日本"))
+                field(1)
+                input("nihon")
+                waitFor { !c.state.stale && c.state.candidates.isNotEmpty() }
+                field(0)
+                Thread.sleep(500)
+                check(learnedWords("zh").contains("学习"))
+                learning("clear", "zh")
+                Thread.sleep(500)
+            }
+            3 -> {
+                check(learnedWords("zh") == "[]") { "the clear was lost with the process" }
+                field(0)
+                input("yinyue")
+                choose("音乐")
+                field(0)
+                waitFor(10000) { learnedWords("zh").contains("音乐") }
+                check(!learnedWords("zh").contains("学习"))
+            }
+            else -> {
+                field(0)
+                input("n")
+                waitFor { !c.state.stale && c.state.candidates.isNotEmpty() }
+                field(0)
+                Thread.sleep(500)
+                check(learnedWords("zh").contains("音乐")) { "the clear ran again" }
+                ui { c.prefs.personalSpelling = false; c.prefs.personalInterests = false }
+            }
+        }
+        output.appendLine("PASS restart $step")
+    }
+
     private fun learning(op: String, lang: String, configure: JSONObject.() -> Unit = {}): JSONObject {
         val request = JSONObject().put("lang", lang).put("op", op).apply(configure)
         return JSONObject(NativeEngine.call("learned", 0, request.toString())).also { check(!it.has("error")) }
@@ -933,6 +1033,7 @@ class ParityInstrumentation : Instrumentation() {
                 check(KeyboardPrefs(targetContext).roundedKeyboardTop)
                 c.prefs.appLanguage = "ko"
                 c.prefs.toolbarItems = listOf("dismiss", "emoji", "edit")
+                c.prefs.personalCorrections = true
                 c.prefs.brandGearBadge = true
             }
             val archive = PortableSettings.export(c.prefs)
@@ -940,19 +1041,22 @@ class ParityInstrumentation : Instrumentation() {
             val shared = JSONObject(NativeEngine.call("settingsArchive", 1, archive)).getJSONObject("settings")
             check(shared.getJSONArray("vime.toolbarItems").toString() == """["emoji","edit","dismiss"]""")
             check(shared.getBoolean("vime.brandGearBadge"))
+            check(shared.getBoolean("vime.personalization.corrections") && !shared.optBoolean("vime.personalization.spelling"))
             val parsed = JSONObject(archive)
             check(parsed.has("japaneseDictionary") && parsed.has("chineseDictionary"))
             val plist = Base64.decode(parsed.getString("settings"), Base64.DEFAULT)
             check(plist.decodeToString().startsWith("bplist"))
             ui {
                 c.prefs.resetToDefaults()
-                check(!c.prefs.roundedKeyboardTop)
+                check(!c.prefs.roundedKeyboardTop && !c.prefs.personalCorrections)
                 check(!c.prefs.importBackupJson(parsed.put("chineseDictionary", "e30=").toString()))
                 check(c.prefs.appLanguage == "system")
                 check(c.prefs.importBackupJson(archive))
                 check(c.prefs.appLanguage == "ko" && !c.prefs.clipboardHistory)
                 check(c.prefs.roundedKeyboardTop)
                 c.prefs.roundedKeyboardTop = false
+                check(c.prefs.personalCorrections && !c.prefs.personalSpelling && !c.prefs.personalInterests)
+                c.prefs.personalCorrections = false
                 check(c.prefs.bottomRow.last() == "symbol:🙂")
                 check(c.prefs.customSwipeSymbols == mapOf("q" to "", "z" to "※"))
                 check(c.prefs.toolbarItems == listOf("emoji", "edit", "dismiss") && c.prefs.brandGearBadge)
@@ -997,6 +1101,73 @@ class ParityInstrumentation : Instrumentation() {
             } finally {
                 CustomSkinStore.delete(targetContext, skin.id)
                 PortableSkin.remove(targetContext, skin.id)
+            }
+        }
+        // On this thread, not the main one, as the 个性化 page calls it.
+        scenario("personalization totals, exposure and clearing interests") {
+            fun counts() = personal("stats").getJSONObject("counts")
+            // Swift writes the keys in any order.
+            fun totals() = counts().let { all -> all.keys().asSequence().associateWith { all.getInt(it) } }
+            // Not 你好: the dictionary scenarios save it, and a saved phrase is not counted.
+            fun type(options: Int = 0, settle: () -> Unit = { input("n"); waitFor { c.composing } }) {
+                field(0, options = options)
+                input("xuexi")
+                waitFor { !c.state.stale && c.state.candidates.any { it.text == "学习" } }
+                ui { c.select(c.state.candidates.first { it.text == "学习" }.index, c.state.candidates.take(5).map { it.index }) }
+                waitFor { text == "学习" && !c.composing }
+                // The next key, another field or closing the keyboard settles the entry.
+                settle()
+                field(0)
+            }
+            check(personal("nothing").has("error"))
+            ui { check(!c.prefs.personalSpelling && !c.prefs.personalCorrections && !c.prefs.personalInterests) }
+            try {
+                val start = counts()
+                val off = totals()
+                type()
+                Thread.sleep(500)
+                check(totals() == off) { "counted while off" }
+                ui { c.prefs.personalSpelling = true; c.prefs.personalCorrections = true; c.prefs.personalInterests = true }
+                type()
+                waitFor { counts().optInt("kept") == start.optInt("kept") + 1 }
+                counts().let { check(it.optInt("taps") == start.optInt("taps") + 1 && it.optInt("full") == start.optInt("full") + 1) { it.toString() } }
+                fun kept() = counts().optInt("kept") - start.optInt("kept")
+                type { field(0) }
+                waitFor { kept() == 2 }
+                type { ui { c.finishInput() }; waitFor { kept() == 3 } }
+                type { field(0, options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) }
+                waitFor { kept() == 4 }
+                val on = totals()
+                type(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+                Thread.sleep(500)
+                check(totals() == on) { "counted in a private field" }
+                fun words() = learning("list", "zh").getJSONArray("entries").let { all -> (0 until all.length()).map { all.getJSONObject(it).run { keys().asSequence().associateWith { key -> get(key).toString() } } }.toSet() }
+                val learned = words()
+                check(personal("clearInterest").getBoolean("ok"))
+                check(words() == learned && totals() == on)
+            } finally {
+                ui { c.prefs.personalSpelling = false; c.prefs.personalCorrections = false; c.prefs.personalInterests = false }
+                field(0)
+            }
+        }
+        scenario("interests form, clear and form again without a restart") {
+            try {
+                check(personal("clearInterest").getBoolean("ok"))
+                // The memory pressure scenario pauses the model for a while; ask for it back.
+                ui { c.prefs.personalInterests = true; c.prefs.noteLearningCleared(); c.prefs.requestModelRetry() }
+                field(0)
+                Thread.sleep(3000)
+                check(interestRounds() == 0) { "nominated with no evidence" }
+                learnInterests()
+                check(interestRounds() > 0) { "no interest after nine words" }
+                check(personal("clearInterest").getBoolean("ok"))
+                ui { c.prefs.noteLearningCleared() }
+                check(interestRounds() == 0) { "kept the cleared interest" }
+                learnInterests()
+                check(interestRounds() > 0) { "learned nothing after the clear" }
+            } finally {
+                ui { c.prefs.personalInterests = false }
+                field(0)
             }
         }
         scenario("learning reset") {

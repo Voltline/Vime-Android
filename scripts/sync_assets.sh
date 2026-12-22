@@ -30,7 +30,7 @@ for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv Chine
          ChineseEmojiPinyin.tsv PinyinFalseFriends.tsv SupplementalLexicon.json OrthographyPreferences.json \
          EmojiCatalog.json KatakanaEnglish.tsv JapaneseMisreadings.tsv LearningExclusions.bin PredictionBlocklist.bin \
          PredictionBlocklistJapanese.bin KoreanLexicon.bin PredictionBlocklistKorean.bin EnglishGlideLexicon.txt \
-         VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
+         VimeSemanticZh.bin VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
          VimeLMManifestZhV2KVBatchV4-fp32kv.json VimeLMManifestJaKVBatchV4-fp32kv.json; do
     if [ -f "$res/$f" ]; then
         cp "$res/$f" "$out/"

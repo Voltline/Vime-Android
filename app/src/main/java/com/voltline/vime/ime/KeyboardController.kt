@@ -408,7 +408,13 @@ class KeyboardController(private val service: InputMethodService) {
 
     /** The logo: quick settings, and back; from 文本编辑 it opens settings. */
     fun toggleSettings() = open(if (panel == Panel.Settings) Panel.Keyboard else Panel.Settings)
-    fun select(index: Int) { call { NativeEngine.select(index) } }
+    /** [visible]: the candidates fully in view, when the strip held still long
+     *  enough for the user to have read them (CandidateVisibility); else empty. */
+    fun select(index: Int, visible: List<Int> = emptyList()) {
+        call {
+            NativeEngine.select(index, if (visible.isEmpty()) "" else JSONObject().put("visible", org.json.JSONArray(visible)).toString())
+        }
+    }
     fun chooseSyllable(syllable: String) {
         if (state.stale || syllable !in state.syllables) return
         if (panel == Panel.Candidates && syllable == state.syllable) return
