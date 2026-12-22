@@ -45,7 +45,7 @@ Vime Android 的键盘以 iOS 源码为准对齐。下面是 Android **有意**�
 
 设置 → 转换与联想 → 个性化，三个开关默认都关闭，文案与 iOS 相同，下面几处不同：
 
-- 键名是 `vime.personalization.spelling`、`vime.personalization.corrections`、`vime.personalization.semantic`，iOS 是 `m8.active.*`。两端都不写进备份。
+- 键名是 `vime.personalization.spelling`、`vime.personalization.corrections`、`vime.personalization.semantic`，备份会带上它们，两端可以互相导入。
 - Android 没有「完全访问」，页脚去掉了这句。
 - 统计页没有下拉刷新，改为每次回到页面时重读，另有「刷新」一行。
-- 统计和清除走引擎的 `personalization` 命令，在 App 的后台线程上调用，所以引擎必须像 `learned` 那样在进入主线程分支之前处理它，否则进程会崩溃。
+- 统计和清除走引擎的 `personalization` 命令，在 App 的后台线程上调用，不需要键盘在运行。

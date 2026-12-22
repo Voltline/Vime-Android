@@ -25,7 +25,8 @@ object NativeEngine {
     @JvmStatic external fun space(): String
     @JvmStatic external fun enter(): String
     @JvmStatic external fun confirm(): String
-    @JvmStatic external fun select(index: Int): String
+    /** [exposure]: {"visible": [Int]}, or empty (Docs/Integration.md, 个性化选项). */
+    @JvmStatic external fun select(index: Int, exposure: String): String
     @JvmStatic external fun chooseSyllable(syllable: String): String
     @JvmStatic external fun kana(key: Int, flick: Int): String
     @JvmStatic external fun kanaModifier(): String

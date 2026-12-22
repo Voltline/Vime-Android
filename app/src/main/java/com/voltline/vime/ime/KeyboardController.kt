@@ -412,8 +412,7 @@ class KeyboardController(private val service: InputMethodService) {
      *  enough for the user to have read them (CandidateVisibility); else empty. */
     fun select(index: Int, visible: List<Int> = emptyList()) {
         call {
-            if (visible.isEmpty()) NativeEngine.select(index)
-            else NativeEngine.call("select", index, JSONObject().put("visible", org.json.JSONArray(visible)).toString())
+            NativeEngine.select(index, if (visible.isEmpty()) "" else JSONObject().put("visible", org.json.JSONArray(visible)).toString())
         }
     }
     fun chooseSyllable(syllable: String) {

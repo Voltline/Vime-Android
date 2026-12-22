@@ -33,7 +33,7 @@ class EngineProbeReceiver : BroadcastReceiver() {
                     "space" -> NativeEngine.space()
                     "enter" -> NativeEngine.enter()
                     "confirm" -> NativeEngine.confirm()
-                    "select" -> NativeEngine.select(number)
+                    "select" -> NativeEngine.select(number, "")
                     "chooseSyllable" -> NativeEngine.chooseSyllable(text)
                     "call" -> NativeEngine.call(text, number, call.optString(3))
                     else -> "unknown call"

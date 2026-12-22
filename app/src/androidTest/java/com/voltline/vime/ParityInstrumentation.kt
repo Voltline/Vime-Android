@@ -933,6 +933,7 @@ class ParityInstrumentation : Instrumentation() {
                 check(KeyboardPrefs(targetContext).roundedKeyboardTop)
                 c.prefs.appLanguage = "ko"
                 c.prefs.toolbarItems = listOf("dismiss", "emoji", "edit")
+                c.prefs.personalCorrections = true
                 c.prefs.brandGearBadge = true
             }
             val archive = PortableSettings.export(c.prefs)
@@ -940,19 +941,22 @@ class ParityInstrumentation : Instrumentation() {
             val shared = JSONObject(NativeEngine.call("settingsArchive", 1, archive)).getJSONObject("settings")
             check(shared.getJSONArray("vime.toolbarItems").toString() == """["emoji","edit","dismiss"]""")
             check(shared.getBoolean("vime.brandGearBadge"))
+            check(shared.getBoolean("vime.personalization.corrections") && !shared.optBoolean("vime.personalization.spelling"))
             val parsed = JSONObject(archive)
             check(parsed.has("japaneseDictionary") && parsed.has("chineseDictionary"))
             val plist = Base64.decode(parsed.getString("settings"), Base64.DEFAULT)
             check(plist.decodeToString().startsWith("bplist"))
             ui {
                 c.prefs.resetToDefaults()
-                check(!c.prefs.roundedKeyboardTop)
+                check(!c.prefs.roundedKeyboardTop && !c.prefs.personalCorrections)
                 check(!c.prefs.importBackupJson(parsed.put("chineseDictionary", "e30=").toString()))
                 check(c.prefs.appLanguage == "system")
                 check(c.prefs.importBackupJson(archive))
                 check(c.prefs.appLanguage == "ko" && !c.prefs.clipboardHistory)
                 check(c.prefs.roundedKeyboardTop)
                 c.prefs.roundedKeyboardTop = false
+                check(c.prefs.personalCorrections && !c.prefs.personalSpelling && !c.prefs.personalInterests)
+                c.prefs.personalCorrections = false
                 check(c.prefs.bottomRow.last() == "symbol:🙂")
                 check(c.prefs.customSwipeSymbols == mapOf("q" to "", "z" to "※"))
                 check(c.prefs.toolbarItems == listOf("emoji", "edit", "dismiss") && c.prefs.brandGearBadge)
@@ -997,6 +1001,49 @@ class ParityInstrumentation : Instrumentation() {
             } finally {
                 CustomSkinStore.delete(targetContext, skin.id)
                 PortableSkin.remove(targetContext, skin.id)
+            }
+        }
+        // On this thread, not the main one, as the 个性化 page calls it.
+        scenario("personalization totals, exposure and clearing interests") {
+            fun personal(op: String) = JSONObject(NativeEngine.call("personalization", 0, JSONObject().put("op", op).toString()))
+            fun counts() = personal("stats").getJSONObject("counts")
+            // Swift writes the keys in any order.
+            fun totals() = counts().let { all -> all.keys().asSequence().associateWith { all.getInt(it) } }
+            // Not 你好: the dictionary scenarios save it, and a saved phrase is not counted.
+            fun type(options: Int = 0) {
+                field(0, options = options)
+                input("xuexi")
+                waitFor { !c.state.stale && c.state.candidates.any { it.text == "学习" } }
+                ui { c.select(c.state.candidates.first { it.text == "学习" }.index, c.state.candidates.take(5).map { it.index }) }
+                waitFor { text == "学习" && !c.composing }
+                // The next key settles the entry before it.
+                input("n")
+                waitFor { c.composing }
+                field(0)
+            }
+            check(personal("nothing").has("error"))
+            ui { check(!c.prefs.personalSpelling && !c.prefs.personalCorrections && !c.prefs.personalInterests) }
+            try {
+                val start = counts()
+                val off = totals()
+                type()
+                Thread.sleep(500)
+                check(totals() == off) { "counted while off" }
+                ui { c.prefs.personalSpelling = true; c.prefs.personalCorrections = true; c.prefs.personalInterests = true }
+                type()
+                waitFor { counts().optInt("kept") == start.optInt("kept") + 1 }
+                counts().let { check(it.optInt("taps") == start.optInt("taps") + 1 && it.optInt("full") == start.optInt("full") + 1) { it.toString() } }
+                val on = totals()
+                type(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+                Thread.sleep(500)
+                check(totals() == on) { "counted in a private field" }
+                fun words() = learning("list", "zh").getJSONArray("entries").let { all -> (0 until all.length()).map { all.getJSONObject(it).run { keys().asSequence().associateWith { key -> get(key).toString() } } }.toSet() }
+                val learned = words()
+                check(personal("clearInterest").getBoolean("ok"))
+                check(words() == learned && totals() == on)
+            } finally {
+                ui { c.prefs.personalSpelling = false; c.prefs.personalCorrections = false; c.prefs.personalInterests = false }
+                field(0)
             }
         }
         scenario("learning reset") {

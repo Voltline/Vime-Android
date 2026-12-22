@@ -108,8 +108,8 @@ JNIEXPORT jstring JNICALL JNI(enter)(JNIEnv *env, jclass cls) {
 JNIEXPORT jstring JNICALL JNI(confirm)(JNIEnv *env, jclass cls) {
     return send_command(env, VIME1_CONFIRM, 0, 0, NULL, NULL);
 }
-JNIEXPORT jstring JNICALL JNI(select)(JNIEnv *env, jclass cls, jint index) {
-    return send_command(env, VIME1_SELECT, index, 0, NULL, NULL);
+JNIEXPORT jstring JNICALL JNI(select)(JNIEnv *env, jclass cls, jint index, jstring exposure) {
+    return send_command(env, VIME1_SELECT, index, 0, NULL, exposure);
 }
 JNIEXPORT jstring JNICALL JNI(chooseSyllable)(JNIEnv *env, jclass cls, jstring text) {
     return send_command(env, VIME1_SYLLABLE, 0, 0, NULL, text);
