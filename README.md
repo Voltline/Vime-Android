@@ -126,7 +126,7 @@ export VIME_RESOURCES=/absolute/path/to/Resources
 
 引擎包直接交给 SwiftPM 编译，不再复制 Swift 文件或构建时打补丁。包内已有安卓的学习策略、词表刷新、时区和 C++ 平台适配。引擎更新后，先审查上游改动，确认引擎工作树干净，在 Android 根目录执行 `git -C ../Vime-Engine rev-parse HEAD > engine/VimeEngine.revision` 记录新提交，再执行 `python3 scripts/verify_engine.py --update` 更新源码指纹，并复核 `engine/Package.resolved`。指纹覆盖包内构建输入，不包含测试、文档、宿主资源和外部依赖版本。单独的资源目录须包含预编译词库及本地生成的过滤表。
 
-`sync_assets.sh` 会在本地 `vendor/vimeml-models/` 缓存转换后的 `.vimeml` 权重；若缓存不存在且 `../VimeML-kvbatch4`（或 `VIMEML_ROOT` 指定的目录）存在源权重，会自动调用 `scripts/convert_vimeml.py` 转换中文 v2 与日文 v6 模型并打包进 App 资源。
+`sync_assets.sh` 按模型清单中的 `bundle_manifest_sha256` 选择权重，转换后的 `.vimeml` 按该指纹缓存在本地 `vendor/vimeml-models/`；若没有对应缓存且 `../VimeML-kvbatch4`（或 `VIMEML_ROOT` 指定的目录）存在指纹一致的源权重，会自动调用 `scripts/convert_vimeml.py` 转换中文 v2 与日文 v6 模型并打包进 App 资源。更换清单后不会沿用旧模型的权重。
 
 ### 签名构建
 
