@@ -75,7 +75,9 @@ class VimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (::controller.isInitialized) controller.trimMemory()
+        // UI_HIDDEN arrives whenever the keyboard closes. It is no memory warning, and
+        // treating it as one paused the language model for 15 s, then longer each time.
+        if (level != TRIM_MEMORY_UI_HIDDEN && ::controller.isInitialized) controller.trimMemory()
     }
 
     override fun onDestroy() {
