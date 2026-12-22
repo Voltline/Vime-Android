@@ -43,32 +43,55 @@ for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv Chine
 done
 
 # On-device VimeML language models (Chinese v2 + Japanese v6), converted to `.vimeml`
-# block-32 INT8 format and cached under vendor/vimeml-models/.
+# block-32 INT8 format. Each app manifest names its model by the SHA-256 of the
+# release's inference/manifest.json, so weights are found, checked and cached by
+# that hash (vendor/vimeml-models/<package>/<hash>/): a new manifest never ships
+# with an older model's weights.
 model_cache=$root/vendor/vimeml-models
 vimeml_root=${VIMEML_ROOT:-$root/../VimeML-kvbatch4}
 vimeml_py=${VIMEML_PYTHON:-$vimeml_root/.venv/bin/python}
-mkdir -p "$model_cache"
+
+sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+json_value() { python3 -c 'import json,sys
+v = json.load(open(sys.argv[1]))
+for k in sys.argv[2:]: v = v[k]
+print(v)' "$@"; }
 
 sync_vimeml_model() {
-    local pkg_name=$1
-    local src_dir=$2
-    local cached=$model_cache/$pkg_name/model.vimeml
+    local pkg_name=$1 manifest=$out/$2 want cached src_dir= m
+    if [ ! -f "$manifest" ]; then
+        echo "skipped VimeML model $pkg_name (no $2)"
+        return 0
+    fi
+    want=$(json_value "$manifest" bundle_manifest_sha256)
+    cached=$model_cache/$pkg_name/$want/model.vimeml
     if [ ! -f "$cached" ]; then
-        if [ -f "$src_dir/weights.pt" ] && [ -x "$vimeml_py" ]; then
-            echo "converting $pkg_name from $src_dir ..."
-            mkdir -p "$model_cache/$pkg_name"
-            "$vimeml_py" "$root/scripts/convert_vimeml.py" --input "$src_dir" --output "$cached"
-        else
-            echo "skipped VimeML model $pkg_name (no cached file and no source weights at $src_dir)"
+        for m in "$vimeml_root"/artifacts/releases/*/inference/manifest.json; do
+            if [ -f "$m" ] && [ "$(sha256 "$m")" = "$want" ]; then src_dir=$(dirname "$m"); break; fi
+        done
+        if [ -z "$src_dir" ] || [ ! -f "$src_dir/weights.pt" ] || [ ! -x "$vimeml_py" ]; then
+            if [[ -n ${VIME_AAR_STAGE:-} ]]; then
+                echo "Missing VimeML weights for $pkg_name ($want) under $vimeml_root" >&2
+                exit 1
+            fi
+            echo "skipped VimeML model $pkg_name (no cached file and no source weights for $want)"
             return 0
         fi
+        if [ "$(sha256 "$src_dir/weights.pt")" != "$(json_value "$src_dir/manifest.json" files weights.pt sha256)" ]; then
+            echo "Weights in $src_dir do not match their manifest" >&2
+            exit 1
+        fi
+        echo "converting $pkg_name from $src_dir ..."
+        mkdir -p "$(dirname "$cached")"
+        "$vimeml_py" "$root/scripts/convert_vimeml.py" --input "$src_dir" --output "$cached.part"
+        mv "$cached.part" "$cached"
     fi
     mkdir -p "$out/$pkg_name"
     cp "$cached" "$out/$pkg_name/model.vimeml"
 }
 
-sync_vimeml_model "TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc" "$vimeml_root/artifacts/releases/vimeml-zh-v2-20m-rs-p05/inference"
-sync_vimeml_model "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc" "$vimeml_root/artifacts/releases/vimeml-ja-v6-20m/inference"
+sync_vimeml_model "TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc" VimeLMManifestZhV2KVBatchV4-fp32kv.json
+sync_vimeml_model "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc" VimeLMManifestJaKVBatchV4-fp32kv.json
 
 # Key sound schemes (5 schemes x 3 variants) into res/raw with lowercase_underscore names.
 raw_out=$root/app/src/main/res/raw
