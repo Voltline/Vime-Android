@@ -73,6 +73,7 @@ enum class Tab(val title: String) { Typing("试打"), Customize("定制"), Setti
 enum class Page(val title: String) {
     InputMethods("输入法"), Conversion("转换与联想"), FuzzyPinyin("模糊音"), Feel("手感与布局"), Clipboard("剪贴板"),
     Fonts("字体"), UserDict("用户词典"), LearnedWords("学习记录"),
+    Personalization("个性化"), PersonalizationStats("个性化统计"),
     KeyLayout("键位"), Toolbar("工具栏"), NumberSymbols("符号与括号"), AppLanguage("界面语言"),
     Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), Diagnostics("问题诊断"), About("关于 Vime"), Licenses("开源许可"),
 }
@@ -125,8 +126,10 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                         scroll = pageScroll.getOrPut(page) { ScrollState(0) }, backLabel = tr("返回"), iconOnly = page == Page.KeyLayout, onBack = ::goBack) {
                         when (page) {
                             Page.InputMethods -> InputMethodsPage(prefs, colors)
-                            Page.Conversion -> ConversionPage(prefs, colors) { pages += Page.FuzzyPinyin }
+                            Page.Conversion -> ConversionPage(prefs, colors) { pages += it }
                             Page.FuzzyPinyin -> FuzzyPage(prefs, colors)
+                            Page.Personalization -> PersonalizationPage(prefs, colors) { pages += Page.PersonalizationStats }
+                            Page.PersonalizationStats -> PersonalizationStatsPage(colors)
                             Page.Feel -> FeelPage(prefs, colors)
                             Page.Clipboard -> ClipboardPage(prefs, colors)
                             Page.Fonts -> FontsPage(prefs, colors)
@@ -398,7 +401,7 @@ private fun FuzzyPage(prefs: KeyboardPrefs, colors: AppColors) {
 }
 
 @Composable
-private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors, fuzzy: () -> Unit) {
+private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors, open: (Page) -> Unit) {
     SectionTitle("所有语言", colors)
     Group(colors) {
         ToggleRow("下一词联想", colors, prefs.phraseSuggestions, "确认文字后建议接下来的词") { prefs.phraseSuggestions = it }
@@ -433,9 +436,12 @@ private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors, fuzzy: () ->
             if (!layout.shapeCode && layout != ChineseLayout.Jyutping) {
                 ToggleRow("智能排序", colors, prefs.chineseLanguageModel, "用本地模型调整候选顺序") { prefs.chineseLanguageModel = it; if (it) prefs.requestModelRetry() }
                 RowDivider(colors)
+                val personal = listOf(prefs.personalSpelling, prefs.personalCorrections, prefs.personalInterests).count { it }
+                LinkRow("个性化", colors, if (personal == 0) tr("关闭") else trFmt("%d 项", personal), "拼写、纠错和兴趣") { open(Page.Personalization) }
+                RowDivider(colors)
                 val count = listOf(prefs.fuzzyRetroflex, prefs.fuzzyNasal, prefs.fuzzyInitials).count { it }
                 LinkRow("模糊音", colors, if (count == 0) tr("关闭") else trFmt("%d 项", count),
-                    "平翘舌、前后鼻音、n/l 等", fuzzy)
+                    "平翘舌、前后鼻音、n/l 等") { open(Page.FuzzyPinyin) }
                 RowDivider(colors)
                 ToggleRow("纠错时显示正确拼音", colors, prefs.spellingHints, "在纠错候选上方标出改正后的拼音") { prefs.spellingHints = it }
                 RowDivider(colors)

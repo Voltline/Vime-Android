@@ -248,7 +248,7 @@ private fun ReconvertChip(c: KeyboardController, m: Metrics, colors: Palette, re
 @Composable
 private fun CandidateRow(
     c: KeyboardController, m: Metrics, colors: Palette, candidates: List<Candidate>, composing: Boolean,
-    trailing: KeyIcon, onPick: (Candidate) -> Unit = { c.select(it.index) }, forgettable: Boolean = true, onTrailing: () -> Unit,
+    trailing: KeyIcon, onPick: ((Candidate) -> Unit)? = null, forgettable: Boolean = true, onTrailing: () -> Unit,
 ) {
     val list = rememberLazyListState()
     // refreshCandidateStrip: at most 20 on the strip; a list that only
@@ -265,6 +265,7 @@ private fun CandidateRow(
     }
     // A stale list keeps its look, but a tap on it must not discard the newer letters.
     val current = !c.state.stale || !forgettable
+    val visibility = rememberCandidateVisibility(c, list, active = composing && onPick == null)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         RestoreOriginal(c, m, colors)
         LazyRow(Modifier.weight(1f).fillMaxHeight().padding(vertical = 3.dp), state = list, verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +280,10 @@ private fun CandidateRow(
                     CandidateCell(c, m, colors, candidate, highlighted = composing && index == 0, first = composing && index == 0,
                         minWidth = if (composing) 0.dp else m.h(56f), modifier = Modifier.fillMaxHeight(), enabled = current,
                         stillShown = { shown.getOrNull(index)?.text == it.text },
-                        onLongPress = { if (forgettable) c.promptForget(candidate.index, expanded = false, it) }) { onPick(candidate) }
+                        onLongPress = { if (forgettable) c.promptForget(candidate.index, expanded = false, it) }) {
+                        if (onPick != null) onPick(candidate)
+                        else c.select(candidate.index, visibility.seenWith(index).mapNotNull { shown.getOrNull(it)?.index })
+                    }
                 }
             }
         }

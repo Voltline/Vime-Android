@@ -181,6 +181,10 @@ class KeyboardPrefs(context: Context) {
     var fuzzyInitials by engine("vime.fuzzyInitials", false)
     var spellingHints by engine("vime.correctionSpellingHints", false)
     var radicalLookup by engine("vime.chineseRadicalLookup", true)
+    // 个性化: what Chinese input may learn beyond words, each off until turned on.
+    var personalSpelling by engine("vime.personalization.spelling", false)
+    var personalCorrections by engine("vime.personalization.corrections", false)
+    var personalInterests by engine("vime.personalization.semantic", false)
     var chinesePunctuation by engine("vime.chinesePunctuation", true)
     var traditionalChinese by engine("vime.traditionalChinese", false)
     /** 繁体样式 台湾: Taiwan forms and words (软件 as 軟體, OpenCC s2twp) for

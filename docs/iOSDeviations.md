@@ -40,3 +40,12 @@ Vime Android 的键盘以 iOS 源码为准对齐。下面是 Android **有意**�
 ## 候选备注的语言
 
 候选下方的引擎备注只显示简体中文原文，例如「用户词典」「个人记忆」「部分转换」「正确读音 ふんいき」。这些文字由引擎的 `String(localized:)` 生成，iOS 按 `Localizable.xcstrings` 翻译；Android 上它返回原文，App 的界面语言不影响它。iOS 新增的引擎备注（如误读纠正的「正确读音 %@」）在 Android 上同样不翻译。
+
+## 个性化
+
+设置 → 转换与联想 → 个性化，三个开关默认都关闭，文案与 iOS 相同，下面几处不同：
+
+- 键名是 `vime.personalization.spelling`、`vime.personalization.corrections`、`vime.personalization.semantic`，iOS 是 `m8.active.*`。两端都不写进备份。
+- Android 没有「完全访问」，页脚去掉了这句。
+- 统计页没有下拉刷新，改为每次回到页面时重读，另有「刷新」一行。
+- 统计和清除走引擎的 `personalization` 命令，在 App 的后台线程上调用，所以引擎必须像 `learned` 那样在进入主线程分支之前处理它，否则进程会崩溃。
