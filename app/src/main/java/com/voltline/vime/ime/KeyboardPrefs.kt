@@ -167,6 +167,12 @@ class KeyboardPrefs(context: Context) {
         store.edit().putString("neuralRetryID", java.util.UUID.randomUUID().toString()).apply()
     }
 
+    /** Learning or interests were cleared: a running keyboard reads its options
+     *  again when it next opens, since it learns nothing under the old clear. */
+    fun noteLearningCleared() {
+        store.edit().putString("learningRevision", java.util.UUID.randomUUID().toString()).apply()
+    }
+
     var japaneseRanking by bool("japaneseRanking", true)
     var undoConversion by engine("vime.undoConversionOnBackspace", false)
     var katakanaEnglish by engine("vime.katakanaEnglish", true)
@@ -362,6 +368,8 @@ class KeyboardPrefs(context: Context) {
         return JSONObject().put("bool", flags).put("string", strings)
             .put("region", java.util.Locale.getDefault().country)
             .put("retry", store.getString("neuralRetryID", ""))
+            // The engine ignores this; a new value makes the settings differ, so they are sent again.
+            .put("learningRevision", store.getString("learningRevision", ""))
             .put("zoneID", zone.id).put("offsetSeconds", zone.getOffset(System.currentTimeMillis()) / 1000)
             .toString()
     }

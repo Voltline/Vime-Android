@@ -1046,6 +1046,55 @@ class ParityInstrumentation : Instrumentation() {
                 field(0)
             }
         }
+        scenario("interests form, clear and form again without a restart") {
+            fun personal(op: String) = JSONObject(NativeEngine.call("personalization", 0, JSONObject().put("op", op).toString()))
+            fun triggered() = personal("stats").getJSONObject("counts").optInt("semanticTriggered")
+            // How many abbreviated rounds after some text looked for an interest. A slow
+            // device can miss the model's window, so try a few times.
+            fun abbreviated(): Int {
+                val before = triggered()
+                repeat(8) {
+                    field(0)
+                    input("xuexi")
+                    choose("学习")
+                    input("yy")
+                    waitFor { c.composing && !c.state.stale }
+                    Thread.sleep(400)
+                    field(0)
+                    Thread.sleep(300)
+                    if (triggered() > before) return triggered() - before
+                }
+                return 0
+            }
+            fun learn() {
+                for ((letters, word) in listOf("yinyue" to "音乐", "dianying" to "电影", "zuqiu" to "足球", "lanqiu" to "篮球",
+                    "lvyou" to "旅游", "biancheng" to "编程", "kafei" to "咖啡", "youxi" to "游戏", "lishi" to "历史")) {
+                    field(0)
+                    input(letters)
+                    choose(word)
+                    input("n")
+                    waitFor { c.composing }
+                }
+            }
+            try {
+                check(personal("clearInterest").getBoolean("ok"))
+                // The memory pressure scenario pauses the model for a while; ask for it back.
+                ui { c.prefs.personalInterests = true; c.prefs.noteLearningCleared(); c.prefs.requestModelRetry() }
+                field(0)
+                Thread.sleep(3000)
+                check(abbreviated() == 0) { "nominated with no evidence" }
+                learn()
+                check(abbreviated() > 0) { "no interest after nine words" }
+                check(personal("clearInterest").getBoolean("ok"))
+                ui { c.prefs.noteLearningCleared() }
+                check(abbreviated() == 0) { "kept the cleared interest" }
+                learn()
+                check(abbreviated() > 0) { "learned nothing after the clear" }
+            } finally {
+                ui { c.prefs.personalInterests = false }
+                field(0)
+            }
+        }
         scenario("learning reset") {
             learning("clear", "all")
             for (lang in listOf("zh", "ja", "ko")) check(learning("list", lang).getJSONArray("entries").length() == 0)
