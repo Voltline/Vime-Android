@@ -62,9 +62,9 @@ class PersonalizationTest {
     }
 
     @Test fun thePageIsTranslated() {
-        val source = listOf("app/src/main/java", "src/main/java").map { java.io.File(it, "com/voltline/vime/app/PersonalizationPage.kt") }.first { it.exists() }.readText()
-        val keys = Regex("\"([^\"\\n]*[\\u4e00-\\u9fff][^\"\\n]*)\"").findAll(source).map { it.groupValues[1] }.toSet() + "拼写、纠错和兴趣"
-        assertTrue(keys.size > 40)
+        val source = listOf("app/src/main/java", "src/main/java").map { java.io.File(it, "com/voltline/vime/app/PersonalizationStatsPage.kt") }.first { it.exists() }.readText()
+        val keys = Regex("\"([^\"\\n]*[\\u4e00-\\u9fff][^\"\\n]*)\"").findAll(source).map { it.groupValues[1] }.toSet()
+        assertTrue(keys.size > 30)
         for (key in keys) for (locale in listOf(AppLocale.Japanese, AppLocale.English, AppLocale.Korean))
             assertNotEquals("$key $locale", key, translate(key, locale))
     }

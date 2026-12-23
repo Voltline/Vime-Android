@@ -109,6 +109,12 @@ class InputParityTest {
     private fun decode(json: JSONObject) = decodeSettings(json, setOf("vime.koreanEnglish"),
         listOf("chinese", "hyphen", "slash"), listOf("colon", "chinese"))
 
+    @Test fun optionsThatAreGoneAreNotRestored() {
+        val old = JSONObject().put("format", "vime_android_settings_backup_v1").put("previews", false)
+            .put("prolongedKey", false).put("previewDwellMs", 300)
+        assertEquals(mapOf<String, Any>("previews" to false), decode(old))
+    }
+
     @Test fun layoutLimitsMatchTheKeyboard() {
         val json = JSONObject().put("format", "vime_android_settings_backup_v1")
             .put("keyboardHeightScale", 1.6).put("vime.keyCornerRadius", 17)

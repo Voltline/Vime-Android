@@ -277,13 +277,13 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
 
     SectionTitle("备份与恢复", colors)
     Group(colors) {
-        SettingRow("导出设置备份", colors, "导出键盘设置和中日用户词典", onClick = {
+        SettingRow("导出设置备份", colors, "导出键盘设置，以及中文和日语里你添加的词", onClick = {
             if (!busy) exportLauncher.launch("Vime.vimebackup")
         }) {
             Text(tr("导出"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         RowDivider(colors)
-        SettingRow("从备份恢复设置", colors, "读取 .vimebackup 或旧版 Android JSON，合并用户词典", onClick = {
+        SettingRow("从备份恢复设置", colors, "读取 .vimebackup 或旧版 Android JSON，合并你添加的词", onClick = {
             if (!busy) importLauncher.launch(arrayOf("*/*"))
         }) {
             Text(tr("导入"), color = colors.tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -313,7 +313,7 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
             Text(tr(if (confirmReset) "确认重置" else "重置"), color = Color(0xFFFF3B30), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
-    Footnote("备份不含学习记录、剪贴板、字体和皮肤。请妥善保管含用户词典的文件。", colors)
+    Footnote("备份不含导入的和学到的词、剪贴板、字体和皮肤。文件里有你添加的词，请妥善保管。", colors)
 }
 
 
@@ -376,5 +376,5 @@ private fun AutomaticBackups(colors: AppColors) {
         }
     }
     note?.let { Footnote(it, colors) }
-    Footnote(trFmt("每天在手机空闲时，把学习记录、用户词典、设置、皮肤和字体备份到本机，保留最近 %d 份。恢复前会先保存当前状态。卸载 Vime 或清除其数据时，这些备份会一起删除。", LocalBackups.KEEP), colors)
+    Footnote(trFmt("每天在手机空闲时，把词库、设置、皮肤和字体备份到本机，保留最近 %d 份。恢复前会先保存当前状态。卸载 Vime 或清除其数据时，这些备份会一起删除。", LocalBackups.KEEP), colors)
 }

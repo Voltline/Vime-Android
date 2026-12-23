@@ -852,13 +852,12 @@ class ParityInstrumentation : Instrumentation() {
             }
         }
         scenario("custom Japanese marks, prolonged key") {
-            ui { c.prefs.japanesePunctuation = "，．"; c.prefs.prolongedKey = false }
+            ui { c.prefs.japanesePunctuation = "，．" }
             field(1)
             ui {
-                check(qwertyPlane(c).none { it.spec.label == "ー" })
+                check(qwertyPlane(c).any { it.spec.label == "ー" })
                 qwertyPlane(c).first { it.spec.label == "，" }.spec.onSwipeUp?.invoke()
                 check(text == "．")
-                c.prefs.prolongedKey = true
                 c.prefs.japanesePunctuation = "、。"
             }
         }
@@ -966,26 +965,64 @@ class ParityInstrumentation : Instrumentation() {
                 check(editor.view.selectionStart == 16)
             }
         }
-        scenario("Japanese live conversion and backspace undo") {
-            ui { c.prefs.liveConversion = true; c.prefs.undoConversion = true }
+        scenario("Japanese live conversion, and backspace leaves a conversion alone") {
+            ui { c.prefs.liveConversion = true }
             field(1)
             input("nihon")
             // Both 日本 and 2本 can lead にほん. Live conversion must display
-            // the current lead, and explicitly choosing 日本 must be undoable.
+            // the current lead. Backspace after choosing 日本 only deletes.
             waitFor { c.composing && !c.state.stale && text != "にほん" &&
                 text == c.state.candidates.firstOrNull()?.text && c.state.candidates.any { it.text == "日本" } }
             choose("日本")
             ui { c.backspace() }
-            waitFor { c.composing }
-            ui { c.prefs.liveConversion = false; c.prefs.undoConversion = false }
+            waitFor { text == "日" }
+            ui { check(!c.composing); c.prefs.liveConversion = false }
         }
-        scenario("independent key and candidate fonts") {
+        scenario("one font for keys and candidates, and an earlier pair") {
             ui {
                 c.prefs.customFontFile = "system:serif"
                 c.prefs.candidateFontFile = "system:mono"
                 c.prefs.reload()
                 check(CustomFontStore.loadFontFamily(targetContext, c.prefs.customFontFile) == androidx.compose.ui.text.font.FontFamily.Serif)
                 check(CustomFontStore.loadFontFamily(targetContext, c.prefs.candidateFontFile) == androidx.compose.ui.text.font.FontFamily.Monospace)
+                check(c.prefs.font == "system:serif")
+                c.prefs.customFontFile = ""
+                check(c.prefs.font == "system:mono")
+                c.prefs.font = ""
+                check(c.prefs.customFontFile.isEmpty() && c.prefs.candidateFontFile.isEmpty())
+            }
+        }
+        scenario("options that are gone keep their fixed values") {
+            val store = targetContext.getSharedPreferences("keyboard", android.content.Context.MODE_PRIVATE)
+            val old = mapOf("vime.undoConversionOnBackspace" to true, "vime.correctionSpellingHints" to true,
+                "vime.japaneseFullWidthSymbols" to false, "vime.chinesePunctuation" to false)
+            ui {
+                store.edit().apply { old.forEach { (key, value) -> putBoolean(key, value) } }.commit()
+                try {
+                    c.prefs.reload()
+                    val flags = JSONObject(c.prefs.engineJSON()).getJSONObject("bool")
+                    for ((key, value) in old) check(flags.getBoolean(key) == !value) { key }
+                } finally {
+                    store.edit().apply { old.keys.forEach { remove(it) } }.commit()
+                }
+            }
+        }
+        scenario("smart ranking and personalization are one switch each") {
+            ui {
+                val layout = c.prefs.layout
+                c.prefs.japaneseRanking = false
+                check(c.prefs.smartRanking)
+                c.prefs.layout = 4 // 仓颉 has no model.
+                check(!c.prefs.smartRanking)
+                c.prefs.layout = layout
+                c.prefs.smartRanking = false
+                check(!c.prefs.japaneseRanking && !c.prefs.chineseLanguageModel)
+                c.prefs.smartRanking = true
+                check(c.prefs.japaneseRanking && c.prefs.chineseLanguageModel)
+                c.prefs.personalCorrections = true
+                check(c.prefs.personalization)
+                c.prefs.personalization = false
+                check(!c.prefs.personalSpelling && !c.prefs.personalCorrections && !c.prefs.personalInterests)
             }
         }
         scenario("resource release and reopen") {
@@ -1007,6 +1044,40 @@ class ParityInstrumentation : Instrumentation() {
             check(bytes.decodeToString().contains("你好"))
             learning("forget", "zh") { put("text", "你好"); put("reading", "ni hao") }
             check(!learning("list", "zh").getJSONArray("entries").toString().contains("你好"))
+        }
+        scenario("imported words turn learned once chosen, and each kind clears alone") {
+            fun words() = learning("list", "zh").getJSONArray("entries").let { all ->
+                (0 until all.length()).associate { all.getJSONObject(it).run { getString("text") to getBoolean("learned") } }
+            }
+            fun import(text: String) = learning("import", "zh") { put("data", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP)) }
+            // Rime takes imports in when the keyboard opens, unless a key is already waiting.
+            fun open() {
+                field(0)
+                val waiting = targetContext.filesDir.walkTopDown().first { it.name == "RimePending" }
+                waitFor(10000) { waiting.list().isNullOrEmpty() }
+            }
+            field(0)
+            // Neither is in the dictionary, so only the import offers them.
+            check(import("晴窗雾\tqing chuang wu\t1\n霁月岚\tji yue lan\t1\n").run { getInt("added") == 2 && getString("name").isEmpty() })
+            check(words().let { it["晴窗雾"] == false && it["霁月岚"] == false }) { words().toString() }
+            val before = learning("summary", "all")
+            open()
+            input("qingchuangwu")
+            choose("晴窗雾")
+            field(0)
+            waitFor(10000) { words()["晴窗雾"] == true }
+            val after = learning("summary", "all")
+            check(after.getInt("imported") == before.getInt("imported") - 1 && after.getInt("learned") > before.getInt("learned"))
+            // The learned one goes and the unchosen import stays, before and after the keyboard acts.
+            learning("clearLearned", "zh")
+            check(words() == mapOf("霁月岚" to false)) { words().toString() }
+            open()
+            input("jiyuelan")
+            waitFor { !c.state.stale && c.state.candidates.any { it.text == "霁月岚" } }
+            field(0)
+            check(words().let { it["霁月岚"] == false && "晴窗雾" !in it }) { words().toString() }
+            learning("clearImported", "zh")
+            check("霁月岚" !in words())
         }
         for (lang in listOf("zh", "ja")) scenario("$lang dictionary save and read") {
             val item = JSONObject().put("id", UUID.randomUUID().toString().uppercase())
@@ -1191,6 +1262,10 @@ class ParityInstrumentation : Instrumentation() {
                 check(interestRounds() == 0) { "kept the cleared interest" }
                 learnInterests()
                 check(interestRounds() > 0) { "learned nothing after the clear" }
+                // 词库 has the only clear in the app now, and interests go with the learned words.
+                learning("clearLearned", "zh")
+                ui { c.prefs.noteLearningCleared() }
+                check(interestRounds() == 0) { "kept the interest after clearing learned words" }
             } finally {
                 ui { c.prefs.personalInterests = false }
                 field(0)

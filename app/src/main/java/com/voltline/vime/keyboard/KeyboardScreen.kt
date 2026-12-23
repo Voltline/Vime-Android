@@ -109,7 +109,6 @@ fun KeyboardScreen(c: KeyboardController) {
     overlay.deleteSwipeSwapped = { c.prefs.deleteSwipeSwapped }
     overlay.deleteStepsTaken = { c.deleteStepsTaken }
     overlay.previews = c.prefs.previews
-    overlay.previewDwellMs = c.prefs.previewDwellMs
     overlay.resolveLetter = { letter, point, iki -> c.resolveLetter(overlay, letter, point, iki) }
     overlay.onLetterTap = c::letterTapDone
     overlay.allowsGlide = { c.glideTypingActive }

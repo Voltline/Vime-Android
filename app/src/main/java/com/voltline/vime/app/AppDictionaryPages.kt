@@ -1,40 +1,28 @@
 package com.voltline.vime.app
 
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,18 +36,18 @@ import java.io.File
 import java.util.UUID
 import kotlin.concurrent.thread
 
-private data class ChineseDictEntry(val id: String, val pinyin: String, val text: String)
-private data class JapaneseDictEntry(val id: String, val reading: String, val surface: String, val kind: String = "word")
+internal data class ChineseDictEntry(val id: String, val pinyin: String, val text: String)
+internal data class JapaneseDictEntry(val id: String, val reading: String, val surface: String, val kind: String = "word")
 
-private sealed class EditingDictEntry {
+internal sealed class EditingDictEntry {
     data class Chinese(val entry: ChineseDictEntry, val isNew: Boolean) : EditingDictEntry()
     data class Japanese(val entry: JapaneseDictEntry, val isNew: Boolean) : EditingDictEntry()
 }
 
-private data class DictImportResult(val added: Int, val skipped: Int, val name: String = "")
+internal data class DictImportResult(val added: Int, val skipped: Int)
 
 /** Main-thread bridge to iOS ChineseUserDictionaryStore / JapaneseUserDictionaryStore inside NativeEngine. */
-private object EngineUserDictionaries {
+internal object EngineUserDictionaries {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var started = false
     @Volatile private var migrated = false
@@ -156,18 +144,6 @@ private object EngineUserDictionaries {
         return Result.success(DictImportResult(resp.optInt("added", 0), resp.optInt("skipped", 0)))
     }
 
-    fun importScel(path: String): Result<DictImportResult> {
-        val resp = call(JSONObject().put("op", "importScel").put("lang", "zh").put("path", path))
-        if (resp.has("error")) return Result.failure(IllegalStateException(resp.optString("error")))
-        return Result.success(
-            DictImportResult(
-                added = resp.optInt("added", 0),
-                skipped = resp.optInt("skipped", 0),
-                name = resp.optString("name", ""),
-            )
-        )
-    }
-
     fun exportFile(lang: String, path: String, format: String): Result<Unit> {
         val resp = call(JSONObject().put("op", "export").put("lang", lang).put("path", path).put("format", format))
         return if (resp.has("error")) Result.failure(IllegalStateException(resp.optString("error"))) else Result.success(Unit)
@@ -225,407 +201,8 @@ private object EngineUserDictionaries {
 
 }
 
-/** 4.6 User dictionary management backed by iOS ChineseUserDictionaryStore / JapaneseUserDictionaryStore. */
 @Composable
-fun UserDictionaryPage(colors: AppColors) {
-    val context = LocalContext.current
-    val locale = LocalAppLocale.current
-    var langTab by remember { mutableIntStateOf(0) } // 0 zh, 1 ja
-    var ready by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-    var zhEntries by remember { mutableStateOf<List<ChineseDictEntry>>(emptyList()) }
-    var jaEntries by remember { mutableStateOf<List<JapaneseDictEntry>>(emptyList()) }
-    var editing by remember { mutableStateOf<EditingDictEntry?>(null) }
-    var exportMenuExpanded by remember { mutableStateOf(false) }
-    var pendingExportFormat by remember { mutableStateOf("json") }
-    var importingScel by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var importSummary by remember { mutableStateOf<String?>(null) }
-
-    fun reloadCurrent() {
-        if (!ready) return
-        if (langTab == 0) {
-            EngineUserDictionaries.listChinese()
-                .onSuccess { zhEntries = it }
-                .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-        } else {
-            EngineUserDictionaries.listJapanese()
-                .onSuccess { jaEntries = it }
-                .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        EngineUserDictionaries.ensureStarted(context) { err ->
-            if (err != null) {
-                errorMessage = err
-            } else {
-                ready = true
-                EngineUserDictionaries.listChinese().onSuccess { zhEntries = it }.onFailure { errorMessage = it.message }
-                EngineUserDictionaries.listJapanese().onSuccess { jaEntries = it }.onFailure { errorMessage = it.message }
-            }
-        }
-    }
-
-    LaunchedEffect(langTab, ready) {
-        exportMenuExpanded = false
-        if (ready) reloadCurrent()
-    }
-
-    val importDictLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null || !ready) return@rememberLauncherForActivityResult
-        val lang = if (langTab == 0) "zh" else "ja"
-        val temp = File(context.cacheDir, "vime_dict_import_${System.currentTimeMillis()}.tmp")
-        val copied = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Cannot read selected file")
-        }
-        copied.onFailure {
-            temp.delete()
-            errorMessage = it.message ?: translate("词典操作失败", locale)
-            return@rememberLauncherForActivityResult
-        }
-        EngineUserDictionaries.importFile(lang, temp.absolutePath)
-            .onSuccess { res ->
-                reloadCurrent()
-                importSummary = if (res.skipped == 0) {
-                    translate("已添加 %d 条。", locale).replace("%d", res.added.toString())
-                } else {
-                    translate("已添加 %1\$d 条，跳过 %2\$d 条无法使用的词条。", locale)
-                        .replace("%1\$d", res.added.toString())
-                        .replace("%2\$d", res.skipped.toString())
-                }
-            }
-            .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-        temp.delete()
-    }
-
-    val importScelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null || !ready) return@rememberLauncherForActivityResult
-        val temp = File(context.cacheDir, "vime_scel_import_${System.currentTimeMillis()}.scel")
-        val copied = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Cannot read selected file")
-        }
-        copied.onFailure {
-            temp.delete()
-            errorMessage = it.message ?: translate("词典操作失败", locale)
-            return@rememberLauncherForActivityResult
-        }
-        importingScel = true
-        EngineUserDictionaries.importScel(temp.absolutePath)
-            .onSuccess { res ->
-                val name = res.name.ifBlank { translate("细胞词库", locale) }
-                importSummary = if (res.skipped == 0) {
-                    translate("已从“%1\$s”导入 %2\$d 个词，下次打开键盘时生效。", locale)
-                        .replace("%1\$s", name)
-                        .replace("%2\$d", res.added.toString())
-                } else {
-                    translate("已从“%1\$s”导入 %2\$d 个词，跳过 %3\$d 个无法使用的词。下次打开键盘时生效。", locale)
-                        .replace("%1\$s", name)
-                        .replace("%2\$d", res.added.toString())
-                        .replace("%3\$d", res.skipped.toString())
-                }
-            }
-            .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-        importingScel = false
-        temp.delete()
-    }
-
-    val exportJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
-        if (uri == null || !ready) return@rememberLauncherForActivityResult
-        val lang = if (langTab == 0) "zh" else "ja"
-        val temp = File(context.cacheDir, "vime_dict_export_${System.currentTimeMillis()}.json")
-        EngineUserDictionaries.exportFile(lang, temp.absolutePath, "json")
-            .onSuccess {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { output ->
-                        temp.inputStream().use { input -> input.copyTo(output) }
-                    } ?: error("Cannot write destination file")
-                }.onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-            }
-            .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-        temp.delete()
-    }
-
-    val exportTextLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
-        if (uri == null || !ready) return@rememberLauncherForActivityResult
-        val lang = if (langTab == 0) "zh" else "ja"
-        val format = pendingExportFormat
-        val temp = File(context.cacheDir, "vime_dict_export_${System.currentTimeMillis()}.txt")
-        EngineUserDictionaries.exportFile(lang, temp.absolutePath, format)
-            .onSuccess {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { output ->
-                        temp.inputStream().use { input -> input.copyTo(output) }
-                    } ?: error("Cannot write destination file")
-                }.onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-            }
-            .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-        temp.delete()
-    }
-
-    Spacer(Modifier.height(8.dp))
-    Segmented(listOf("中文词典", "日语词典"), langTab, colors, Modifier.fillMaxWidth()) { langTab = it }
-
-    // Search bar
-    Spacer(Modifier.height(10.dp))
-    Group(colors) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                if (search.isEmpty()) {
-                    Text(
-                        tr(if (langTab == 0) "搜索词语或拼音" else "搜索词语或读音"),
-                        color = colors.secondary.copy(alpha = 0.6f),
-                        fontSize = 16.sp,
-                    )
-                }
-                BasicTextField(
-                    search,
-                    { search = it },
-                    Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(color = colors.text, fontSize = 16.sp),
-                    cursorBrush = SolidColor(colors.tint),
-                    singleLine = true,
-                )
-            }
-            if (search.isNotEmpty()) {
-                Text(tr("清空"), color = colors.secondary, fontSize = 14.sp, modifier = Modifier.clickable { search = "" }.padding(4.dp))
-            }
-        }
-    }
-
-    // Actions above the list (aligned with iOS ChineseUserDictionaryList / JapaneseUserDictionaryList)
-    Spacer(Modifier.height(12.dp))
-    Group(colors) {
-        SettingRow(
-            "添加词条",
-            colors,
-            onClick = if (ready) ({
-                editing = if (langTab == 0) {
-                    EditingDictEntry.Chinese(ChineseDictEntry(UUID.randomUUID().toString().uppercase(), "", ""), isNew = true)
-                } else {
-                    EditingDictEntry.Japanese(JapaneseDictEntry(UUID.randomUUID().toString().uppercase(), "", "", "word"), isNew = true)
-                }
-            }) else null,
-        ) {
-            Text(tr("添加"), color = if (ready) colors.tint else colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-        RowDivider(colors)
-        SettingRow(
-            "导入词典",
-            colors,
-            onClick = if (ready) ({
-                importDictLauncher.launch(arrayOf("application/json", "text/plain", "text/tab-separated-values", "*/*"))
-            }) else null,
-        ) {
-            Text(tr("导入"), color = if (ready) colors.tint else colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (langTab == 0) {
-            RowDivider(colors)
-            SettingRow(
-                "导入细胞词库（.scel）",
-                colors,
-                subtitle = if (importingScel) "正在导入" else null,
-                onClick = if (ready && !importingScel) ({ importScelLauncher.launch(arrayOf("*/*")) }) else null,
-            ) {
-                Text(tr("导入"), color = if (ready && !importingScel) colors.tint else colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        RowDivider(colors)
-        SettingRow("导出词典", colors, onClick = if (ready) ({ exportMenuExpanded = !exportMenuExpanded }) else null) {
-            Text(tr("导出"), color = if (ready) colors.tint else colors.secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (exportMenuExpanded) {
-            RowDivider(colors)
-            SettingRow("导出为 Vime JSON", colors, onClick = {
-                exportMenuExpanded = false
-                exportJsonLauncher.launch(if (langTab == 0) "VimeChineseDictionary.json" else "VimeUserDictionary.json")
-            })
-            RowDivider(colors)
-            if (langTab == 0) {
-                SettingRow("导出为文本（词语 + Tab + 拼音）", colors, onClick = {
-                    exportMenuExpanded = false
-                    pendingExportFormat = "text"
-                    exportTextLauncher.launch("VimeChineseDictionary.txt")
-                })
-            } else {
-                SettingRow("导出为 Google 日本語入力 文本", colors, onClick = {
-                    exportMenuExpanded = false
-                    pendingExportFormat = "mozc"
-                    exportTextLauncher.launch("VimeUserDictionary.txt")
-                })
-            }
-        }
-    }
-    Footnote(
-        if (langTab == 0) {
-            "词典只保存在本机。导入会与已有词条合并，可读取 Vime JSON 和每行“词语 + Tab + 拼音”的文本。细胞词库的词语加入“学到的词”，每个文件最多 50,000 个，下次打开键盘时生效。"
-        } else {
-            "词典只保存在本机。导入会与已有词条合并，可读取 Vime JSON、Google 日本語入力 / Microsoft IME / ATOK 导出的文本和 macOS 用户词典。"
-        },
-        colors,
-    )
-
-    // Entries list
-    val query = search.trim()
-    if (langTab == 0) {
-        val letters = query.lowercase().filter { it in 'a'..'z' }
-        val visible = zhEntries.filter {
-            query.isEmpty() || it.text.contains(query, ignoreCase = true) ||
-                (letters.isNotEmpty() && it.pinyin.replace(" ", "").contains(letters, ignoreCase = true))
-        }
-        SectionTitle("${tr("词条")}（${visible.size}）", colors)
-        if (visible.isEmpty()) {
-            Group(colors) {
-                InfoBlock(
-                    if (zhEntries.isEmpty()) "还没有词条" else "没有匹配的词条",
-                    colors,
-                    if (zhEntries.isEmpty()) "还没有词条。添加词语和拼音后，打拼音时就会出现在候选里。" else "没有匹配的词条",
-                )
-            }
-        } else {
-            Group(colors) {
-                visible.forEachIndexed { idx, entry ->
-                    if (idx > 0) RowDivider(colors)
-                    SettingRow(
-                        entry.text,
-                        colors,
-                        entry.pinyin,
-                        onClick = { editing = EditingDictEntry.Chinese(entry, isNew = false) },
-                    ) {
-                        Text(
-                            tr("删除"),
-                            color = Color(0xFFFF3B30),
-                            fontSize = 14.sp,
-                            modifier = Modifier.clickable {
-                                EngineUserDictionaries.listChinese()
-                                    .mapCatching { current ->
-                                        val next = current.filterNot { it.id == entry.id }
-                                        EngineUserDictionaries.saveChinese(next).getOrThrow()
-                                        next
-                                    }
-                                    .onSuccess { zhEntries = it }
-                                    .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-                            }.padding(4.dp),
-                        )
-                    }
-                }
-            }
-        }
-        Footnote(
-            "整段拼音与词条的完整拼音，或两个以上音节的首字母一致时，词条排在候选第一位，例如 weimai 或 wm。重新打开键盘或继续输入即可读取更新。最多保留 1,024 条。",
-            colors,
-        )
-    } else {
-        val visible = jaEntries.filter {
-            query.isEmpty() || it.surface.contains(query, ignoreCase = true) || it.reading.contains(query, ignoreCase = true)
-        }
-        SectionTitle("${tr("词条")}（${visible.size}）", colors)
-        if (visible.isEmpty()) {
-            Group(colors) {
-                InfoBlock(
-                    if (jaEntries.isEmpty()) "还没有词条" else "没有匹配的词条",
-                    colors,
-                    if (jaEntries.isEmpty()) "还没有词条。添加词语和读音后，转换时就会出现在候选里。" else "没有匹配的词条",
-                )
-            }
-        } else {
-            Group(colors) {
-                visible.forEachIndexed { idx, entry ->
-                    if (idx > 0) RowDivider(colors)
-                    val kindLabel = if (entry.kind == "shortcut") tr("短语快捷输入") else tr("词语")
-                    SettingRow(
-                        entry.surface,
-                        colors,
-                        "${entry.reading} · $kindLabel",
-                        onClick = { editing = EditingDictEntry.Japanese(entry, isNew = false) },
-                    ) {
-                        Text(
-                            tr("删除"),
-                            color = Color(0xFFFF3B30),
-                            fontSize = 14.sp,
-                            modifier = Modifier.clickable {
-                                EngineUserDictionaries.listJapanese()
-                                    .mapCatching { current ->
-                                        val next = current.filterNot { it.id == entry.id }
-                                        EngineUserDictionaries.saveJapanese(next).getOrThrow()
-                                        next
-                                    }
-                                    .onSuccess { jaEntries = it }
-                                    .onFailure { errorMessage = it.message ?: translate("词典操作失败", locale) }
-                            }.padding(4.dp),
-                        )
-                    }
-                }
-            }
-        }
-        Footnote(
-            "词语可参与分段转换和预测；短语仅在完整读音匹配时出现。读音支持假名或完整罗马字。重新打开键盘或继续输入即可读取更新。最多保留 1,024 条。",
-            colors,
-        )
-    }
-
-    // Add / Edit dialog
-    editing?.let { active ->
-        DictEntryEditorDialog(
-            editing = active,
-            colors = colors,
-            onDismiss = { editing = null },
-            onSaveChinese = { updated ->
-                val res = EngineUserDictionaries.listChinese().mapCatching { current ->
-                    val next = current.toMutableList()
-                    val idx = next.indexOfFirst { it.id == updated.id }
-                    if (idx >= 0) next[idx] = updated else next.add(updated)
-                    EngineUserDictionaries.saveChinese(next).getOrThrow()
-                    EngineUserDictionaries.listChinese().getOrThrow()
-                }
-                res.onSuccess {
-                    zhEntries = it
-                    editing = null
-                }.exceptionOrNull()?.message
-            },
-            onSaveJapanese = { updated ->
-                val res = EngineUserDictionaries.listJapanese().mapCatching { current ->
-                    val next = current.toMutableList()
-                    val idx = next.indexOfFirst { it.id == updated.id }
-                    if (idx >= 0) next[idx] = updated else next.add(updated)
-                    EngineUserDictionaries.saveJapanese(next).getOrThrow()
-                    EngineUserDictionaries.listJapanese().getOrThrow()
-                }
-                res.onSuccess {
-                    jaEntries = it
-                    editing = null
-                }.exceptionOrNull()?.message
-            },
-        )
-    }
-
-    // Error alert
-    errorMessage?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { errorMessage = null },
-            title = { Text(tr("词典操作失败")) },
-            text = { Text(msg) },
-            confirmButton = { TextButton(onClick = { errorMessage = null }) { Text(tr("好")) } },
-        )
-    }
-
-    // Import summary alert
-    importSummary?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { importSummary = null },
-            title = { Text(tr("导入完成")) },
-            text = { Text(msg) },
-            confirmButton = { TextButton(onClick = { importSummary = null }) { Text(tr("好")) } },
-        )
-    }
-}
-
-@Composable
-private fun DictEntryEditorDialog(
+internal fun DictEntryEditorDialog(
     editing: EditingDictEntry,
     colors: AppColors,
     onDismiss: () -> Unit,

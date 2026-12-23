@@ -321,7 +321,7 @@ class KeyboardController(private val service: InputMethodService) {
         .put("x", rect.left.toDouble()).put("y", rect.top.toDouble()).put("w", rect.width.toDouble()).put("h", rect.height.toDouble())
 
     private val landscape get() = service.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val prolongedRow get() = prefs.prolongedKey && state.prolonged != null
+    val prolongedRow get() = state.prolonged != null
     /** The one-handed side the keys show on (0 off, 1 left, 2 right), as drawn. */
     var oneHandedShowing = 0
     /** KeyboardView.hitCalibrationBucket: one-handed keys learn apart from the full width. */

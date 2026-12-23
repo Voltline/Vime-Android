@@ -60,6 +60,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import com.voltline.vime.ime.KeySound
+import com.voltline.vime.ime.KeyboardPrefs
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -205,7 +206,6 @@ class KeyOverlay {
     /** 按键预览 in the app: letter bubbles while pressed. */
     var previews = true
     /** 按键预览停留时间 (ms) after key release. */
-    var previewDwellMs = 60
 
     /** The letter keys showing, in root pixels. */
     val letters = HashMap<Char, LetterSlot>()
@@ -583,7 +583,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         val option = if (offering) current.holds.getOrNull(overlay.selected) else null
                         val clearLine = pulling && overlay.deleteArmed
                         if (pulling || stepping || offering || cursor || held) overlay.clear()
-                        else overlay.clearAfter(scope, overlay.previewDwellMs)
+                        else overlay.clearAfter(scope, KeyboardPrefs.PREVIEW_DWELL_MS)
                         if (pulling) { if (clearLine) current.onSwipeUp?.invoke(); return@awaitEachGesture }
                         if (stepping) return@awaitEachGesture
                         when {
