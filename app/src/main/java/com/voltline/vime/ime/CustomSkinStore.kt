@@ -3,13 +3,17 @@ package com.voltline.vime.ime
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
+import android.util.AtomicFile
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import com.voltline.vime.keyboard.Palette
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 
 /** A user-created or imported `.vimeskin` colour skin (aligned with iOS KeyboardSkin). */
 data class CustomSkin(
@@ -85,21 +89,47 @@ data class CustomSkin(
 }
 
 object CustomSkinStore {
-    private fun file(context: Context): File = File(context.filesDir, "custom_skins.json")
+    private fun file(context: Context) = AtomicFile(File(context.filesDir, "custom_skins.json"))
 
-    fun load(context: Context): List<CustomSkin> {
-        val f = file(context)
-        if (!f.isFile) return emptyList()
-        return runCatching {
-            val arr = JSONArray(f.readText())
+    /** The saved skins, or none when the file cannot be read now. */
+    fun load(context: Context): List<CustomSkin> =
+        try { read(context) } catch (_: IOException) { emptyList() }
+
+    /** Throws when a file is there but cannot be read; a damaged one is set aside first. */
+    @Synchronized
+    private fun read(context: Context): List<CustomSkin> {
+        val source = file(context)
+        val text = try {
+            source.openRead().use { it.readBytes().decodeToString() }
+        } catch (e: FileNotFoundException) {
+            if (source.baseFile.exists()) throw e
+            return emptyList()
+        }
+        return try {
+            val arr = JSONArray(text)
             (0 until arr.length()).mapNotNull { CustomSkin.fromJson(arr.getJSONObject(it)) }
-        }.getOrDefault(emptyList())
+        } catch (_: JSONException) {
+            val aside = File(context.filesDir, "custom_skins.json.damaged")
+            if (!source.baseFile.renameTo(aside)) throw IOException("Could not set the damaged skin list aside")
+            emptyList()
+        }
     }
 
+    @Synchronized
     fun save(context: Context, skins: List<CustomSkin>) {
+        // Never write over a list that cannot be read.
+        read(context)
         val arr = JSONArray()
         skins.forEach { arr.put(it.toJson()) }
-        file(context).writeText(arr.toString(2))
+        val target = file(context)
+        val stream = target.startWrite()
+        try {
+            stream.write(arr.toString(2).toByteArray())
+            target.finishWrite(stream)
+        } catch (e: IOException) {
+            target.failWrite(stream)
+            throw e
+        }
     }
 
     fun upsert(context: Context, skin: CustomSkin): List<CustomSkin> {
