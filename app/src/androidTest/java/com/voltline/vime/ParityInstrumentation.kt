@@ -17,6 +17,7 @@ import com.voltline.vime.ime.*
 import com.voltline.vime.keyboard.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 /** Exercise the shipped JNI library and a real Editable. Never use the user's IME or clipboard. */
@@ -117,6 +118,20 @@ class ParityInstrumentation : Instrumentation() {
                 c.prefs.resetToDefaults()
                 check(!c.prefs.clipboardHistory && c.clipboard.entries().isEmpty())
             }
+        }
+        scenario("resources an interrupted copy left empty are copied again") {
+            val dir = EngineData.install(targetContext)
+            val schema = File(dir, "RimeData.bundle/vime_t9.schema.yaml")
+            val size = schema.length()
+            check(size > 0)
+            // What an earlier version left: its marker, and files that never reached storage.
+            schema.writeText("")
+            File(dir, "VERSION").writeText(targetContext.assets.open("engine/VERSION").use { it.readBytes().decodeToString().trim() })
+            EngineData.install(targetContext)
+            check(schema.length() == size)
+            val time = schema.lastModified()
+            EngineData.install(targetContext)
+            check(schema.lastModified() == time) { "copied again for nothing" }
         }
         ui {
             c.prefs.koreanInputEnabled = true
