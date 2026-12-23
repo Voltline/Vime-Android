@@ -3,6 +3,7 @@ package com.voltline.vime.ime
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
+import com.voltline.vime.engine.ChineseLayout
 import org.json.JSONObject
 import kotlin.reflect.KProperty
 
@@ -74,11 +75,8 @@ class KeyboardPrefs(context: Context) {
     }
     var roundedKeyboardTop by bool("roundedKeyboardTop", false)
     var previews by bool("previews", true)
-    /** 按键预览停留时间 (ms): 0..500, default 0. */
-    var previewDwellMs by Pref({ getInt("previewDwellMs", 0).coerceIn(0, 500) }) { putInt("previewDwellMs", it.coerceIn(0, 500)) }
     /** 英文句首自动大写 / 双空格句号. */
     var autoPairBrackets by bool("autoPairBrackets", true)
-    var prolongedKey by bool("prolongedKey", true)
     var englishCompletion by bool("englishCompletion", true)
     var englishContractions by bool("englishContractions", false)
     var englishAutoCapitalize by bool("englishAutoCapitalize", false)
@@ -144,7 +142,7 @@ class KeyboardPrefs(context: Context) {
     var brandGearBadge by bool("brandGearBadge", false)
     /** Off until turned on in the app, with its explanation (iOS's opt-in). */
     var clipboardHistory by bool("clipboardHistory", false)
-    /** The language the keyboard opens in: 0 Chinese, 1 Japanese, 2 Korean. */
+    /** The language used last, which the keyboard opens in: 0 Chinese, 1 Japanese, 2 Korean. */
     var language by Pref({ getInt("language", 1) }) { putInt("language", it) }
     /** The Chinese layout (ChineseLayout.code): 0 全拼, 1 九键, 2 双拼, 3 注音, 4 仓颉, 5 速成, 6 五笔, 7 粤拼. */
     var layout by Pref({ getInt("layout", 0) }) { putInt("layout", it) }
@@ -174,24 +172,20 @@ class KeyboardPrefs(context: Context) {
     }
 
     var japaneseRanking by bool("japaneseRanking", true)
-    var undoConversion by engine("vime.undoConversionOnBackspace", false)
     var katakanaEnglish by engine("vime.katakanaEnglish", true)
     var koreanEnglish by engine("vime.koreanEnglish", true)
     var traditionalChineseTraditionalLayouts by engine("vime.traditionalChineseTraditionalLayouts", true)
     var japaneseNumberForms by engine("vime.japaneseNumberForms", false)
     var pinyinLookup by engine("vime.pinyinLookupInJapanese", true)
     var fullWidthSpace by engine("vime.fullWidthSpace", false)
-    var japaneseFullWidthSymbols by engine("vime.japaneseFullWidthSymbols", true)
     var fuzzyRetroflex by engine("vime.fuzzyRetroflex", false)
     var fuzzyNasal by engine("vime.fuzzyNasal", false)
     var fuzzyInitials by engine("vime.fuzzyInitials", false)
-    var spellingHints by engine("vime.correctionSpellingHints", false)
     var radicalLookup by engine("vime.chineseRadicalLookup", true)
-    // 个性化: what Chinese input may learn beyond words, each off until turned on.
+    // 个性化: what Chinese input may learn beyond words. One switch sets all three.
     var personalSpelling by engine("vime.personalization.spelling", false)
     var personalCorrections by engine("vime.personalization.corrections", false)
     var personalInterests by engine("vime.personalization.semantic", false)
-    var chinesePunctuation by engine("vime.chinesePunctuation", true)
     var traditionalChinese by engine("vime.traditionalChinese", false)
     /** 繁体样式 台湾: Taiwan forms and words (软件 as 軟體, OpenCC s2twp) for
      *  全拼, 九宫格, 双拼 and 五笔; 注音 is in Taiwan forms either way. */
@@ -242,6 +236,38 @@ class KeyboardPrefs(context: Context) {
         emojiTones = emojiTones + (base to chosen)
     }
 
+    /** Whether the Chinese layout has pinyin to rank; shape codes and 粤拼 have no model. */
+    val chineseModelApplies: Boolean
+        get() = chineseInputEnabled && ChineseLayout.of(layout).let { !it.shapeCode && it != ChineseLayout.Jyutping }
+
+    /** 智能排序: Japanese and Chinese keep a stored value each; one switch shows either and sets both. */
+    var smartRanking: Boolean
+        get() = (japaneseInputEnabled && japaneseRanking) || (chineseModelApplies && chineseLanguageModel)
+        set(value) {
+            japaneseRanking = value
+            chineseLanguageModel = value
+            // A model paused by low memory starts again with the switch.
+            if (value) requestModelRetry()
+        }
+
+    /** 个性化: on while any part is, as an earlier version may have left it. */
+    var personalization: Boolean
+        get() = personalSpelling || personalCorrections || personalInterests
+        set(value) {
+            personalSpelling = value
+            personalCorrections = value
+            personalInterests = value
+        }
+
+    /** One font for the keys and the candidates. Earlier versions chose the two
+     *  apart; either choice shows here, so 标准 clears both. */
+    var font: String
+        get() = customFontFile.ifEmpty { candidateFontFile }
+        set(value) {
+            customFontFile = value
+            candidateFontFile = value
+        }
+
     /** The languages turned on, in iOS's order (KeyboardView.enabledPrimaryLanguages).
      *  Japanese counts as on while nothing else is, so one always stays. */
     val enabledLanguages: List<com.voltline.vime.engine.InputLanguage>
@@ -286,7 +312,6 @@ class KeyboardPrefs(context: Context) {
             .put("vime.keyCornerRadius", keyCornerRadius.toDouble())
             .put("roundedKeyboardTop", roundedKeyboardTop)
             .put("previews", previews)
-            .put("previewDwellMs", previewDwellMs)
             .put("englishAutoCapitalize", englishAutoCapitalize)
             .put("glideTyping", glideTyping)
             .put("englishDoubleSpacePeriod", englishDoubleSpacePeriod)
@@ -300,7 +325,6 @@ class KeyboardPrefs(context: Context) {
             .put("japaneseRanking", japaneseRanking)
             .put("japanesePunctuation", japanesePunctuation)
             .put("autoPairBrackets", autoPairBrackets)
-            .put("prolongedKey", prolongedKey)
             .put("englishCompletion", englishCompletion)
             .put("englishContractions", englishContractions)
             .put("chineseDateFormat", chineseDateFormat)
@@ -357,6 +381,7 @@ class KeyboardPrefs(context: Context) {
         for ((key, initial) in engineDefaults) flags.put(key, store.getBoolean(key, initial))
         flags.put("vime.pinyinLookupInJapanese", chineseInputEnabled && pinyinLookup)
         flags.put("vime.koreanEnglish", koreanEnglish && !koreanTenKey)
+        for ((key, value) in FIXED_ENGINE_FLAGS) flags.put(key, value)
         val strings = JSONObject()
             .put("vime.candidateRanking", if (japaneseRanking) "languageModel" else "engine")
             .put("vime.japanesePunctuation", japanesePunctuation)
@@ -395,6 +420,12 @@ class KeyboardPrefs(context: Context) {
         val HEIGHT_RANGE = 0.85f..1.60f
         private val HEIGHT_SPAN = HEIGHT_RANGE.endInclusive - HEIGHT_RANGE.start
         const val DEFAULT_RADIUS = 6.2f
+        /** How long a key preview stays after the finger lifts, in ms. */
+        const val PREVIEW_DWELL_MS = 70
+        /** Options earlier versions had. Values they stored, or a backup brings, no longer count. */
+        internal val FIXED_ENGINE_FLAGS = mapOf(
+            "vime.undoConversionOnBackspace" to false, "vime.correctionSpellingHints" to false,
+            "vime.japaneseFullWidthSymbols" to true, "vime.chinesePunctuation" to true)
         const val MAX_RADIUS = 16f
         val DEFAULT_NUMBER_RAIL_SYMBOLS = listOf("+", "−", "×", "÷", "=", "%", ".", ",", "：", "￥", "$", "#", "@", "(", ")")
     }

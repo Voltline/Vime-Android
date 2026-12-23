@@ -37,7 +37,7 @@ private data class Destination(val page: Page, val detail: String, val tint: Col
                                val icon: KeyIcon? = null, val glyph: String = "")
 
 @Composable
-internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppColors, open: (Page) -> Unit) {
+internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppColors, openLearned: () -> Unit, open: (Page) -> Unit) {
     LaunchedEffect(prefs) { prefs.reload() }
     val locale = LocalAppLocale.current
     val layouts = prefs.enabledLanguages.joinToString(" · ") {
@@ -57,7 +57,7 @@ internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCo
         Destination(Page.InputMethods, layouts, Color(0xFF009EBB), KeyIcon.Globe),
         Destination(Page.Conversion, tr(if (prefs.phraseSuggestions) "下一词联想 开" else "下一词联想 关"),
             colors.tint, glyph = when { prefs.japaneseInputEnabled -> "あ"; prefs.chineseInputEnabled -> "中"; else -> "한" }),
-        Destination(Page.UserDict, tr("姓名、词语与短语"), Color(0xFFEC8700), KeyIcon.TextBox),
+        Destination(Page.WordLibrary, tr("添加、导入和学到的词"), Color(0xFFEC8700), KeyIcon.TextBox),
         Destination(Page.Feel, tr("振动") + " " + haptic + " · " + tr(if (prefs.nineKeyNumbers) "九宫格" else "全键盘"),
             Color(0xFF009C92), KeyIcon.Keyboard),
         Destination(Page.NumberSymbols, trFmt(if (prefs.autoPairBrackets) "%d 个常用 · 自动配对开" else "%d 个常用 · 自动配对关",
@@ -70,7 +70,7 @@ internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCo
         val stacked = LocalDensity.current.fontScale > 1.3f || maxWidth < 308.dp
         Column {
             UpdateCard(colors)
-            StatusCard(prefs, setup, stacked, open)
+            StatusCard(prefs, setup, stacked, openLearned, open)
             SectionTitle("常用开关", colors)
             Group(colors) {
                 QuickToggle("下一词联想", "确认文字后建议接下来的词", KeyIcon.TextBox,
@@ -109,6 +109,8 @@ internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCo
                 if (BuildConfig.DEBUG) {
                     RowDivider(colors)
                     LinkRow("问题诊断", colors) { open(Page.Diagnostics) }
+                    RowDivider(colors)
+                    LinkRow("个性化统计", colors) { open(Page.PersonalizationStats) }
                 }
                 RowDivider(colors)
                 LinkRow("关于 Vime", colors, value = BuildConfig.VERSION_NAME) { open(Page.About) }
@@ -118,7 +120,7 @@ internal fun SettingsPage(prefs: KeyboardPrefs, setup: SetupState, colors: AppCo
 }
 
 @Composable
-private fun StatusCard(prefs: KeyboardPrefs, setup: SetupState, stacked: Boolean, open: (Page) -> Unit) {
+private fun StatusCard(prefs: KeyboardPrefs, setup: SetupState, stacked: Boolean, openLearned: () -> Unit, open: (Page) -> Unit) {
     val context = LocalContext.current
     val running = setup.enabled && setup.selected
     val blue = Color(0xFF1965DF)
@@ -161,27 +163,24 @@ private fun StatusCard(prefs: KeyboardPrefs, setup: SetupState, stacked: Boolean
                 lifecycle.addObserver(observer)
                 onDispose { generation++; lifecycle.removeObserver(observer) }
             }
-            val ja = prefs.japaneseInputEnabled
-            val layout = ChineseLayout.of(prefs.layout)
-            val model = if (ja) prefs.japaneseRanking else prefs.chineseInputEnabled &&
-                !layout.shapeCode && layout != ChineseLayout.Jyutping && prefs.chineseLanguageModel
+            val ja = prefs.japaneseInputEnabled && prefs.japaneseRanking
             val status = tr(when {
-                !model -> "词典排序"
+                !prefs.smartRanking -> "词典排序"
                 counts?.optBoolean("paused") == true -> "已暂停"
                 counts?.optBoolean(if (ja) "ja" else "zh") == true -> "已开启"
                 prefs.lastKeyboardUse == 0L -> "待使用"
                 else -> "待加载"
             })
             val learned = counts?.optInt("learned", -1) ?: -1
-            val dictionary = counts?.optInt("dictionary", -1) ?: -1
-            val stats = listOf(Triple("智能排序", status, Page.Conversion),
-                Triple("已学习", if (learned < 0) "—" else trFmt("%d 个", learned), Page.LearnedWords),
-                Triple("用户词典", if (dictionary < 0) "—" else trFmt("%d 条", dictionary), Page.UserDict))
+            val added = counts?.let(::addedAndImported)
+            val stats = listOf<Triple<String, String, () -> Unit>>(Triple("智能排序", status) { open(Page.Conversion) },
+                Triple("已学习", if (learned < 0) "—" else trFmt("%d 个", learned), openLearned),
+                Triple("添加与导入", if (added == null) "—" else trFmt("%d 条", added)) { open(Page.WordLibrary) })
             for (row in stats.chunked(if (stacked) 1 else 3)) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((title, value, page) in row) {
+                    for ((title, value, show) in row) {
                         Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
-                            .background(white.copy(alpha = .16f)).clickable(role = Role.Button) { open(page) }
+                            .background(white.copy(alpha = .16f)).clickable(role = Role.Button, onClick = show)
                             .padding(horizontal = 10.dp, vertical = 10.dp)) {
                             Text(tr(title), color = white.copy(alpha = .92f), fontSize = 12.sp)
                             Text(value, color = white, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

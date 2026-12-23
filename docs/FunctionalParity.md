@@ -33,9 +33,9 @@
 | J01 | 罗马字转汉字 | 计入 | `Japanese conversion and reopening` | nihon 选日本 |
 | J02 | 假名九键 | 计入 | `kana flick` | 滑动输入，连按、修饰、回退见 Planes 和 KeyboardKanaLayout |
 | J03 | 平假名和片假名切换 | 计入 | 源码 | Planes 切换键与 EngineHost+Keyboard 日文命令 |
-| J04 | 实时转换与退格 | 计入 | `Japanese live conversion and backspace undo` | 预编辑跟随当前首选，手选日本后退格重新组字 |
+| J04 | 实时转换与退格 | 计入 | `Japanese live conversion, and backspace leaves a conversion alone` | 预编辑跟随当前首选，手选日本后退格只删字，撤销用候选旁的按钮 |
 | J05 | 句读点自定义 | 计入 | `custom Japanese marks, prolonged key` | 按键输出与 KeyboardPrefs.japanesePunctuation 联动 |
-| J06 | 长音键显隐 | 计入 | `custom Japanese marks, prolonged key` | 字母行与 EngineHost+HitCorrection 校准分组同步 |
+| J06 | 长音键 | 计入 | `custom Japanese marks, prolonged key` | 罗马字布局固定显示，字母行与 EngineHost+HitCorrection 校准分组同步 |
 | J07 | 日文数字候选 | 计入 | `Japanese number selection` | JapaneseNumberForms 将数字转汉字，选择后只提交一次 |
 | J08 | 日语中用拼音查词 | 计入 | 源码 | engineJSON 按中文是否启用传递 pinyinLookupInJapanese |
 | J09 | 外来语英文候选 | 计入 | 源码 | ConversionPage、EngineHost+Preferences 和共享片假名英文词表 |
@@ -116,7 +116,7 @@
 | L06 | 单手模式 | 计入 | 源码 | KeyboardScreen 左右靠边、恢复全宽 |
 | L07 | 高度及横屏避让 | 计入 | 界面 | 85%–160%，实测 154%，最终高度受窗口上限约束 |
 | L08 | 平板和窄窗布局 | 计入 | `tablet plans and Tab` | TabletPlane，模拟 720dp、1080dp 和手机宽度，检查 Tab 及大屏数字行 |
-| L09 | 按键预览与圆角 | 计入 | 界面 | 预览停留默认 0，内置主题圆角 0–16，检查 15.5 |
+| L09 | 按键预览与圆角 | 计入 | 界面 | 预览停留固定 70 毫秒，内置主题圆角 0–16，检查 15.5 |
 | L10 | 按键音 | 计入 | 源码 | KeyFeedback，系统音与五套音包 |
 | L11 | 触觉反馈 | 计入 | 源码 | KeyFeedback，六种预设与强度设置 |
 | L12 | 触控纠偏与校准 | 计入 | 源码 | resolveLetter、letterTapDone、EngineHost+HitCorrection 按布局分组 |
@@ -124,7 +124,7 @@
 | L14 | 内置主题和自定义配色 | 计入 | 源码 | Theme、CustomSkinStore 和配色预览 |
 | L15 | 图片皮肤导入导出 | 计入 | `portable skin with background and per-key image` | PortableSkin 处理 .vimeskin 背景与单键图，键盘加载 SkinArt |
 | L16 | 图片皮肤制作与分享 | 计入 | `portable skin with background and per-key image` | 定制页支持新建、预览、编辑背景与逐键图、保存和分享。自动验证文件读写，已手动新建保存并选用，跨设备分享仍需复核 |
-| L17 | 按键和候选字体 | 计入 | `independent key and candidate fonts` | 分别选系统或导入字体，支持 TTF、OTF |
+| L17 | 按键和候选字体 | 计入 | `one font for keys and candidates, and an earlier pair` | 按键和候选共用系统或导入字体，支持 TTF、OTF |
 
 ## 主应用与数据
 
@@ -134,11 +134,11 @@
 | A02 | 跟打练习 | 计入 | 单测 | 中日韩 17 条练习，提供读音或字母提示、下划线进度、重试、速度和本机最佳成绩。测试短时粘贴与计分 |
 | A03 | 五语界面 | 计入 | 界面 | 补齐定制、练习、键盘与辅助操作的五语文案。静态检查资源，抽查英文和韩文页面，仍需多设备排版复核 |
 | A04 | 无障碍操作 | 计入 | 界面 | 按键支持替代手势，音节标记选中状态，练习进度支持朗读。抽查 1.35 倍字号、深色、高对比度下的练习、定制及键盘。待真机走通 TalkBack 和粗体 |
-| A05 | 中文用户词典管理 | 计入 | `zh dictionary save and read` | AppDictionaryPages，拼音和词条读写 |
-| A06 | 日语用户词典管理 | 计入 | `ja dictionary save and read`、`settings reflects both user dictionaries` | 读音、表记及词性读写 |
-| A07 | 词典文件导入导出与合并 | 计入 | 源码 | importFile、importScel、exportFile、EngineHost+Extras |
+| A05 | 词库：中文我添加的 | 计入 | `zh dictionary save and read` | WordLibraryPage，拼音和词条读写 |
+| A06 | 词库：日语我添加的 | 计入 | `ja dictionary save and read`、`settings reflects both user dictionaries` | 读音、表记及词性读写 |
+| A07 | 词典文件导入导出与合并 | 计入 | 源码 | WordLibraryPage 一个导入入口，按内容识别 .scel、Rime 文本和 Vime JSON |
 | A08 | 旧词典迁移 | 计入 | 源码 | AppDictionaryPages.migrationError 处理旧文件和失败路径 |
-| A09 | 学习记录浏览与忘记 | 计入 | `learned data import, list, export, forget` | LearnedWordsPage、AndroidLearnedWords，中日韩查询、筛选和逐条忘记 |
+| A09 | 词库：导入的和学到的 | 计入 | `learned data import, list, export, forget`、`imported words turn learned once chosen, and each kind clears alone`、`words left for the keyboard are merged after a key stopped it` | WordLibraryPage、AndroidLearnedWords，中日韩查询、筛选和逐条删除；中文导入的词选过一次后算学到的，两类分别清空 |
 | A10 | 学习记录文件交换 | 计入 | `learned data import, list, export, forget` | 中文导入与导出，其他语言支持导出 |
 | A11 | 清空学习与校准 | 计入 | `learning reset` | 按语言清除和全部清除入口，重开时处理清除请求 |
 | A12 | 跨端备份格式 | 计入 | `portable archive, invalid dictionary and clipboard opt-in` | PortableSettings、AndroidSettingsArchive，按 iOS 格式构造样本，含中日词典，拒绝异常词典 |
@@ -162,7 +162,7 @@ git diff --check
 
 ### 设置页
 
-按 iOS `KeyboardSettingsView` 排列状态卡、常用开关、六个功能入口与底部列表。状态卡从本机读取启用状态、非隐私输入框最近打开时间、模型状态和词库条数，后台统计只回传数字与布尔值。剪贴板开关和详情页共用授权提示，关闭且有固定条目时先确认删除。学习记录及备份归入「学习与隐私」。模糊音独立成页，未启用语言、字形和粤拼布局隐藏不适用的选项。
+按 iOS `KeyboardSettingsView` 排列状态卡、常用开关、六个功能入口与底部列表。状态卡从本机读取启用状态、非隐私输入框最近打开时间、模型状态和词库条数，后台统计只回传数字与布尔值。剪贴板开关和详情页共用授权提示，关闭且有固定条目时先确认删除。「已学习」和「添加与导入」都打开词库。备份归入「学习与隐私」。模糊音独立成页，未启用语言、字形和粤拼布局隐藏不适用的选项。
 
 安卓使用系统输入法设置与选择器，保留界面语言入口。没有 iOS 的完全访问授权和商店赞助，问题诊断入口限定 Debug。抽查简中和韩语界面、开关联动、取消授权、状态卡跳转和模糊音返回位置。
 

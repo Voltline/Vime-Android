@@ -1,75 +1,20 @@
 package com.voltline.vime.app
 
 import android.content.Intent
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.voltline.vime.ime.KeyboardPrefs
 import org.json.JSONObject
 import java.text.NumberFormat
-
-private val Destructive = Color(0xFFFF3B30)
-
-/** Optional learning for Chinese input, one level below 转换与联想 (PersonalizationSettingsView). */
-@Composable
-internal fun PersonalizationPage(prefs: KeyboardPrefs, colors: AppColors, stats: () -> Unit) {
-    val context = LocalContext.current
-    var confirming by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    val on = prefs.personalSpelling || prefs.personalCorrections || prefs.personalInterests
-    Group(colors) {
-        ToggleRow("学习简拼与混拼", colors, prefs.personalSpelling, "按你的拼写习惯多找一些候选，需要开启智能排序") { prefs.personalSpelling = it }
-        RowDivider(colors)
-        ToggleRow("减少纠错干扰", colors, prefs.personalCorrections, "多次跳过同类纠错后，把它从第二位移到第三位") { prefs.personalCorrections = it }
-        RowDivider(colors)
-        ToggleRow("按兴趣推荐简拼词", colors, prefs.personalInterests, "把可能感兴趣的词放到第五位，前四位不变，需要开启智能排序") { prefs.personalInterests = it }
-        if (on) {
-            RowDivider(colors)
-            SettingRow("全部关闭", colors, onClick = {
-                prefs.personalSpelling = false
-                prefs.personalCorrections = false
-                prefs.personalInterests = false
-            })
-        }
-    }
-    Footnote("更改在重新打开键盘后生效，关闭后仍保留已有的学习记录。", colors)
-    Group(colors) {
-        LinkRow("个性化统计", colors, onClick = stats)
-        RowDivider(colors)
-        SettingRow("清除兴趣方向", colors, onClick = { if (!busy) confirming = true }) {
-            Text(tr("清除"), color = Destructive, fontSize = 15.sp)
-        }
-    }
-    notice?.let { Footnote(it, colors) }
-    if (confirming) AlertDialog(onDismissRequest = { confirming = false }, containerColor = colors.card,
-        title = { Text(tr("清除兴趣方向？"), color = colors.text) },
-        text = { Text(tr("只清除兴趣推荐累计的方向，词库、搭配和其他学习记录不受影响。"), color = colors.secondary) },
-        confirmButton = {
-            TextButton({
-                confirming = false
-                busy = true
-                notice = null
-                LearningStore.personalization(context, "clearInterest") {
-                    busy = false
-                    notice = if (it == null) "学习记录操作失败" else "已清除兴趣方向"
-                }
-            }) { Text(tr("清除"), color = Destructive) }
-        },
-        dismissButton = { TextButton({ confirming = false }) { Text(tr("取消"), color = colors.tint) } })
-}
 
 /** Running totals of what the options did. Numbers only, no text. */
 @Composable

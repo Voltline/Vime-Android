@@ -8,10 +8,10 @@ internal fun tabletLetterHint(c: KeyboardController, letter: Char): String {
     val raw = com.voltline.vime.ime.KeyboardLayout.swipeDefaults.getValue(letter.toString())
     if (raw in listOf("“", "”", "·", "…") && (c.state.english || c.koreanLetters))
         return mapOf("“" to "\"", "”" to "'", "·" to "&", "…" to "*").getValue(raw)
-    if (c.state.language == "chinese" && c.prefs.chinesePunctuation)
+    if (c.state.language == "chinese")
         return mapOf(":" to "：", ";" to "；", "(" to "（", ")" to "）", "~" to "～",
             "?" to "？", "!" to "！", "…" to "……")[raw] ?: raw
-    if (c.state.language == "japanese" && c.prefs.japaneseFullWidthSymbols)
+    if (c.state.language == "japanese")
         return when (raw) {
             "~" -> "〜"
             "·" -> "・"
@@ -27,9 +27,9 @@ internal fun tabletPlane(c: KeyboardController, full: Boolean): List<Placed> {
     val numeric = c.panel == Panel.Numbers
     val phonetic = !numeric && c.usesBopomofo && c.layoutKeys.bopomofo.size == 4
     val state = c.state
-    val chinese = state.language == "chinese" && c.prefs.chinesePunctuation
+    val chinese = state.language == "chinese"
     val japanese = state.language == "japanese"
-    val wide = japanese && c.prefs.japaneseFullWidthSymbols
+    val wide = japanese
     val rows = mutableListOf<List<Pair<KeySpec, Float>>>()
     val phone = qwertyPlane(c, tablet = true, full = full).map { it.spec }
     val letters = phone.filter { it.letter != null }.associateBy { it.letter }

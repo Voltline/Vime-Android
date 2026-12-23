@@ -45,18 +45,9 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
     var status by remember { mutableStateOf<String?>(null) }
 
     val scope = rememberCoroutineScope()
-    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-    val selected = if (tab == 0) prefs.customFontFile else prefs.candidateFontFile
-    fun choose(font: String, target: Int = tab) {
-        if (target == 0) {
-            // Detach the legacy single-font preference before changing it.
-            prefs.candidateFontFile = prefs.candidateFontFile
-            prefs.customFontFile = font
-        } else prefs.candidateFontFile = font
-    }
+    val selected = prefs.font
     val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val target = tab
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
                 val name = runCatching {
@@ -68,15 +59,14 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
             }
             saved.onSuccess { saved ->
                 fonts = CustomFontStore.list(context)
-                choose(saved, target)
+                prefs.font = saved
                 status = translateFmt("已导入并启用字体「%s」", locale, saved)
             }.onFailure { status = translate((it as CustomFontStore.ImportFailure).error.message, locale) }
         }
     }
 
-    SectionTitle("使用位置", colors)
+    Spacer(Modifier.height(8.dp))
     Group(colors) {
-        SegmentRow("字体", colors, listOf("按键文字", "候选栏"), tab) { tab = it }
         val family = androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily?>(null, selected) {
             value = withContext(Dispatchers.IO) { CustomFontStore.loadFontFamily(context, selected) }
         }.value
@@ -90,7 +80,7 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
     SectionTitle("系统字体", colors)
     Group(colors) {
         for ((id, title) in CustomFontStore.systemFonts) {
-            SettingRow(title, colors, onClick = { choose(id) }) {
+            SettingRow(title, colors, onClick = { prefs.font = id }) {
                 if (selected == id) Text("✓", color = Color(0xFF34C759), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -103,7 +93,7 @@ fun FontsPage(prefs: KeyboardPrefs, colors: AppColors) {
             fonts.forEachIndexed { idx, font ->
                 if (idx > 0) RowDivider(colors)
                 val active = selected == font
-                SettingRow(font, colors, onClick = { choose(font) }) {
+                SettingRow(font, colors, onClick = { prefs.font = font }) {
                     if (active) Text("✓", color = Color(0xFF34C759), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(12.dp))
                     Text(tr("删除"), color = Color(0xFFFF3B30), fontSize = 14.sp, modifier = Modifier.clickable {

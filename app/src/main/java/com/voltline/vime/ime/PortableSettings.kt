@@ -13,14 +13,14 @@ object PortableSettings {
     private val layout = listOf("fullPinyin", "nineKey", "shuangpin", "bopomofo", "cangjie", "quick", "wubi", "jyutping")
     private val indexed = mapOf("language" to language, "layout" to layout, "oneHanded" to listOf("off", "left", "right"),
         "theme" to KeyboardTheme.entries.map { it.name.lowercase() })
-    private val common = listOf("kanaLayout", "nineKeyNumbers", "previews", "autoPairBrackets", "prolongedKey",
+    private val common = listOf("kanaLayout", "nineKeyNumbers", "previews", "autoPairBrackets",
         "englishCompletion", "englishContractions", "glideTyping", "chineseInputEnabled", "japaneseInputEnabled",
         "koreanInputEnabled", "koreanTenKey", "oneHanded", "theme", "emojiTones", "shuangpinScheme",
         "japanesePunctuation", "chineseDateFormat", "chineseTimeFormat", "vime.hapticPreset", "vime.keySound", "vime.keyCornerRadius")
         .associateWith { if (it.startsWith("vime.")) it else "vime.$it" } + mapOf(
             "language" to "vime.inputLanguage", "layout" to "vime.chineseLayout", "keySound" to "vime.sound",
             "haptic" to "vime.hapticIntensity", "keyboardHeightScale" to "vime.heightFactor",
-            "previewDwellMs" to "vime.previewHold", "japaneseRanking" to "vime.candidateRanking",
+            "japaneseRanking" to "vime.candidateRanking",
             "englishAutoCapitalize" to "vime.autoCapitalize", "englishDoubleSpacePeriod" to "vime.doubleSpacePeriod",
             "numberRailSymbols" to "vime.numberSymbols", "toolbarItems" to "vime.toolbarItems",
             "brandGearBadge" to "vime.brandGearBadge")
@@ -32,7 +32,6 @@ object PortableSettings {
         for ((name, shared) in common) {
             val value = when (name) {
                 in indexed -> indexed.getValue(name)[local.getInt(name)]
-                "previewDwellMs" -> local.getInt(name) / 1000.0
                 "japaneseRanking" -> if (local.getBoolean(name)) "languageModel" else "engine"
                 else -> local.get(name)
             }
@@ -66,7 +65,6 @@ object PortableSettings {
             val rawValue = settings.get(shared)
             val value = when (name) {
                 in indexed -> indexed.getValue(name).indexOf(rawValue as String).also { require(it >= 0) }
-                "previewDwellMs" -> Math.round((rawValue as Number).toDouble() * 1000).coerceIn(0, 500).toInt()
                 "japaneseRanking" -> {
                     require(rawValue == "languageModel" || rawValue == "engine")
                     rawValue == "languageModel"

@@ -153,10 +153,7 @@ internal fun CustomizePage(prefs: KeyboardPrefs, colors: AppColors, open: (Page)
         AppearanceRow("键盘高度", if (percent == 100) tr("标准") + " 100%" else "$percent%", colors, { height = true }) {
             Icon(KeyIcon.UpDown, Color(0xFF00A6A6), 20.dp)
         }
-        val fonts = listOf(prefs.customFontFile, prefs.candidateFontFile).filter { it.isNotEmpty() }.distinct()
-        AppearanceRow("字体", if (fonts.isEmpty()) tr("标准") else fonts.joinToString(" · ") {
-            translate(CustomFontStore.systemFonts[it] ?: it, locale)
-        }, colors, { open(Page.Fonts) }) { Text("ƒ", color = Color(0xFFFF9500), fontWeight = FontWeight.Bold, fontSize = 23.sp) }
+        AppearanceRow("字体", prefs.font.ifEmpty { null }?.let { translate(CustomFontStore.systemFonts[it] ?: it, locale) } ?: tr("标准"), colors, { open(Page.Fonts) }) { Text("ƒ", color = Color(0xFFFF9500), fontWeight = FontWeight.Bold, fontSize = 23.sp) }
         val standard = prefs.customSwipeSymbols.isEmpty() && prefs.bottomRow == KeyboardLayout.standard
         AppearanceRow("键位", tr(if (standard) "标准" else "已自定义"), colors, { open(Page.KeyLayout) }) {
             Icon(KeyIcon.Keyboard, colors.tint, 20.dp)

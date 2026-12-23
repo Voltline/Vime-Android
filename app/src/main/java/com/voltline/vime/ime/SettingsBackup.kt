@@ -8,14 +8,14 @@ internal fun decodeSettings(
     obj: JSONObject, engineKeys: Set<String>, dates: List<String>, times: List<String>,
 ): Map<String, Any> = buildMap {
     require(obj.get("format") == "vime_android_settings_backup_v1")
-    for (key in listOf("keySound", "kanaLayout", "nineKeyNumbers", "previews", "autoPairBrackets", "prolongedKey",
+    for (key in listOf("keySound", "kanaLayout", "nineKeyNumbers", "previews", "autoPairBrackets",
         "englishCompletion", "englishContractions", "englishAutoCapitalize", "glideTyping", "englishDoubleSpacePeriod",
         "chineseInputEnabled", "japaneseInputEnabled", "koreanInputEnabled", "koreanTenKey",
         "japaneseRanking", "roundedKeyboardTop", "brandGearBadge")) {
         if (obj.has(key)) put(key, obj.get(key) as Boolean)
     }
     for ((key, range) in mapOf("theme" to KeyboardTheme.entries.indices, "oneHanded" to 0..2,
-        "previewDwellMs" to 0..500, "language" to 0..2, "layout" to 0..7)) {
+        "language" to 0..2, "layout" to 0..7)) {
         if (obj.has(key)) put(key, (obj.get(key) as Int).also { require(it in range) })
     }
     for ((key, range) in mapOf("haptic" to 0f..1f, "keyboardHeightScale" to KeyboardPrefs.HEIGHT_RANGE,

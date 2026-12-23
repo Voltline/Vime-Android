@@ -72,10 +72,17 @@ enum class Tab(val title: String) { Typing("试打"), Customize("定制"), Setti
 /** The pages a settings row opens, as iOS's NavigationStack does. */
 enum class Page(val title: String) {
     InputMethods("输入法"), Conversion("转换与联想"), FuzzyPinyin("模糊音"), Feel("手感与布局"), Clipboard("剪贴板"),
-    Fonts("字体"), UserDict("用户词典"), LearnedWords("学习记录"),
-    Personalization("个性化"), PersonalizationStats("个性化统计"),
+    Fonts("字体"), WordLibrary("词库"), AddedWords("我添加的"), ImportedWords("导入的"), LearnedWords("学到的"),
+    PersonalizationStats("个性化统计"),
     KeyLayout("键位"), Toolbar("工具栏"), NumberSymbols("符号与括号"), AppLanguage("界面语言"),
-    Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), Diagnostics("问题诊断"), About("关于 Vime"), Licenses("开源许可"),
+    Backup("备份与恢复"), Privacy("学习与隐私"), PrivacyPolicy("隐私政策"), Guide("启用指南"), Diagnostics("问题诊断"), About("关于 Vime"), Licenses("开源许可");
+
+    /** Whether an intent may open the page on its own: not a list that 词库 fills, nor a page for development builds. */
+    internal val opensDirectly get() = when (this) {
+        AddedWords, ImportedWords, LearnedWords -> false
+        Diagnostics, PersonalizationStats -> BuildConfig.DEBUG
+        else -> true
+    }
 }
 
 /** Whether Vime is turned on in the system's keyboard list, and chosen. */
@@ -107,9 +114,13 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
         var tab by rememberSaveable { mutableStateOf(if (initialPage == "Skins") Tab.Customize else Tab.Typing) }
         val pages = remember {
             mutableStateListOf<Page>().apply {
-                initialPage?.let { name -> Page.entries.firstOrNull { it.name == name && (it != Page.Diagnostics || BuildConfig.DEBUG) }?.let { add(it) } }
+                initialPage?.let { name -> Page.entries.firstOrNull { it.name == name && it.opensDirectly }?.let { add(it) } }
             }
         }
+        // Shared by 词库 and the lists one level down, so counts and lists agree.
+        val libraryOpen = Page.WordLibrary in pages
+        var libraryFocus by rememberSaveable { mutableStateOf(false) }
+        val library = remember(libraryOpen) { WordLibrary(context.applicationContext, showingLearned = libraryFocus) }
         // Keep the parent at the row the user opened, and start new destinations at the top.
         val settingsScroll = rememberScrollState()
         val pageScroll = remember { mutableMapOf<Page, ScrollState>() }
@@ -128,13 +139,14 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                             Page.InputMethods -> InputMethodsPage(prefs, colors)
                             Page.Conversion -> ConversionPage(prefs, colors) { pages += it }
                             Page.FuzzyPinyin -> FuzzyPage(prefs, colors)
-                            Page.Personalization -> PersonalizationPage(prefs, colors) { pages += Page.PersonalizationStats }
                             Page.PersonalizationStats -> PersonalizationStatsPage(colors)
                             Page.Feel -> FeelPage(prefs, colors)
                             Page.Clipboard -> ClipboardPage(prefs, colors)
                             Page.Fonts -> FontsPage(prefs, colors)
-                            Page.UserDict -> UserDictionaryPage(colors)
-                            Page.LearnedWords -> LearnedWordsPage(colors)
+                            Page.WordLibrary -> WordLibraryPage(library, prefs, colors) { pages += it }
+                            Page.AddedWords -> AddedWordsPage(library, colors)
+                            Page.ImportedWords -> StoredWordsPage(library, learned = false, colors)
+                            Page.LearnedWords -> StoredWordsPage(library, learned = true, colors)
                             Page.KeyLayout -> KeyLayoutPage(prefs, colors)
                             Page.NumberSymbols -> NumberSymbolsPage(prefs, colors)
                             Page.Toolbar -> ToolbarPage(prefs, colors)
@@ -150,7 +162,12 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                     } else when (tab) {
                         Tab.Typing -> TabScaffold(tr("试打"), colors) { TypingPage(prefs, setup, colors) { pages += Page.Guide } }
                         Tab.Customize -> TabScaffold(tr("定制"), colors) { CustomizePage(prefs, colors) { pages += it } }
-                        Tab.Settings -> TabScaffold(tr("设置"), colors, settingsScroll) { SettingsPage(prefs, setup, colors) { pages += it } }
+                        Tab.Settings -> TabScaffold(tr("设置"), colors, settingsScroll) {
+                            SettingsPage(prefs, setup, colors, openLearned = { libraryFocus = true; pages += Page.WordLibrary }) {
+                                libraryFocus = false
+                                pages += it
+                            }
+                        }
                     }
                 }
                 if (pages.isEmpty()) TabBar(tab, colors) { tab = it }
@@ -308,7 +325,11 @@ private fun InputMethodsPage(prefs: KeyboardPrefs, colors: AppColors) {
                 glyph = language.glyph, enabled = canToggle(language)) { toggle(language) }
         }
     }
-    Footnote("至少保留一种语言；切换后，下次打开键盘时生效", colors)
+    Footnote(when (enabled.size) {
+        3 -> "在键盘上，向上斜滑语言键切换语言；下次打开键盘时沿用上次的语言"
+        2 -> "在键盘上，向上滑动语言键切换语言；下次打开键盘时沿用上次的语言"
+        else -> "至少保留一种语言"
+    }, colors)
     if (isOn(InputLanguage.Japanese)) {
         SectionTitle("日语键盘", colors)
         Group(colors) {
@@ -353,16 +374,6 @@ private fun InputMethodsPage(prefs: KeyboardPrefs, colors: AppColors) {
             ChoiceRow(tr("天地人"), tr("用ㅣ、ㆍ、ㅡ三笔拼出元音的十键键盘，连按辅音键切换"), prefs.koreanTenKey, colors) { prefs.koreanTenKey = true }
         }
     }
-    if (enabled.size >= 2) {
-        SectionTitle("输入语言", colors)
-        Group(colors) {
-            SegmentRow("键盘打开时的语言", colors, enabled.map { it.title }, enabled.indexOf(prefs.openingLanguage).coerceAtLeast(0)) {
-                prefs.language = enabled[it].code
-            }
-        }
-        Footnote(if (enabled.size == 3) "打开键盘时使用的语言；在键盘上，向上斜滑语言键可在已启用的语言间切换"
-            else "打开键盘时使用的语言；在键盘上，向上滑动语言键即可在已启用的语言之间切换", colors)
-    }
 }
 
 /** A row of a choice list: an optional glyph, the title and a line under
@@ -405,15 +416,15 @@ private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors, open: (Page)
     SectionTitle("所有语言", colors)
     Group(colors) {
         ToggleRow("下一词联想", colors, prefs.phraseSuggestions, "确认文字后建议接下来的词") { prefs.phraseSuggestions = it }
+        if (prefs.japaneseInputEnabled || prefs.chineseModelApplies) {
+            RowDivider(colors)
+            ToggleRow("智能排序", colors, prefs.smartRanking, "用本地模型调整候选顺序") { prefs.smartRanking = it }
+        }
     }
     if (prefs.japaneseInputEnabled) {
         SectionTitle("日语", colors)
         Group(colors) {
-            ToggleRow("智能排序", colors, prefs.japaneseRanking, "用本地模型调整候选顺序") { prefs.japaneseRanking = it; if (it) prefs.requestModelRetry() }
-            RowDivider(colors)
             ToggleRow("实时转换", colors, prefs.liveConversion, "边打假名边显示转换结果，回车确认") { prefs.liveConversion = it }
-            RowDivider(colors)
-            ToggleRow("退格撤销转换", colors, prefs.undoConversion, "刚转换完按退格回到读音") { prefs.undoConversion = it }
             RowDivider(colors)
             if (prefs.chineseInputEnabled) {
                 ToggleRow("用拼音查词", colors, prefs.pinyinLookup, "输入普通话拼音也能找到日语词") { prefs.pinyinLookup = it }
@@ -425,8 +436,6 @@ private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors, open: (Page)
             RowDivider(colors)
             val marks = listOf("、。", "，．", "、．", "，。")
             SegmentRow("句读点", colors, marks, marks.indexOf(prefs.japanesePunctuation).coerceAtLeast(0), "键盘输入的逗号和句号") { prefs.japanesePunctuation = marks[it] }
-            RowDivider(colors)
-            ToggleRow("上滑输入全角符号", colors, prefs.japaneseFullWidthSymbols, "！？（）：；") { prefs.japaneseFullWidthSymbols = it }
         }
     }
     if (prefs.chineseInputEnabled) {
@@ -434,24 +443,17 @@ private fun ConversionPage(prefs: KeyboardPrefs, colors: AppColors, open: (Page)
         Group(colors) {
             val layout = ChineseLayout.of(prefs.layout)
             if (!layout.shapeCode && layout != ChineseLayout.Jyutping) {
-                ToggleRow("智能排序", colors, prefs.chineseLanguageModel, "用本地模型调整候选顺序") { prefs.chineseLanguageModel = it; if (it) prefs.requestModelRetry() }
-                RowDivider(colors)
-                val personal = listOf(prefs.personalSpelling, prefs.personalCorrections, prefs.personalInterests).count { it }
-                LinkRow("个性化", colors, if (personal == 0) tr("关闭") else trFmt("%d 项", personal), "拼写、纠错和兴趣") { open(Page.Personalization) }
+                ToggleRow("个性化", colors, prefs.personalization, "按你的拼写习惯和兴趣调整候选") { prefs.personalization = it }
                 RowDivider(colors)
                 val count = listOf(prefs.fuzzyRetroflex, prefs.fuzzyNasal, prefs.fuzzyInitials).count { it }
                 LinkRow("模糊音", colors, if (count == 0) tr("关闭") else trFmt("%d 项", count),
                     "平翘舌、前后鼻音、n/l 等") { open(Page.FuzzyPinyin) }
-                RowDivider(colors)
-                ToggleRow("纠错时显示正确拼音", colors, prefs.spellingHints, "在纠错候选上方标出改正后的拼音") { prefs.spellingHints = it }
                 RowDivider(colors)
             }
             if (layout == ChineseLayout.FullPinyin) {
                 ToggleRow("u 拆字", colors, prefs.radicalLookup, "先打 u，再打各部件的拼音查字，如 uwuniao 得到“鹜”") { prefs.radicalLookup = it }
                 RowDivider(colors)
             }
-            ToggleRow("上滑输入中文标点", colors, prefs.chinesePunctuation, "！？（）：；") { prefs.chinesePunctuation = it }
-            RowDivider(colors)
             SegmentRow("日期格式", colors, listOf("12月8日", "12-08", "12/08"), prefs.chineseDateFormats.indexOf(prefs.chineseDateFormat)) {
                 prefs.chineseDateFormat = prefs.chineseDateFormats[it]
             }
@@ -500,18 +502,20 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
     DisposableEffect(sampler) { onDispose { sampler.release() } }
     SectionTitle("按键反馈", colors)
     Group(colors) {
-        ToggleRow("按键声音", colors, prefs.keySound) { prefs.keySound = it }
-        RowDivider(colors)
+        // null turns the sound off; the scheme is kept for the quick switches.
         ChoiceChipRow(
-            title = "声音方案",
-            values = KeySoundScheme.entries,
-            selected = prefs.keySoundScheme,
-            label = { it.title },
-            enabled = prefs.keySound,
+            title = "按键声音",
+            values = listOf(null) + KeySoundScheme.entries,
+            selected = if (prefs.keySound) prefs.keySoundScheme else null,
+            label = { it?.title ?: "关闭" },
+            enabled = true,
             colors = colors,
         ) { scheme ->
-            prefs.keySoundScheme = scheme
-            sampler.playSoundSample(scheme)
+            prefs.keySound = scheme != null
+            if (scheme != null) {
+                prefs.keySoundScheme = scheme
+                sampler.playSoundSample(scheme)
+            }
         }
         RowDivider(colors)
         SliderRow("振动强度", colors, prefs.haptic, hapticDescription(prefs.haptic, LocalAppLocale.current)) { value ->
@@ -530,7 +534,7 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
             sampler.playHapticSample(preset, prefs.haptic)
         }
     }
-    Footnote("点按声音方案或振动风格可试听、试振，振动强度对每种风格都有效；靠近关闭、中、强时松手会吸附，档位之间可连续调节；静音时不播放按键声，振动效果以实际设备为准。", colors)
+    Footnote("点按可试听、试振；静音时不播放按键声", colors)
     SectionTitle("布局", colors)
     Group(colors) {
         SegmentRow("数字布局", colors, listOf("九宫格", "全键盘"), if (prefs.nineKeyNumbers) 0 else 1) { prefs.nineKeyNumbers = it == 0 }
@@ -550,21 +554,10 @@ private fun FeelPage(prefs: KeyboardPrefs, colors: AppColors) {
         }
         RowDivider(colors)
         ToggleRow("按键预览", colors, prefs.previews, "按下字母时在上方放大显示") { prefs.previews = it }
-        if (prefs.previews) {
-            RowDivider(colors)
-            val dwellNorm = (prefs.previewDwellMs / 500f).coerceIn(0f, 1f)
-            SliderRow("预览停留时间", colors, dwellNorm, "${prefs.previewDwellMs} ms") { raw ->
-                prefs.previewDwellMs = ((raw * 500f) / 10f).roundToInt() * 10
-            }
-        }
     }
     if (prefs.japaneseInputEnabled) {
         SectionTitle("日语", colors)
         Group(colors) {
-            if (!prefs.kanaLayout) {
-                ToggleRow("显示长音键", colors, prefs.prolongedKey) { prefs.prolongedKey = it }
-                RowDivider(colors)
-            }
             ToggleRow("数字转汉字", colors, prefs.japaneseNumberForms, "123 → 百二十三、一二三、壱百弐拾参") { prefs.japaneseNumberForms = it }
         }
     }
@@ -645,11 +638,9 @@ private fun PrivacyPage(colors: AppColors, open: (Page) -> Unit) {
     }
     SectionTitle("管理与删除", colors)
     Group(colors) {
-        LinkRow("学习记录", colors) { open(Page.LearnedWords) }
+        LinkRow("词库", colors) { open(Page.WordLibrary) }
         RowDivider(colors)
         LinkRow("剪贴板", colors) { open(Page.Clipboard) }
-        RowDivider(colors)
-        LinkRow("用户词典", colors) { open(Page.UserDict) }
         RowDivider(colors)
         LinkRow("备份与恢复", colors) { open(Page.Backup) }
     }
