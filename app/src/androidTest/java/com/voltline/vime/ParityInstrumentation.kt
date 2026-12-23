@@ -1103,6 +1103,32 @@ class ParityInstrumentation : Instrumentation() {
                 PortableSkin.remove(targetContext, skin.id)
             }
         }
+        scenario("a damaged or unreadable skin list is never written over") {
+            val list = java.io.File(targetContext.filesDir, "custom_skins.json")
+            val aside = java.io.File(targetContext.filesDir, "custom_skins.json.damaged")
+            val before = CustomSkinStore.load(targetContext)
+            try {
+                val first = CustomSkin.defaultTemplate().copy(id = "parity-1", name = "One")
+                val second = first.copy(id = "parity-2", name = "Two")
+                CustomSkinStore.save(targetContext, listOf(first))
+                check(CustomSkinStore.upsert(targetContext, second) == listOf(first, second))
+                check(CustomSkinStore.load(targetContext) == listOf(first, second))
+                // Cut off, as when the app is killed while writing.
+                val cut = list.readText().dropLast(40)
+                list.writeText(cut)
+                check(CustomSkinStore.load(targetContext).isEmpty() && aside.readText() == cut)
+                check(CustomSkinStore.upsert(targetContext, second) == listOf(second) && aside.readText() == cut)
+                val kept = list.readText()
+                check(list.setReadable(false))
+                check(CustomSkinStore.load(targetContext).isEmpty())
+                check(runCatching { CustomSkinStore.upsert(targetContext, first) }.isFailure)
+                check(list.setReadable(true) && list.readText() == kept)
+            } finally {
+                list.setReadable(true)
+                aside.delete()
+                CustomSkinStore.save(targetContext, before)
+            }
+        }
         // On this thread, not the main one, as the 个性化 page calls it.
         scenario("personalization totals, exposure and clearing interests") {
             fun counts() = personal("stats").getJSONObject("counts")
