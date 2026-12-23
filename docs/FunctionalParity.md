@@ -138,7 +138,7 @@
 | A06 | 词库：日语我添加的 | 计入 | `ja dictionary save and read`、`settings reflects both user dictionaries` | 读音、表记及词性读写 |
 | A07 | 词典文件导入导出与合并 | 计入 | 源码 | WordLibraryPage 一个导入入口，按内容识别 .scel、Rime 文本和 Vime JSON |
 | A08 | 旧词典迁移 | 计入 | 源码 | AppDictionaryPages.migrationError 处理旧文件和失败路径 |
-| A09 | 词库：导入的和学到的 | 计入 | `learned data import, list, export, forget`、`imported words turn learned once chosen, and each kind clears alone` | WordLibraryPage、AndroidLearnedWords，中日韩查询、筛选和逐条删除；中文导入的词选过一次后算学到的，两类分别清空 |
+| A09 | 词库：导入的和学到的 | 计入 | `learned data import, list, export, forget`、`imported words turn learned once chosen, and each kind clears alone`、`words left for the keyboard are merged after a key stopped it` | WordLibraryPage、AndroidLearnedWords，中日韩查询、筛选和逐条删除；中文导入的词选过一次后算学到的，两类分别清空 |
 | A10 | 学习记录文件交换 | 计入 | `learned data import, list, export, forget` | 中文导入与导出，其他语言支持导出 |
 | A11 | 清空学习与校准 | 计入 | `learning reset` | 按语言清除和全部清除入口，重开时处理清除请求 |
 | A12 | 跨端备份格式 | 计入 | `portable archive, invalid dictionary and clipboard opt-in` | PortableSettings、AndroidSettingsArchive，按 iOS 格式构造样本，含中日词典，拒绝异常词典 |

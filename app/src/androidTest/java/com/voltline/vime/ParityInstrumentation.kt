@@ -1033,6 +1033,17 @@ class ParityInstrumentation : Instrumentation() {
         }
     }
 
+    private fun importWords(text: String) =
+        learning("import", "zh") { put("data", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP)) }
+
+    private fun waitingWords() = targetContext.filesDir.walkTopDown().first { it.name == "RimePending" }.list()
+
+    // Rime takes in what the app left when the keyboard opens, unless a key is already waiting.
+    private fun openAndMerge() {
+        field(0)
+        waitFor(20000) { waitingWords().isNullOrEmpty() }
+    }
+
     private fun checkStores() {
         field(0)
         scenario("learned data import, list, export, forget") {
@@ -1049,19 +1060,12 @@ class ParityInstrumentation : Instrumentation() {
             fun words() = learning("list", "zh").getJSONArray("entries").let { all ->
                 (0 until all.length()).associate { all.getJSONObject(it).run { getString("text") to getBoolean("learned") } }
             }
-            fun import(text: String) = learning("import", "zh") { put("data", Base64.encodeToString(text.toByteArray(), Base64.NO_WRAP)) }
-            // Rime takes imports in when the keyboard opens, unless a key is already waiting.
-            fun open() {
-                field(0)
-                val waiting = targetContext.filesDir.walkTopDown().first { it.name == "RimePending" }
-                waitFor(10000) { waiting.list().isNullOrEmpty() }
-            }
             field(0)
             // Neither is in the dictionary, so only the import offers them.
-            check(import("晴窗雾\tqing chuang wu\t1\n霁月岚\tji yue lan\t1\n").run { getInt("added") == 2 && getString("name").isEmpty() })
+            check(importWords("晴窗雾\tqing chuang wu\t1\n霁月岚\tji yue lan\t1\n").run { getInt("added") == 2 && getString("name").isEmpty() })
             check(words().let { it["晴窗雾"] == false && it["霁月岚"] == false }) { words().toString() }
             val before = learning("summary", "all")
-            open()
+            openAndMerge()
             input("qingchuangwu")
             choose("晴窗雾")
             field(0)
@@ -1071,13 +1075,40 @@ class ParityInstrumentation : Instrumentation() {
             // The learned one goes and the unchosen import stays, before and after the keyboard acts.
             learning("clearLearned", "zh")
             check(words() == mapOf("霁月岚" to false)) { words().toString() }
-            open()
+            openAndMerge()
             input("jiyuelan")
             waitFor { !c.state.stale && c.state.candidates.any { it.text == "霁月岚" } }
             field(0)
             check(words().let { it["霁月岚"] == false && "晴窗雾" !in it }) { words().toString() }
             learning("clearImported", "zh")
             check("霁月岚" !in words())
+        }
+        scenario("words left for the keyboard are merged after a key stopped it") {
+            // Several files' worth, so the first keys come before the end.
+            val common = "的一是不了人我在有他这中大来上国个到说们"
+            val filler = buildString { for (a in common) for (b in common) for (d in common) append("$a$b$d\tni hao ma\t1\n") }
+            fun shown() = !c.state.stale && c.state.candidates.any { it.text == "霁月岚" }
+            fun typeAtOnce() {
+                field(0)
+                input("jiyuelan")
+                waitFor { !c.state.stale && c.state.candidates.isNotEmpty() }
+                check(!waitingWords().isNullOrEmpty()) { "nothing was stopped" }
+            }
+            importWords(filler + "霁月岚\tji yue lan\t1\n")
+            typeAtOnce()
+            openAndMerge()
+            input("jiyuelan")
+            waitFor { shown() }
+            field(0)
+            importWords(filler)
+            learning("forget", "zh") { put("text", "霁月岚"); put("reading", "ji yue lan") }
+            typeAtOnce()
+            openAndMerge()
+            input("jiyuelan")
+            waitFor { !c.state.stale && c.state.candidates.isNotEmpty() }
+            check(!shown()) { "a deleted word came back" }
+            learning("clearImported", "zh")
+            openAndMerge()
         }
         for (lang in listOf("zh", "ja")) scenario("$lang dictionary save and read") {
             val item = JSONObject().put("id", UUID.randomUUID().toString().uppercase())
