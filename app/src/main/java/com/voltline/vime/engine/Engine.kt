@@ -3,6 +3,7 @@ package com.voltline.vime.engine
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 
 /** The keyboard's primary languages (iOS's KeyboardInputLanguage without
  *  English, which is a mode inside each). `glyph` names it on the language key. */
@@ -162,23 +163,28 @@ object EngineData {
     @Synchronized
     fun install(context: Context): File {
         val dir = File(context.filesDir, "engine")
-        val version = context.assets.open("engine/VERSION").bufferedReader().use { it.readText().trim() }
+        // "synced" also copies again over what an earlier version may have left half written.
+        val version = context.assets.open("engine/VERSION").bufferedReader().use { it.readText().trim() } + " synced"
         val marker = File(dir, "VERSION")
         if (marker.exists() && marker.readText().trim() == version) return dir
         dir.deleteRecursively()
-        copy(context, "engine", dir)
+        val files = mutableListOf<File>()
+        copy(context, "engine", dir, files)
+        // On storage before the marker says so: a restart in between would leave empty files for good.
+        for (file in files) FileInputStream(file).use { it.fd.sync() }
         marker.writeText(version)
         return dir
     }
 
-    private fun copy(context: Context, path: String, target: File) {
+    private fun copy(context: Context, path: String, target: File, files: MutableList<File>) {
         val children = context.assets.list(path).orEmpty()
         if (children.isEmpty()) {
             target.parentFile?.mkdirs()
             context.assets.open(path).use { input -> target.outputStream().use { input.copyTo(it) } }
+            files += target
         } else {
             target.mkdirs()
-            for (child in children) copy(context, "$path/$child", File(target, child))
+            for (child in children) copy(context, "$path/$child", File(target, child), files)
         }
     }
 }
