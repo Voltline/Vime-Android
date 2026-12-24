@@ -128,6 +128,9 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
             if (pages.isNotEmpty()) pageScroll.remove(pages.removeAt(pages.lastIndex))
         }
         BackHandler(enabled = pages.isNotEmpty(), onBack = ::goBack)
+        // After an update, unless the app was opened for a page of its own.
+        var showsNotes by rememberSaveable { mutableStateOf(initialPage == null && WhatsNew.isDue(context)) }
+        if (showsNotes) WhatsNewSheet(colors, prefs.chineseInputEnabled, close = { showsNotes = false }) { pages += it }
         Box(Modifier.fillMaxSize()) {
             VimeSkyBackdrop(dark)
             Column(Modifier.fillMaxSize()) {
@@ -156,7 +159,7 @@ fun VimeApp(prefs: KeyboardPrefs, setup: SetupState, dark: Boolean, initialPage:
                             Page.PrivacyPolicy -> PrivacyPolicyPage(colors)
                             Page.Guide -> GuidePage(setup, colors) { prefs.hasCompletedOnboarding = false }
                             Page.Diagnostics -> DiagnosticsPage(colors, setup)
-                            Page.About -> AboutPage(colors) { pages += it }
+                            Page.About -> AboutPage(colors, showNotes = { showsNotes = true }) { pages += it }
                             Page.Licenses -> LicensesPage(colors)
                         }
                     } else when (tab) {
@@ -681,7 +684,7 @@ private fun GuidePage(setup: SetupState, colors: AppColors, onRestartOnboarding:
 }
 
 @Composable
-private fun AboutPage(colors: AppColors, open: (Page) -> Unit) {
+private fun AboutPage(colors: AppColors, showNotes: () -> Unit, open: (Page) -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         VimeLogo(colors.tint, 64.dp)
@@ -690,6 +693,8 @@ private fun AboutPage(colors: AppColors, open: (Page) -> Unit) {
     }
     UpdateCard(colors)
     Group(colors) {
+        LinkRow("更新内容", colors, onClick = showNotes)
+        RowDivider(colors)
         LinkRow("源代码", colors, value = "GitHub") {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Voltline/Vime-Android")))
         }

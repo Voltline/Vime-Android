@@ -228,7 +228,7 @@ fun FirstLaunchFlow(setup: SetupState, colors: AppColors, onFinish: () -> Unit) 
 }
 
 @Composable
-private fun PrimaryPill(label: String, colors: AppColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PrimaryPill(label: String, colors: AppColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier.height(50.dp).clip(RoundedCornerShape(14.dp)).background(colors.tint)
             .clickable(onClick = onClick).padding(horizontal = 24.dp),

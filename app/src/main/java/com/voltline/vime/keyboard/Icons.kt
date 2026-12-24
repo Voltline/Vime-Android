@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 
 /** Key and toolbar symbols, drawn so they look the same on every device. */
 enum class KeyIcon { ArrowLeft, ArrowUp, ArrowDown, LineStart, LineEnd, WordLeft, WordRight, Paste, Clipboard, ChevronLeft, ChevronRight, Eraser, ArrowRight, Backspace, Shift, ShiftOn, CapsLock, Emoji, ChevronDown, ChevronUp, Close, Return, Left, Right, Up, Down, Undo, Search, Pin, PinOn, Trash,
-    Sliders, Speaker, TextBox, Vibration, Cursor, Keyboard, Grid, Globe, UpDown, Check, Copy, Cut, SelectAll, Select }
+    Sliders, Speaker, TextBox, Vibration, Cursor, Keyboard, Grid, Globe, UpDown, Check, Copy, Cut, SelectAll, Select, Person, Shield }
 
 @Composable
 fun Icon(icon: KeyIcon, color: Color, size: Dp, modifier: Modifier = Modifier) {
@@ -216,6 +216,26 @@ fun DrawScope.drawIcon(icon: KeyIcon, color: Color) {
             drawCircle(color, w * 0.36f, center, style = stroke)
             drawOval(color, p(0.34f, 0.14f), Size(w * 0.32f, w * 0.72f), style = stroke)
             drawLine(color, p(0.14f, 0.5f), p(0.86f, 0.5f), stroke.width, StrokeCap.Round)
+        }
+        KeyIcon.Person -> {
+            drawCircle(color, w * 0.16f, p(0.5f, 0.31f), style = stroke)
+            drawPath(Path().apply {
+                moveTo(0.2f * size.width, 0.84f * size.height)
+                cubicTo(0.2f * size.width, 0.5f * size.height, 0.8f * size.width, 0.5f * size.height, 0.8f * size.width, 0.84f * size.height)
+                close()
+            }, color, style = stroke)
+        }
+        KeyIcon.Shield -> {
+            drawPath(Path().apply {
+                moveTo(0.5f * size.width, 0.12f * size.height)
+                lineTo(0.82f * size.width, 0.24f * size.height)
+                lineTo(0.82f * size.width, 0.48f * size.height)
+                cubicTo(0.82f * size.width, 0.68f * size.height, 0.68f * size.width, 0.82f * size.height, 0.5f * size.width, 0.89f * size.height)
+                cubicTo(0.32f * size.width, 0.82f * size.height, 0.18f * size.width, 0.68f * size.height, 0.18f * size.width, 0.48f * size.height)
+                lineTo(0.18f * size.width, 0.24f * size.height)
+                close()
+            }, color, style = stroke)
+            drawPath(path(0.36f to 0.5f, 0.47f to 0.61f, 0.65f to 0.4f), color, style = stroke)
         }
         KeyIcon.Check -> drawPath(path(0.2f to 0.52f, 0.42f to 0.74f, 0.82f to 0.28f), color, style = stroke)
         KeyIcon.UpDown -> {

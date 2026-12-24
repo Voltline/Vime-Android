@@ -1059,4 +1059,13 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "词库" to t("詞庫", "辞書", "Dictionary", "사전"),
     "还没有词语" to t("還沒有詞語", "単語はまだありません", "No Words Yet", "아직 단어가 없음"),
     "选过 %d 次" to t("選過 %d 次", "%d 回選択", "chosen %d times", "%d번 선택"),
+    // 更新内容 (iOS 1.7).
+    "更新内容" to t("更新內容", "新機能", "What's New", "새로운 기능"),
+    "词库合为一页" to t("詞庫合為一頁", "辞書を 1 つのページに", "One Dictionary page", "한 페이지로 모은 사전"),
+    "添加、导入和学到的词，都在“设置 › 词库”里管理。" to t("新增、匯入和學到的詞，都在「設定 › 詞庫」裡管理。", "追加・読み込み・学習した単語を「設定 › 辞書」でまとめて管理できます。", "Manage added, imported and learned words in Settings › Dictionary.", "추가하거나 가져오거나 학습한 단어를 ‘설정 › 사전’에서 모두 관리합니다."),
+    "按你的拼写习惯和兴趣调整中文候选，默认关闭。" to t("依你的拼寫習慣和興趣調整中文候選，預設關閉。", "入力のくせや興味に合わせて中国語の候補を調整します。初期設定はオフです。", "Adapts Chinese candidates to how you spell and what interests you. Off by default.", "입력 습관과 관심사에 맞춰 중국어 후보를 조정합니다. 기본적으로 꺼져 있습니다."),
+    "前往设置" to t("前往設定", "設定を開く", "Go to Settings", "설정으로 이동"),
+    "隐私政策已更新，补充了个性化等说明。" to t("隱私權政策已更新，補充了個人化等說明。", "プライバシーポリシーを更新し、パーソナライズなどの説明を追加しました。", "The Privacy Policy has been updated to cover Personalization and more.", "개인정보 처리방침을 업데이트해 개인화 등에 관한 설명을 추가했습니다."),
+    "查看隐私政策" to t("查看隱私權政策", "プライバシーポリシーを見る", "View Privacy Policy", "개인정보 처리방침 보기"),
+    "继续使用" to t("繼續使用", "続ける", "Continue", "계속"),
 )
