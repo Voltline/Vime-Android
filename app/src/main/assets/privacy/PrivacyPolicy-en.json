@@ -1,6 +1,6 @@
 {
-  "updated": "2026-12-23",
-  "effective": "2026-12-23",
+  "updated": "2026-12-24",
+  "effective": "2026-12-24",
   "scope": "This policy applies to the Vime for Android app (the “app”) and its input method (the “keyboard”), together “Vime”.",
   "introduction": "Vime is a multilingual keyboard for Japanese, Chinese, Korean and English provided by the developer Voltline (“we”). We take your personal information seriously and handle it lawfully, fairly, only as necessary and in good faith. This policy explains what information Vime handles when you use it, why, where it is kept, for how long, and how you can manage it. **Please read this policy before using Vime, especially the parts in bold**. Declining or withdrawing optional permissions does not affect basic typing.",
   "highlights": [
@@ -60,6 +60,12 @@
               "On this device; up to 1,024 words and 512 adjacent-word pairs, kept until you clear them or delete the app"
             ],
             [
+              "Personalization (off by default)",
+              "How often you type full pinyin or abbreviations; an interest direction (a set of numbers) computed from the Chinese words you confirm; how often kinds of candidates are shown and chosen. None of it contains words, pinyin or sentences",
+              "Adapt Chinese candidates to how you spell and what interests you",
+              "On this device; spelling habits and the interest direction are kept until you clear learned Chinese words, the counts until you delete the app. Turning it off stops recording and keeps existing data"
+            ],
+            [
               "User dictionary",
               "Readings or pinyin, words and phrases you add or import",
               "Offer them as conversion candidates",
@@ -112,6 +118,12 @@
               "Your best typing practice speed in each language (characters per minute)",
               "Show whether you set a new best when a practice ends",
               "On this device; kept until you delete the app"
+            ],
+            [
+              "Automatic backups on this device",
+              "Copies of the dictionary (words you added or imported and those Vime learned), learning data, keyboard settings, skins and fonts; no clipboard history",
+              "Return to an earlier state after a mistaken deletion, a bad import or a failed update",
+              "In the app's private storage; once a day while the phone is idle, or when you back up yourself. Only the latest 7 are kept and older ones are deleted. Not included in system backups, and deleted with the app"
             ],
             [
               "Update check",
@@ -190,7 +202,8 @@
       "paragraphs": [
         "3.1 **Where**. The information above is kept only on your device, in Vime's private app storage. It is never sent to any server. When Vime checks for or downloads an update, your device connects to GitHub's servers abroad, or to the gh-proxy.com mirror's servers when GitHub is slow or unreachable, which therefore learn your IP address and Vime version; apart from this, nothing is transferred across borders.",
         "3.2 **How long**. Retention for each kind of information is listed in the table in Section 1. Records beyond their time or size limits are removed automatically when the feature runs; deleting the Vime app deletes all of its data on your device.",
-        "3.3 **System backups**. If backup is on in Android (for example, Google account backup), Vime's settings, user dictionary, learning data, skins and fonts may be included in the backup and restored with it; backups are provided by Google or your device maker and follow their privacy terms. **Clipboard history is never included in system backups** and does not move to a new device during a device transfer. You can also export a .vimebackup file from the app and keep it yourself."
+        "3.3 **System backups**. If backup is on in Android (for example, Google account backup), Vime's settings, user dictionary, learning data, skins and fonts may be included in the backup and restored with it; backups are provided by Google or your device maker and follow their privacy terms. **Clipboard history is never included in system backups** and does not move to a new device during a device transfer. You can also export a .vimebackup file from the app and keep it yourself.",
+        "3.4 **Automatic backups on this device**. Each day while the phone is idle, the app copies the content listed in the table above to its own private storage; nothing is uploaded. **After you delete words or clear learning data, earlier backups on this device still hold the data from that time** until newer backups replace them or you delete the app; restoring an old backup brings that data back."
       ]
     },
     {
@@ -225,6 +238,10 @@
               "App: Settings › Learning & Privacy › Clear Learning & Calibration Data, which also clears imported words and key calibration and takes effect the next time the keyboard opens. In Settings › Dictionary you can also delete words one by one, or clear only the learned or imported words of a single language"
             ],
             [
+              "Personalization data",
+              "Clearing learned Chinese words in Settings › Dictionary, or Settings › Learning & Privacy › Clear Learning & Calibration Data, clears spelling habits and the interest direction; if personalization is off, they are cleared the next time you turn it on. The counts are removed when you delete the app"
+            ],
+            [
               "User dictionary",
               "App: Settings › Dictionary › Added, entry by entry on the Japanese or Chinese page"
             ],
@@ -239,6 +256,10 @@
             [
               "Custom fonts",
               "Delete them in the app's Customize › Font"
+            ],
+            [
+              "Automatic backups on this device",
+              "A new backup replaces the oldest one; you can also tap Back Up Now in Settings › Learning & Privacy › Backup & Restore. Deleting the app deletes every backup"
             ],
             [
               "All data",
