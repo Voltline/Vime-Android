@@ -497,6 +497,22 @@ class ParityInstrumentation : Instrumentation() {
             }
             check(wrong.isEmpty()) { wrong.joinToString() }
         }
+        scenario("an English word beside pinyin takes the dictionary's case") {
+            ui { c.prefs.chineseLanguageModel = true }
+            field(0)
+            // The model decides whether a mixed reading is shown, and a slow
+            // emulator can miss its window: type at a normal pace, and again.
+            waitFor(10000) { learning("summary", "all").getBoolean("zh") }
+            for ((keys, expected) in listOf("wodeiphone" to "我的iPhone", "womenzaigithubshangtijiao" to "我们在GitHub上提交",
+                "woxiangmaiPhone" to "我想买Phone")) {
+                val shown = (1..3).any {
+                    field(0)
+                    keys.forEach { key -> input(key.toString()); Thread.sleep(120) }
+                    runCatching { choose(expected) }.isSuccess
+                }
+                check(shown) { "$keys never offered $expected" }
+            }
+        }
         scenario("stale selection") {
             field(0)
             ui {
