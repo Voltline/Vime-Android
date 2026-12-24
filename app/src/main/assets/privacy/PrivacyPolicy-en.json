@@ -134,7 +134,7 @@
           ]
         },
         "1.3 **Preceding text in learning data**. To fit candidates to context, learning data is matched using SHA-256 hashes of the last 12 and the last 4 characters before the cursor; the text itself is not stored. Hashes are used for matching and are not the same as encryption or anonymization.",
-        "1.4 **What we don't do**. We don't collect your name, phone number, location, device identifiers or advertising identifiers, and we don't upload or store your contacts; we don't use your input, clipboard or personal data for advertising, profiling or cloud model training; and Vime includes no third-party SDKs.",
+        "1.4 **What we don't do**. We don't collect your name, phone number, location, device identifiers or advertising identifiers, and we don't upload or store your contacts; we don't use your input, clipboard or personal data for advertising, commercial profiling or cloud model training, and the interest direction in Personalization is used only on your device to adapt candidates; and Vime includes no third-party SDKs.",
         "1.5 **Feedback you send**. When you send us a problem description, screenshots or test logs through the channel below, we use them only as needed to investigate, resolve and reply. Test logs may contain text you typed; please check them and remove anything sensitive before sending."
       ]
     },
