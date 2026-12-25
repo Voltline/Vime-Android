@@ -1,10 +1,10 @@
 {
   "format": 1,
-  "engine": "b1dad4b22dbd1752c1318718d78ff4efba8d7f48",
-  "source_sha256": "e3c653f68be6cb601ea25c1428adcfc3ef84a5ad19c210c8afc48d9daf791f32",
-  "android": "9825c18d4b2c32fbe2a30155cb8598f98459fae0",
+  "engine": "da8453e531e8dd5b8d266e9d9c2f702edc10e3e5",
+  "source_sha256": "5a62d07bd5cfa899d12b9400e31a6b0742eed962a5d389eebf8f96be5ccdd6a0",
+  "android": "ee3a4644f78aee7575207d8957cb66745c212475",
   "bridge_sha256": "300fbd380285f42e03eecb9ef9700d6bad22e2c0995d7f8985740a2cf350ddf3",
-  "resources": "e3c653f68be6-1798100867",
-  "aar_sha256": "6617778ec3d8f599af4b85969f04e552d577d9f7055077593db79ae6e6334618",
-  "sealed_sha256": "adb6c9876cf9de3f4064d555e64362322aeac613b21c5da3953b8deb27005d37"
+  "resources": "5a62d07bd5cf-1798170063",
+  "aar_sha256": "381a541d99fcc7c2c1fdadaaa24de41f855ba58d3edfc89eaad260266f79037e",
+  "sealed_sha256": "4de1e868a17eae615a3ad1bc2156351564608e5b526be760af644fe697246a80"
 }
