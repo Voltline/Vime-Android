@@ -513,6 +513,27 @@ class ParityInstrumentation : Instrumentation() {
                 check(shown) { "$keys never offered $expected" }
             }
         }
+        scenario("mixed pinyin leads with the word it spells, not a correction rule's") {
+            ui { c.prefs.chineseLanguageModel = true }
+            field(0)
+            waitFor(10000) { learning("summary", "all").getBoolean("zh") }
+            val wrong = listOf("sji" to "手机", "dfang" to "地方", "nme" to "那么", "xzai" to "现在").filterNot { (keys, expected) ->
+                // A slow emulator can miss the ranking's window: up to three tries.
+                (1..3).any {
+                    field(0)
+                    input("jintian")
+                    choose("今天")
+                    keys.forEach { key -> input(key.toString()); Thread.sleep(120) }
+                    Thread.sleep(500)
+                    waitFor { !c.state.stale }
+                    var top = emptyList<String>()
+                    ui { top = c.state.candidates.take(5).map { it.text } }
+                    output.appendLine("MIXED $keys " + top.joinToString("|"))
+                    top.firstOrNull() == expected
+                }
+            }
+            check(wrong.isEmpty()) { "not first: $wrong" }
+        }
         scenario("stale selection") {
             field(0)
             ui {
