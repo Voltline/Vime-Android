@@ -119,6 +119,10 @@ object CustomSkinStore {
     fun save(context: Context, skins: List<CustomSkin>) {
         // Never write over a list that cannot be read.
         read(context)
+        write(context, skins)
+    }
+
+    private fun write(context: Context, skins: List<CustomSkin>) {
         val arr = JSONArray()
         skins.forEach { arr.put(it.toJson()) }
         val target = file(context)
@@ -132,15 +136,17 @@ object CustomSkinStore {
         }
     }
 
-    fun upsert(context: Context, skin: CustomSkin): List<CustomSkin> {
-        val list = load(context).filterNot { it.id == skin.id } + skin
-        save(context, list)
+    @Synchronized
+    fun upsert(context: Context, skin: CustomSkin, previousId: String = skin.id): List<CustomSkin> {
+        val list = read(context).filterNot { it.id == skin.id || it.id == previousId } + skin
+        write(context, list)
         return list
     }
 
+    @Synchronized
     fun delete(context: Context, id: String): List<CustomSkin> {
-        val list = load(context).filterNot { it.id == id }
-        save(context, list)
+        val list = read(context).filterNot { it.id == id }
+        write(context, list)
         return list
     }
 

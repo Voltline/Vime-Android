@@ -84,7 +84,7 @@ object WordDeletion {
         fun latin(c: String) = c == "'" || c == "_" || (!cjk(c) && c.codePoints().anyMatch { Character.isLetterOrDigit(it) })
         if (clusters[0].any { it == '\n' || it == '\r' }) return clusters[0].length
         var i = 0; var length = 0
-        while (i < clusters.size && clusters[i].isBlank() && clusters[i].none { it == '\n' }) { length += clusters[i].length; i++ }
+        while (i < clusters.size && clusters[i].isBlank() && clusters[i].none { it == '\n' || it == '\r' }) { length += clusters[i].length; i++ }
         if (i == clusters.size) return maxOf(1, length)
         val anchor = clusters[i]
         when {
@@ -182,13 +182,13 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     private fun refreshAssistance() {
-        val allowed = ready && active && editorField.assists && !composing && glideCommit == null
+        val allowed = ready && active && editorField.assists && !composing && !applyingGlide && glideCommit == null
         assistance.refresh(
             english = allowed && panel == Panel.Keyboard && state.english && !state.suppressEnglish && prefs.englishCompletion,
             numbers = allowed && panel == Panel.Numbers,
         )
     }
-    private var deletedAt = -1
+    private var deletedAnchor: EditAnchor? = null
     /** The field's return action ("发送", "搜索"…), or null for a new line. */
     var returnAction by mutableStateOf<String?>(null); private set
 
@@ -440,9 +440,10 @@ class KeyboardController(private val service: InputMethodService) {
 
     /** ⌫ held past 1.2 s: two letters of a composition, else a word. */
     fun deleteWordBackward() {
-        if (editorField.password) { backspace(); return }
+        if (editorField.password || hasSelection) { backspace(); return }
         if (composing) { backspace(); if (composing) backspace(); return }
         val connection = service.currentInputConnection ?: return
+        if (!connection.getSelectedText(0).isNullOrEmpty()) { backspace(); return }
         val length = WordDeletion.length(connection.getTextBeforeCursor(200, 0)?.toString().orEmpty())
         if (length <= 1) { backspace(); return }
         discardLineUndo()
@@ -452,6 +453,8 @@ class KeyboardController(private val service: InputMethodService) {
 
     /** The space bar held or a key swiped sideways: caret steps; vertical ones are lines. */
     fun moveCursor(x: Int, y: Int) {
+        glideCommit = null
+        discardLineUndo()
         if (ready && composing) apply(NativeEngine.confirm())
         // Sideways steps set the caret directly: key events sent in a burst can be dropped.
         val extracted = if (x != 0 && !editorField.password) service.currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) else null
@@ -513,12 +516,18 @@ class KeyboardController(private val service: InputMethodService) {
         val before = connection.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
         val line = before.substringAfterLast('\n')
         if (line.isEmpty() && selected.isEmpty()) return
+        discardLineUndo()
         connection.beginBatchEdit()
-        if (selected.isNotEmpty()) connection.commitText("", 1)
-        if (line.isNotEmpty()) connection.deleteSurroundingText(line.length, 0)
-        connection.endBatchEdit()
-        deletedLine = line + selected
-        deletedAt = caret() ?: -1
+        try {
+            if (selected.isNotEmpty() && !connection.commitText("", 1)) return
+            val removed = if (line.isNotEmpty() && connection.deleteSurroundingText(line.length, 0)) line else ""
+            if (removed.isEmpty() && selected.isEmpty()) return
+            deletedLine = removed + selected
+        } finally {
+            connection.endBatchEdit()
+        }
+        deletedAnchor = connection.editAnchor()
+        if (deletedAnchor == null) discardLineUndo()
         if (ready) { command("dismissSuggestions"); updateLeftContext(ownDeletion = true) }
     }
 
@@ -555,12 +564,18 @@ class KeyboardController(private val service: InputMethodService) {
     /** ↶ in the toolbar: puts back what the last swipe removed. */
     fun undoLineDeletion() {
         val text = deletedLine ?: return
-        discardLineUndo()
-        service.currentInputConnection?.commitText(text, 1)
-        updateLeftContext()
+        val connection = service.currentInputConnection ?: return
+        if (deletedAnchor == null || deletedAnchor != connection.editAnchor()) {
+            discardLineUndo()
+            return
+        }
+        if (connection.commitText(text, 1)) {
+            discardLineUndo()
+            updateLeftContext()
+        }
     }
 
-    private fun discardLineUndo() { deletedLine = null; deletedAt = -1 }
+    private fun discardLineUndo() { deletedLine = null; deletedAnchor = null }
 
     /** A selection can change while the offline reading is being looked up. */
     var selectedForConversion by mutableStateOf<String?>(null); private set
@@ -625,7 +640,8 @@ class KeyboardController(private val service: InputMethodService) {
         else clearSelection()
         if (start != end) assistance.reset() else assistance.caretChanged()
         if (glideCommit != null && !applyingGlide && activeGlideCommit() == null) glideCommit = null
-        if (deletedLine != null && (start != end || start != deletedAt)) discardLineUndo()
+        val deletedAt = deletedAnchor?.caret
+        if (deletedLine != null && (start != end || (deletedAt != null && start != deletedAt))) discardLineUndo()
         updateLeftContext(ownDeletion = false)
     }
 
@@ -651,17 +667,14 @@ class KeyboardController(private val service: InputMethodService) {
         return true
     }
 
-    private fun caret(): Int? = service.currentInputConnection
-        ?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
-        ?.let { it.startOffset + it.selectionEnd }
     // MARK: Glide typing (KeyboardView+Glide)
 
     /** A word typed by gliding over the letters, still last before the caret
      *  with its automatic space; `alternatives` are the other words it could
      *  mean, best first. */
-    data class GlideCommit(val inserted: String, val alternatives: List<String>, val glided: Boolean = true)
+    private data class GlideCommit(val inserted: String, val alternatives: List<String>, val anchor: EditAnchor)
 
-    var glideCommit by mutableStateOf<GlideCommit?>(null); private set
+    private var glideCommit by mutableStateOf<GlideCommit?>(null)
     private var applyingGlide = false
 
     /** Glides type on the English letter keys while the setting is on; the
@@ -714,12 +727,19 @@ class KeyboardController(private val service: InputMethodService) {
         val before = connection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         val next = connection?.getTextAfterCursor(1, 0)?.toString()?.firstOrNull()
         val space = if (glideNeedsLeadingSpace(before)) " " else ""
-        val commit = GlideCommit(shape(best) + autoSpace(next), words.drop(1).map(shape))
+        val inserted = shape(best) + autoSpace(next)
         feedback()
-        glideCommit = commit
+        glideCommit = null
         applyingGlide = true
-        literal(space + commit.inserted)
-        applyingGlide = false
+        try {
+            literal(space + inserted)
+        } finally {
+            applyingGlide = false
+        }
+        val anchor = connection?.editAnchor()
+        if (anchor != null && anchor.context.before.endsWith(inserted)) {
+            glideCommit = GlideCommit(inserted, words.drop(1).map(shape), anchor)
+        }
         updateEnglishAutoShift()
     }
 
@@ -728,9 +748,7 @@ class KeyboardController(private val service: InputMethodService) {
         val commit = glideCommit ?: return null
         if (composing) return null
         val connection = service.currentInputConnection ?: return null
-        if (!connection.getSelectedText(0).isNullOrEmpty()) return null
-        val before = connection.getTextBeforeCursor(commit.inserted.length, 0)?.toString() ?: return null
-        return commit.takeIf { before == it.inserted }
+        return commit.takeIf { it.anchor.matches(connection.editAnchor(), it.inserted) }
     }
 
     /** The glide's other words for the candidate bar, while it still stands. */
@@ -740,17 +758,23 @@ class KeyboardController(private val service: InputMethodService) {
      *  alternative, so the choice can be undone from the bar. */
     fun chooseGlideAlternative(word: String) {
         val commit = activeGlideCommit() ?: run { glideCommit = null; return }
+        if (word !in commit.alternatives) return
+        val connection = service.currentInputConnection ?: return
+        val inserted = word + if (commit.inserted.endsWith(" ")) " " else ""
         feedback()
-        val space = if (commit.inserted.endsWith(" ")) " " else ""
-        val connection = service.currentInputConnection
-        applyingGlide = true
-        connection?.beginBatchEdit()
-        connection?.deleteSurroundingText(commit.inserted.length, 0)
-        commit(word + space)
-        connection?.endBatchEdit()
-        applyingGlide = false
-        val old = commit.inserted.trim()
-        glideCommit = GlideCommit(word + space, listOf(old) + commit.alternatives.filter { it != word }, commit.glided)
+        glideCommit = null
+        discardLineUndo()
+        connection.beginBatchEdit()
+        try {
+            if (!replaceSuffix(commit.inserted, inserted,
+                    { connection.deleteSurroundingText(it, 0) }, { connection.commitText(it, 1) })) return
+        } finally {
+            connection.endBatchEdit()
+        }
+        val anchor = connection.editAnchor()
+        if (anchor != null && anchor.context.before.endsWith(inserted)) {
+            glideCommit = GlideCommit(inserted, listOf(commit.inserted.trim()) + commit.alternatives.filter { it != word }, anchor)
+        }
         updateLeftContext(ownDeletion = true)
     }
 
@@ -769,8 +793,8 @@ class KeyboardController(private val service: InputMethodService) {
     private fun deleteGlideWord(): Boolean {
         val commit = activeGlideCommit()
         glideCommit = null
-        if (commit == null || !commit.glided) return false
-        service.currentInputConnection?.deleteSurroundingText(commit.inserted.length, 0)
+        if (commit == null) return false
+        if (service.currentInputConnection?.deleteSurroundingText(commit.inserted.length, 0) != true) return false
         dismissSuggestions()
         updateLeftContext(ownDeletion = true)
         updateEnglishAutoShift()
@@ -970,25 +994,27 @@ class KeyboardController(private val service: InputMethodService) {
      *  selection, so nothing is lost the way a keyboard's partial read is on iOS. */
     fun selectAll() {
         if (composing) apply(NativeEngine.confirm())
-        service.currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+        if (service.currentInputConnection?.performContextMenuAction(android.R.id.selectAll) != true) return
         selecting = true
         selectionAnchor = 0
     }
 
     fun copySelection() {
         if (!hasSelection || editorField.password) return
-        service.currentInputConnection?.performContextMenuAction(android.R.id.copy)
+        if (service.currentInputConnection?.performContextMenuAction(android.R.id.copy) != true) return
         showNotice("已复制")
     }
 
     fun cutSelection() {
         if (!hasSelection || editorField.password) return
-        service.currentInputConnection?.performContextMenuAction(android.R.id.cut)
+        if (service.currentInputConnection?.performContextMenuAction(android.R.id.cut) != true) return
         selecting = false
         selectionAnchor = -1
     }
 
     fun moveCaret(keyCode: Int) {
+        glideCommit = null
+        discardLineUndo()
         if (composing) apply(NativeEngine.confirm())
         if (selecting) {
             // Shift held: the field extends the selection, as with a hardware keyboard.
@@ -1005,6 +1031,8 @@ class KeyboardController(private val service: InputMethodService) {
     /** 行首, 行尾, 前一词, 后一词: steps planned on the text around the caret,
      *  as KeyboardEditCommands does; a selection collapses to its right edge. */
     fun editStep(action: EditStep) {
+        glideCommit = null
+        discardLineUndo()
         if (editorField.password) return
         if (composing) apply(NativeEngine.confirm())
         val connection = service.currentInputConnection ?: return
@@ -1100,8 +1128,14 @@ class KeyboardController(private val service: InputMethodService) {
     /** A new field, or the keyboard shown again. */
     fun startInput(restarting: Boolean) {
         pairs.clear()
+        glideCommit = null
+        discardLineUndo()
         clearSelection()
-        val nextField = EditorField(service.currentInputEditorInfo)
+        val info = service.currentInputEditorInfo
+        selecting = false
+        selectionAnchor = -1
+        fieldSelection = (info?.initialSelStart ?: -1) to (info?.initialSelEnd ?: -1)
+        val nextField = EditorField(info)
         if (restarting && active && editorField == nextField) {
             refreshSelection()
             assistance.reset()
@@ -1129,8 +1163,6 @@ class KeyboardController(private val service: InputMethodService) {
         refreshKeyInfo()
         panel = Panel.Keyboard
         shifted = false; capsLocked = false
-        discardLineUndo()
-        glideCommit = null
         returnAction = actionTitle(service.currentInputEditorInfo)
         if (ready) apply(NativeEngine.startInput()) else state = EngineState.empty
         catalogs = null
@@ -1142,6 +1174,8 @@ class KeyboardController(private val service: InputMethodService) {
 
     /** The keyboard hides: keep what is composed as typed. */
     fun finishInput() {
+        glideCommit = null
+        discardLineUndo()
         clearSelection()
         originalSelection = null
         pairs.clear()

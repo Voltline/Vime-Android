@@ -38,3 +38,19 @@ internal data class TypingContext(val before: String, val after: String) {
         }
     }
 }
+
+/** One short-lived edit in a single input session. Some editors omit absolute offsets. */
+internal data class EditAnchor(val context: TypingContext, val caret: Int?) {
+    fun matches(current: EditAnchor?, suffix: String): Boolean =
+        current == this && context.before.endsWith(suffix)
+}
+
+/** Do not append a replacement if the editor refused the delete. */
+internal inline fun replaceSuffix(
+    original: String, replacement: String, delete: (Int) -> Boolean, insert: (String) -> Boolean,
+): Boolean {
+    if (!delete(original.length)) return false
+    if (insert(replacement)) return true
+    insert(original)
+    return false
+}

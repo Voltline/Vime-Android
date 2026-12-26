@@ -291,7 +291,7 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
     }
     status?.let { Footnote(it, colors) }
 
-    AutomaticBackups(colors)
+    AutomaticBackups(colors, busy) { busy = it }
 
     SectionTitle("重置", colors)
     Group(colors) {
@@ -319,24 +319,23 @@ fun BackupPage(prefs: KeyboardPrefs, colors: AppColors) {
 
 /** The daily local snapshots ([LocalBackups]): back up now, or restore one. */
 @Composable
-private fun AutomaticBackups(colors: AppColors) {
+private fun AutomaticBackups(colors: AppColors, working: Boolean, setWorking: (Boolean) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var snapshots by remember { mutableStateOf(LocalBackups.list(context)) }
     var confirm by remember { mutableStateOf<File?>(null) }
-    var working by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf(if (LocalBackups.restoreFailed) "恢复未完成，已保留备份" else null) }
     val format = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
 
     SectionTitle("自动备份", colors)
     Group(colors) {
         SettingRow("立即备份", colors, onClick = {
             if (working) return@SettingRow
-            working = true
+            setWorking(true)
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { LocalBackups.snapshot(context) != null }
                 snapshots = LocalBackups.list(context)
-                working = false
+                setWorking(false)
                 note = if (ok) "已备份" else "备份失败"
             }
         }) {
@@ -354,7 +353,7 @@ private fun AutomaticBackups(colors: AppColors) {
                 onClick = {
                     if (working) return@SettingRow
                     if (!armed) { confirm = snapshot.file; return@SettingRow }
-                    working = true
+                    setWorking(true)
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { LocalBackups.prepareRestore(context, snapshot.file) }
                         if (ok) {
@@ -363,7 +362,7 @@ private fun AutomaticBackups(colors: AppColors) {
                             launch?.component?.let { context.startActivity(Intent.makeRestartActivityTask(it)) }
                             Runtime.getRuntime().exit(0)
                         }
-                        working = false
+                        setWorking(false)
                         confirm = null
                         snapshots = LocalBackups.list(context)
                         note = "恢复失败，当前数据没有改动"

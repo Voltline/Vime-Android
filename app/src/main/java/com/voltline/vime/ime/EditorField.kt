@@ -32,14 +32,30 @@ internal data class EditorField(private val type: Int, private val options: Int 
 }
 
 internal fun InputConnection.typingContext(): TypingContext? {
-    if (android.os.Build.VERSION.SDK_INT >= 31) {
-        val text = getSurroundingText(TypingContext.LIMIT, 16, 0) ?: return null
-        val caret = text.selectionStart
-        if (caret != text.selectionEnd || caret !in 0..text.text.length) return null
-        return TypingContext(text.text.substring(0, caret), text.text.substring(caret))
-    }
+    if (android.os.Build.VERSION.SDK_INT >= 31) return editAnchor()?.context
+    return legacyContext()
+}
+
+private fun InputConnection.legacyContext(): TypingContext? {
     if (!getSelectedText(0).isNullOrEmpty()) return null
     val before = getTextBeforeCursor(TypingContext.LIMIT, 0) ?: return null
     val after = getTextAfterCursor(16, 0) ?: return null
     return TypingContext(before.toString(), after.toString())
+}
+
+internal fun InputConnection.editAnchor(): EditAnchor? {
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        val sample = getSurroundingText(TypingContext.LIMIT, 16, 0) ?: return null
+        val i = sample.selectionStart
+        if (i != sample.selectionEnd || i !in 0..sample.text.length) return null
+        return EditAnchor(TypingContext(sample.text.substring(0, i), sample.text.substring(i)),
+            sample.offset.takeIf { it >= 0 }?.plus(i))
+    }
+    val context = legacyContext() ?: return null
+    val selection = getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply {
+        hintMaxChars = 1
+    }, 0)
+    val caret = selection?.takeIf { it.selectionStart >= 0 && it.selectionStart == it.selectionEnd }
+        ?.let { it.startOffset + it.selectionEnd }
+    return EditAnchor(context, caret)
 }
