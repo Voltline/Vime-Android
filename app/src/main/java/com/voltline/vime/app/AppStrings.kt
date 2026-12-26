@@ -647,6 +647,7 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "立即备份" to t("立即備份", "今すぐバックアップ", "Back Up Now", "지금 백업"),
     "备份" to t("備份", "バックアップ", "Back Up", "백업"),
     "已备份" to t("已備份", "バックアップしました", "Backed up", "백업했습니다"),
+    "恢复未完成，已保留备份" to t("復原未完成，已保留備份", "復元は完了していません。バックアップは保存されています", "Restore incomplete. Your backups have been kept.", "복원이 완료되지 않았습니다. 백업은 보관되어 있습니다."),
     "备份失败" to t("備份失敗", "バックアップに失敗しました", "Backup failed", "백업하지 못했습니다"),
     "恢复" to t("復原", "復元", "Restore", "복원"),
     "确认恢复" to t("確認復原", "復元を確定", "Confirm Restore", "복원 확인"),
