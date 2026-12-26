@@ -26,8 +26,8 @@ android {
         testInstrumentationRunner = "com.voltline.vime.ParityInstrumentation"
         minSdk = 28
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.4"
+        versionCode = 15
+        versionName = "1.0.5"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
