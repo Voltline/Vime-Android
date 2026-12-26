@@ -110,6 +110,10 @@ data class EngineState(
     val numberForms: List<String> = emptyList(),
     /** Where the caret stands in `preedit` (UTF-16) when not at its end; null at the end. */
     val caret: Int? = null,
+    /** 26-key full pinyin takes a glide: one word a gesture (ChineseInputSession.acceptsPinyinGlide). */
+    val pinyinGlide: Boolean = false,
+    /** A glide is still being decoded; its letters may not be in `preedit` yet. */
+    val glidePending: Boolean = false,
 ) {
     val english: Boolean get() = language == "english"
 
@@ -152,6 +156,8 @@ data class EngineState(
                 obj.optBoolean("suppressEnglish"),
                 strings(obj.optJSONArray("numberForms")).distinct(),
                 if (obj.has("caret")) obj.getInt("caret") else null,
+                obj.optBoolean("pinyinGlide"),
+                obj.optBoolean("glidePending"),
             )
         }
     }

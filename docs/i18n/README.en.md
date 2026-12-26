@@ -37,7 +37,7 @@ Vime for Android is the Android client of [Vime](https://github.com/Voltline/Vim
 
 ## More input options
 
-Choose from six Shuangpin schemes, Wubi, Zhuyin, Cangjie, Quick, Jyutping, and Korean two-set and Cheonjiin keyboards. English supports glide typing. Landscape and tablet layouts, sound packs and haptic presets are available.
+Choose from six Shuangpin schemes, Wubi, Zhuyin, Cangjie, Quick, Jyutping, and Korean two-set and Cheonjiin keyboards. English and full Pinyin support glide typing. Landscape and tablet layouts, sound packs and haptic presets are available.
 
 [Feature comparison and remaining checks (Chinese)](../FunctionalParity.md)
 

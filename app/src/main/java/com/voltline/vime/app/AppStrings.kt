@@ -860,7 +860,7 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
     "键面标出各键的韵母" to t("鍵面標出各鍵的韻母", "キーに韻母を表示します", "Keys show the finals they type", "키에 운모를 표시합니다"),
     // Glide typing (strings from iOS's Localizable.xcstrings).
     "滑行输入" to t("滑動輸入", "スライドで入力", "Slide to Type", "밀어서 입력"),
-    "划过字母输入单词，字母键横划不再移动光标" to t("在字母上滑過以輸入單字，字母鍵橫滑不再移動游標", "文字をなぞって単語を入力。文字キーの横スワイプでカーソルは移動しなくなります", "Slide across the letters to type a word; swiping sideways on a letter no longer moves the cursor", "글자 위를 밀어서 단어를 입력합니다. 글자 키를 옆으로 밀어도 커서가 움직이지 않습니다"),
+    "英文和中文全拼可划过字母输入，字母键横划不再移动光标" to t("英文和中文全拼可滑過字母輸入，字母鍵橫滑不再移動游標", "英語と中国語の全拼で文字をなぞって入力。文字キーの横スワイプでカーソルは移動しなくなります", "Glide to type English or full Pinyin. Swiping sideways on letters no longer moves the cursor.", "영어와 중국어 전체 병음에서 밀어서 입력합니다. 글자 키를 옆으로 밀어도 커서가 움직이지 않습니다"),
 
     // User Dictionaries (G3)
     "搜索词语或拼音" to t("搜尋詞語或拼音", "単語またはピンインを検索", "Search words or pinyin", "단어 또는 병음 검색"),
