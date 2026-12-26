@@ -598,6 +598,18 @@ class ParityInstrumentation : Instrumentation() {
             field(1)
             ui { c.literal("one\ntwo"); c.deleteLine(); check(text == "one\n"); c.undoLineDeletion(); check(text == "one\ntwo") }
         }
+        scenario("line undo ignores a changed field at the same caret") {
+            field(1)
+            ui {
+                c.literal("one\ntwo")
+                c.deleteLine()
+                check(text == "one\n")
+                editor.view.setText("tea\n")
+                editor.view.setSelection(4)
+                c.undoLineDeletion()
+                check(text == "tea\n")
+            }
+        }
         scenario("URL adaptation and restore") {
             field(0, type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
             ui { check(c.state.english && qwertyPlane(c).any { it.spec.label == "/" }) }

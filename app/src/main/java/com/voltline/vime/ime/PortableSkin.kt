@@ -157,7 +157,8 @@ internal object PortableSkin {
         while (true) {
             val suffix = " $number"
             // Skin names are limited to 60 characters.
-            val candidate = base.take(60 - suffix.length) + suffix
+            val count = minOf(base.codePointCount(0, base.length), 60 - suffix.length)
+            val candidate = base.substring(0, base.offsetByCodePoints(0, count)) + suffix
             if (candidate !in taken) return candidate
             number++
         }
@@ -241,7 +242,7 @@ internal object PortableSkin {
         write(context, id, data)
         // Upgrade old Android-only IDs to the UUID carried by the portable file.
         val saved = skin.copy(id = id, name = skin.name.trim())
-        CustomSkinStore.save(context, CustomSkinStore.load(context).filterNot { it.id == skin.id || it.id == id } + saved)
+        CustomSkinStore.upsert(context, saved, previousId = skin.id)
         return saved
     }
 

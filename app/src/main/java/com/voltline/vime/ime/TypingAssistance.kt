@@ -133,11 +133,8 @@ internal class TypingAssistance(
         connection.beginBatchEdit()
         try {
             if (connection.typingContext() != anchor || !anchor.before.endsWith(suffix)) return false
-            if (!connection.deleteSurroundingText(suffix.length, 0)) return false
-            if (!connection.commitText(text, 1)) {
-                connection.commitText(suffix, 1)
-                return false
-            }
+            if (!replaceSuffix(suffix, text,
+                    { connection.deleteSurroundingText(it, 0) }, { connection.commitText(it, 1) })) return false
         } finally {
             connection.endBatchEdit()
         }
