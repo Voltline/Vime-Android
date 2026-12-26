@@ -483,7 +483,8 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             if (gliding) { glidePath?.add(rootPoint); overlay.glidePoint(rootPoint); continue }
                             if (cursor) {
                                 val x = ((change.position.x - anchor.x) / (8 * unit)).toInt()
-                                val y = if (isSpace) ((change.position.y - anchor.y) / (24 * unit)).toInt() else 0
+                                // Both caret gestures move up and down too, once started.
+                                val y = ((change.position.y - anchor.y) / (24 * unit)).toInt()
                                 if (x != 0 || y != 0) {
                                     anchor = Offset(anchor.x + x * 8 * unit, anchor.y + y * 24 * unit)
                                     overlay.onCursor(x, y)
