@@ -29,7 +29,7 @@ python3 "$root/scripts/build_kana_index.py" "$bundle/Dictionary" "$out/KanaReadi
 for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv ChineseEmojiHant.tsv \
          ChineseEmojiPinyin.tsv PinyinFalseFriends.tsv SupplementalLexicon.json OrthographyPreferences.json \
          EmojiCatalog.json KatakanaEnglish.tsv JapaneseMisreadings.tsv LearningExclusions.bin PredictionBlocklist.bin \
-         PredictionBlocklistJapanese.bin KoreanLexicon.bin PredictionBlocklistKorean.bin EnglishGlideLexicon.txt \
+         PredictionBlocklistJapanese.bin KoreanLexicon.bin PredictionBlocklistKorean.bin EnglishGlideLexicon.txt PinyinGlideLexicon.txt \
          VimeSemanticZh.bin VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
          VimeLMManifestZhV2KVBatchV4-fp32kv.json VimeLMManifestJaKVBatchV4-fp32kv.json; do
     if [ -f "$res/$f" ]; then

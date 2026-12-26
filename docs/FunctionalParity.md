@@ -54,6 +54,7 @@
 | K08 | 英文单词补全 | 计入 | `English word and emoji resources` | englishWord 词表，界面选 hel → help |
 | K09 | 英文表情建议 | 计入 | `English word and emoji resources` | TypingAssistance.completions 及可显示字形过滤 |
 | K10 | 英文滑行输入 | 计入 | `glide and immediate word deletion` | 轨迹解码、替换和立即整词删除，补空格见 consumeSpaceAfterGlide |
+| K11 | 中文全拼滑行输入 | 计入 | `full pinyin glide, one word a gesture` | 26 键全拼每次滑行一个词，引擎后台解码；⌫ 撤销最后一次滑行，空格选首选 |
 
 ## 候选与上下文
 

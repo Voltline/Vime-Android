@@ -423,7 +423,8 @@ class KeyboardController(private val service: InputMethodService) {
     fun backspace() {
         if (state.english && !composing && editorField.assists && assistance.undo()) return
         assistance.reset()
-        if (!composing && pairs.active && editorField.assists) {
+        // A glide still decoding has no letters on screen yet; ⌫ cancels it in the engine.
+        if (!composing && !state.glidePending && pairs.active && editorField.assists) {
             val connection = service.currentInputConnection
             val context = connection?.typingContext()
             if (context != null && pairs.matches(context) && connection.deleteSurroundingText(1, 1)) {
@@ -474,6 +475,9 @@ class KeyboardController(private val service: InputMethodService) {
         repeat(kotlin.math.abs(y)) { service.sendDownUpKeyEvents(if (y < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) }
         feedback(KeySound.Standard, light = true)
     }
+
+    /** A full pinyin glide, as finishGlide builds it: `{"keys", "size", "points"}` in dp. */
+    internal fun glidePinyin(request: String) { call { NativeEngine.call("glidePinyin", 0, request) } }
 
     /** Return held on a Send key: what is typed goes in, then a line break instead of sending. */
     val sendsOnReturn: Boolean
@@ -665,7 +669,7 @@ class KeyboardController(private val service: InputMethodService) {
      *  address fields: a glided word brings its own spaces, which break an
      *  address ("john @", "apple. "). */
     val glideTypingActive: Boolean get() =
-        prefs.glideTyping && state.english && panel == Panel.Keyboard && editorField.assists
+        prefs.glideTyping && (state.english || state.pinyinGlide) && panel == Panel.Keyboard && editorField.assists
 
     /** The finger lifted: the letters' centres and the path, in dp (iOS
      *  points), go to the classifier; the best word goes in with its spaces. */
@@ -687,6 +691,9 @@ class KeyboardController(private val service: InputMethodService) {
         val request = JSONObject().put("keys", keys)
             .put("size", org.json.JSONArray().put(widths[widths.size / 2]).put(heights[heights.size / 2]))
             .put("points", path)
+        // Full pinyin: the engine decodes one word a gesture in the background
+        // and sends its letters and candidates as an update.
+        if (!state.english) { glidePinyin(request.toString()); return }
         val words = JSONObject(NativeEngine.call("glide", 0, request.toString())).optJSONArray("words").strings()
         val best = words.firstOrNull() ?: return
         // A field that capitalizes every letter keeps Shift on after each one,

@@ -534,6 +534,41 @@ class ParityInstrumentation : Instrumentation() {
             }
             check(wrong.isEmpty()) { "not first: $wrong" }
         }
+        scenario("full pinyin glide, one word a gesture") {
+            // QWERTY centres in dp, 36 x 48 keys: the path is drawn through them.
+            val rows = listOf("qwertyuiop" to 0f, "asdfghjkl" to 0.5f, "zxcvbnm" to 1.5f)
+            val centres = rows.flatMapIndexed { row, (letters, shift) ->
+                letters.mapIndexed { i, ch -> ch to Pair(18f + 36f * (i + shift), 24f + 48f * row) }
+            }.toMap()
+            fun request(word: String): String {
+                val keys = JSONObject().apply { centres.forEach { (ch, xy) -> put(ch.toString(), org.json.JSONArray().put(xy.first).put(xy.second)) } }
+                val points = org.json.JSONArray()
+                word.map { centres.getValue(it) }.zipWithNext().forEach { (a, b) ->
+                    for (t in 0 until 8) points.put(org.json.JSONArray().put(a.first + (b.first - a.first) * t / 8f).put(a.second + (b.second - a.second) * t / 8f))
+                }
+                centres.getValue(word.last()).let { points.put(org.json.JSONArray().put(it.first).put(it.second)) }
+                return JSONObject().put("keys", keys).put("size", org.json.JSONArray().put(36).put(48)).put("points", points).toString()
+            }
+            ui { c.prefs.glideTyping = true }
+            try {
+                field(0)
+                waitFor(10000) { c.state.pinyinGlide && c.glideTypingActive }
+                ui { c.glidePinyin(request("nihao")) }
+                waitFor(10000) { !c.state.glidePending && c.composing && c.state.candidates.take(3).any { it.text == "你好" } }
+                ui { c.glidePinyin(request("shijie")) }
+                waitFor(10000) { !c.state.glidePending && c.state.candidates.take(3).any { it.text == "你好世界" } }
+                var after = emptyList<String>()
+                ui { after = c.state.candidates.take(5).map { it.text } }
+                output.appendLine("GLIDE " + after.joinToString("|"))
+                // ⌫ takes back the last gesture only.
+                ui { c.backspace() }
+                waitFor { !c.state.stale && c.state.candidates.take(3).any { it.text == "你好" } && c.state.candidates.none { it.text == "你好世界" } }
+                // Nothing is committed: a chosen word would be learned and change later scenarios.
+            } finally {
+                ui { c.prefs.glideTyping = false }
+                field(0)
+            }
+        }
         scenario("stale selection") {
             field(0)
             ui {
