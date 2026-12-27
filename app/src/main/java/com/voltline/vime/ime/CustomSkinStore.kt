@@ -178,7 +178,9 @@ object CustomFontStore {
     }
     class ImportFailure(val error: ImportError) : Exception(error.message)
 
-    /** The saved file's name, or an [ImportFailure]. */
+    /** The saved file's name, or an [ImportFailure]. Serialized, so two
+     *  imports neither pass the limit nor take the same name. */
+    @Synchronized
     fun importFont(context: Context, uri: Uri, displayName: String): Result<String> = runCatching {
         if (list(context).size >= MAX_FONTS) throw ImportFailure(ImportError.Full)
         val cleanName = displayName.replace(Regex("[^A-Za-z0-9._\\-\\u4e00-\\u9fff]"), "_")
@@ -210,6 +212,7 @@ object CustomFontStore {
         }
     }.recoverCatching { throw it as? ImportFailure ?: ImportFailure(ImportError.Unsupported) }
 
+    @Synchronized
     fun delete(context: Context, fileName: String) {
         if (fileName in list(context)) File(dir(context), fileName).delete()
     }

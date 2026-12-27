@@ -1191,6 +1191,9 @@ class KeyboardController(private val service: InputMethodService) {
     }
 
     private fun modeChanged(persist: Boolean = true) {
+        // Bracket pairs stay; what belonged to the old session does not.
+        glideCommit = null
+        discardLineUndo()
         assistance.reset()
         if (persist) {
             prefs.language = language.code
