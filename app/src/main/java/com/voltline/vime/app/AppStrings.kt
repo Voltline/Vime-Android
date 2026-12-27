@@ -898,6 +898,8 @@ private val i18nTable: Map<String, I18nEntry> = mapOf(
         "Words participate in segmented conversion and prediction; shortcuts appear only on exact reading match. Readings accept kana or full romaji. Reopen the keyboard or continue typing to apply changes. Up to 1,024 entries.",
         "단어는 분절 변환과 예측에 참여하며 상용구는 읽기가 완전히 일치할 때만 나타납니다. 읽기는 가나 또는 로마자를 지원합니다. 최대 1,024개."
     ),
+    "词条已在其他地方更改，请重新打开词库后再试。" to t("詞條已在其他地方變更，請重新開啟詞庫後再試。", "この単語はほかの場所で変更されました。辞書を開き直してからもう一度お試しください。", "This entry was changed elsewhere. Reopen the dictionary and try again.", "이 단어는 다른 곳에서 변경되었습니다. 사전을 다시 연 후 시도해 주세요."),
+    "数据已更改，请重新读取后再试。" to t("資料已變更，請重新讀取後再試。", "データが変更されました。読み込み直してからもう一度お試しください。", "The data has changed. Reload it and try again.", "데이터가 변경되었습니다. 다시 불러온 후 시도해 주세요."),
     "词典操作失败" to t("詞典操作失敗", "辞書の操作に失敗しました", "Dictionary Error", "사전 작업 실패"),
     "导入完成" to t("匯入完成", "読み込み完了", "Import Complete", "가져오기 완료"),
     "好" to t("好", "OK", "OK", "확인"),

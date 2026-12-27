@@ -224,9 +224,9 @@ internal fun ClipboardToggle(prefs: KeyboardPrefs, colors: AppColors) {
         ClipboardStore(context).use { it.clearAll() }
         prefs.clipboardHistory = false
     }
+    // Turning it off deletes every record, so it is always confirmed.
     QuickToggle("自动读取剪贴板", "复制的文字出现在候选栏", KeyIcon.Clipboard, prefs.clipboardHistory, colors) { enable ->
-        if (enable || ClipboardStore(context).use { it.entries().any { row -> row.pinned } }) confirming = enable
-        else disable()
+        confirming = enable
     }
     confirming?.let { enable ->
         AlertDialog(onDismissRequest = { confirming = null },

@@ -1,5 +1,6 @@
 package com.voltline.vime
 
+import com.voltline.vime.app.replaceEdited
 import com.voltline.vime.ime.EditAnchor
 import com.voltline.vime.ime.TypingContext
 import com.voltline.vime.ime.replaceSuffix
@@ -7,6 +8,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EditSafetyTest {
+    @Test fun dictionaryEditRefusesAnEntryChangedElsewhere() {
+        data class Entry(val id: String, val text: String)
+        val opened = Entry("a", "茶")
+        val list = mutableListOf(opened, Entry("b", "水"))
+        list.replaceEdited(opened, Entry("a", "茶杯")) { it.id }
+        assertEquals("茶杯", list[0].text)
+        // Changed or removed since the editor opened: refused, nothing written.
+        val changed = mutableListOf(Entry("a", "茶叶"))
+        assertThrows(IllegalStateException::class.java) { changed.replaceEdited(opened, Entry("a", "茶杯")) { it.id } }
+        assertEquals("茶叶", changed[0].text)
+        assertThrows(IllegalStateException::class.java) { mutableListOf<Entry>().replaceEdited(opened, Entry("a", "茶杯")) { it.id } }
+        // A new entry is simply added.
+        val fresh = mutableListOf<Entry>().apply { replaceEdited(null, Entry("c", "咖啡")) { it.id } }
+        assertEquals(listOf(Entry("c", "咖啡")), fresh)
+    }
+
     @Test fun wordDeleteStopsAtLineBreakAfterTrailingSpaces() {
         for (lineBreak in listOf("\r", "\n", "\r\n")) {
             assertEquals(2 + lineBreak.length, com.voltline.vime.ime.WordDeletion.length("tea" + lineBreak + "  "))

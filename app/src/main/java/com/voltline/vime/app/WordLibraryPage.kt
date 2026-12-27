@@ -472,11 +472,13 @@ private fun LibraryDialogs(library: WordLibrary, colors: AppColors) {
     library.editing?.let { active ->
         DictEntryEditorDialog(active, colors, onDismiss = { library.editing = null },
             onSaveChinese = { entry ->
-                library.changeChinese { all -> all.indexOfFirst { it.id == entry.id }.let { if (it >= 0) all[it] = entry else all += entry } }
+                val opened = (active as? EditingDictEntry.Chinese)?.takeUnless { it.isNew }?.entry
+                library.changeChinese { all -> all.replaceEdited(opened, entry) { it.id } }
                     .onSuccess { library.editing = null }.exceptionOrNull()?.let { it.message ?: "词典操作失败" }
             },
             onSaveJapanese = { entry ->
-                library.changeJapanese { all -> all.indexOfFirst { it.id == entry.id }.let { if (it >= 0) all[it] = entry else all += entry } }
+                val opened = (active as? EditingDictEntry.Japanese)?.takeUnless { it.isNew }?.entry
+                library.changeJapanese { all -> all.replaceEdited(opened, entry) { it.id } }
                     .onSuccess { library.editing = null }.exceptionOrNull()?.let { it.message ?: "词典操作失败" }
             })
     }
@@ -488,3 +490,11 @@ private fun LibraryDialogs(library: WordLibrary, colors: AppColors) {
 private fun Notice(title: String, message: String, colors: AppColors, close: () -> Unit) = AlertDialog(onDismissRequest = close,
     containerColor = colors.card, title = { Text(tr(title), color = colors.text) }, text = { Text(message, color = colors.secondary) },
     confirmButton = { TextButton(close) { Text(tr("好"), color = colors.tint) } })
+
+/** An edited entry replaces the one it was opened from. If that one changed
+ *  or went away in the meantime, the edit is refused rather than undoing it. */
+internal fun <T> MutableList<T>.replaceEdited(opened: T?, edited: T, id: (T) -> String) {
+    val index = indexOfFirst { id(it) == id(edited) }
+    if (opened != null && (index < 0 || this[index] != opened)) error("词条已在其他地方更改，请重新打开词库后再试。")
+    if (index >= 0) this[index] = edited else add(edited)
+}

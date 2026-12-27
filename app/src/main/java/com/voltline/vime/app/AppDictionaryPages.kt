@@ -285,7 +285,7 @@ internal fun DictEntryEditorDialog(
                     ) { kind = if (it == 1) "shortcut" else "word" }
                 }
                 inlineError?.let {
-                    Text(it, color = Color(0xFFFF3B30), fontSize = 13.sp)
+                    Text(tr(it), color = Color(0xFFFF3B30), fontSize = 13.sp)
                 }
                 Text(
                     tr(
