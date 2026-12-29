@@ -42,7 +42,7 @@ for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv Chine
     fi
 done
 
-# On-device VimeML language models (Chinese v2 + Japanese v6), converted to `.vimeml`
+# On-device VimeML language models (Chinese v3 + Japanese v6), converted to `.vimeml`
 # block-32 INT8 format. Each app manifest names its model by the SHA-256 of the
 # release's inference/manifest.json, so weights are found, checked and cached by
 # that hash (vendor/vimeml-models/<package>/<hash>/): a new manifest never ships
