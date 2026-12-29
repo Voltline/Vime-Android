@@ -19,7 +19,7 @@ def pack(stage, output):
     for path in [libs / "libVimeEngine.so", libs / "libc++_shared.so",
                  assets / "KanaReading.bin", assets / "VimeChineseTokenizerV1.model",
                  assets / "VimeJapaneseTokenizerV6.model",
-                 assets / "TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc/model.vimeml",
+                 assets / "TinyChineseV3KVBatchV5FP32KVINT8.mlmodelc/model.vimeml",
                  assets / "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc/model.vimeml"]:
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"missing engine input: {path}")
