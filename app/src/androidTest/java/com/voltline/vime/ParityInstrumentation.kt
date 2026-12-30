@@ -610,6 +610,40 @@ class ParityInstrumentation : Instrumentation() {
                 check(text == "tea\n")
             }
         }
+        scenario("stepwise delete gives a line break back without sending") {
+            field(1, type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, options = EditorInfo.IME_ACTION_SEND)
+            var sent = 0
+            ui {
+                editor.view.setOnEditorActionListener { _, _, _ -> sent++; true }
+                try {
+                    c.literal("one\ntwo")
+                    c.deleteStepsBegin()
+                    c.deleteStep(-5)
+                    check(text == "on") { "deleted to $text" }
+                    c.deleteStep(5)
+                    check(text == "one\ntwo") { "restored $text" }
+                    check(sent == 0) { "the restored line break sent the message" }
+                    // The listener does see a real send.
+                    editor.connection.performEditorAction(EditorInfo.IME_ACTION_SEND)
+                    check(sent == 1)
+                } finally {
+                    editor.view.setOnEditorActionListener(null)
+                }
+            }
+        }
+        scenario("sideways caret steps cross line ends both ways") {
+            field(1)
+            ui {
+                c.literal("ab\ncd")
+                editor.view.setSelection(2)
+                c.moveCursor(1, 0)
+                check(editor.view.selectionStart == 3) { "right from the line end reached ${editor.view.selectionStart}" }
+                c.moveCursor(1, 0)
+                check(editor.view.selectionStart == 4)
+                c.moveCursor(-2, 0)
+                check(editor.view.selectionStart == 2) { "left back reached ${editor.view.selectionStart}" }
+            }
+        }
         scenario("URL adaptation and restore") {
             field(0, type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
             ui { check(c.state.english && qwertyPlane(c).any { it.spec.label == "/" }) }
