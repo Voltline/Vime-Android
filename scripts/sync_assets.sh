@@ -31,7 +31,7 @@ for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv Chine
          EmojiCatalog.json KatakanaEnglish.tsv JapaneseMisreadings.tsv LearningExclusions.bin PredictionBlocklist.bin \
          PredictionBlocklistJapanese.bin KoreanLexicon.bin PredictionBlocklistKorean.bin EnglishGlideLexicon.txt PinyinGlideLexicon.txt \
          VimeSemanticZh.bin VimeChineseTokenizerV1.model VimeJapaneseTokenizerV6.model VimeJapaneseKanaIndexV6.json \
-         VimeLMManifestZhV3KVBatchV5-fp32kv.json VimeLMManifestJaKVBatchV4-fp32kv.json; do
+         VimeLMManifestZhV3KVBatchV5-fp32kv.json VimeLMManifestJaV7KVBatchV5-fp32kv.json; do
     if [ -f "$res/$f" ]; then
         cp "$res/$f" "$out/"
     elif [[ -n ${VIME_AAR_STAGE:-} ]]; then
@@ -42,8 +42,8 @@ for f in CorrectionReadings.bin PinyinKanjiLookup.bin ChineseEmojiHans.tsv Chine
     fi
 done
 
-# On-device VimeML language models (Chinese v3 + Japanese v6), converted to `.vimeml`
-# block-32 INT8 format. Each app manifest names its model by the SHA-256 of the
+# On-device VimeML language models (Chinese v3 + Japanese v7), converted to `.vimeml`
+# block-32 INT8 VML2 format. Each app manifest names its model by the SHA-256 of the
 # release's inference/manifest.json, so weights are found, checked and cached by
 # that hash (vendor/vimeml-models/<package>/<hash>/): a new manifest never ships
 # with an older model's weights.
@@ -91,7 +91,7 @@ sync_vimeml_model() {
 }
 
 sync_vimeml_model "TinyChineseV3KVBatchV5FP32KVINT8.mlmodelc" VimeLMManifestZhV3KVBatchV5-fp32kv.json
-sync_vimeml_model "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc" VimeLMManifestJaKVBatchV4-fp32kv.json
+sync_vimeml_model "TinyJapaneseV7M8D384S1KVBatchV5FP32KVINT8.mlmodelc" VimeLMManifestJaV7KVBatchV5-fp32kv.json
 
 # Key sound schemes (5 schemes x 3 variants) into res/raw with lowercase_underscore names.
 raw_out=$root/app/src/main/res/raw
