@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Converts VimeML tiny_gpt_zh13 PyTorch weights (Chinese v2 / Japanese v6)
-into the compact block-32 symmetric INT8 `.vimeml` (VML1) format for Android.
+"""Converts VimeML pure fused-MQA PyTorch weights (Chinese v3 / Japanese v7)
+into the compact block-32 symmetric INT8 `.vimeml` (VML2) format for Android.
 
 Can read directly from a local inference directory (`weights.pt` + `config.json`)
 or download from HuggingFace if `--hf-repo` is provided.
@@ -61,25 +61,22 @@ def convert(inference_dir: Path, out_path: Path):
     use_qk_norm = bool(cfg.get("qk_norm", False))
     rope_theta = float(cfg.get("rope_theta", 10000.0))
 
-    is_v2 = use_rope or use_qk_norm or (n_kv_heads != n_heads)
-    if is_v2:
-        if cfg.get("layer_kinds") and any(k != "attn" for k in cfg["layer_kinds"]):
-            raise ValueError("VML2 only supports pure attention layers (no ShortConv)")
-        if int(cfg.get("qkv_conv_kernel", 0)) != 0:
-            raise ValueError("VML2 does not support qkv_conv_kernel != 0")
-        if cfg.get("kv_sources") and any(s != -1 for s in cfg["kv_sources"]):
-            raise ValueError("VML2 does not support cross-layer kv_sources")
-        if cfg.get("layer_d_ffs"):
-            raise ValueError("VML2 requires uniform d_ff")
-        if int(cfg.get("d_emb", d_model)) != d_model:
-            raise ValueError("VML2 requires d_emb == d_model")
-        flags = (1 if use_rope else 0) | (2 if use_qk_norm else 0)
-        rope_theta_u32 = struct.unpack("<I", struct.pack("<f", rope_theta))[0]
-        magic, version = b"VML2", 2
-        reserved = (n_kv_heads, flags, rope_theta_u32, 0, 0)
-    else:
-        magic, version = b"VML1", 1
-        reserved = (0, 0, 0, 0, 0)
+    if not (use_rope or use_qk_norm or (n_kv_heads != n_heads)):
+        raise ValueError("VML2 requires RoPE, QK-norm, or MQA/GQA (VML1 is retired)")
+    if cfg.get("layer_kinds") and any(k != "attn" for k in cfg["layer_kinds"]):
+        raise ValueError("VML2 only supports pure attention layers (no ShortConv)")
+    if int(cfg.get("qkv_conv_kernel", 0)) != 0:
+        raise ValueError("VML2 does not support qkv_conv_kernel != 0")
+    if cfg.get("kv_sources") and any(s != -1 for s in cfg["kv_sources"]):
+        raise ValueError("VML2 does not support cross-layer kv_sources")
+    if cfg.get("layer_d_ffs"):
+        raise ValueError("VML2 requires uniform d_ff")
+    if int(cfg.get("d_emb", d_model)) != d_model:
+        raise ValueError("VML2 requires d_emb == d_model")
+    flags = (1 if use_rope else 0) | (2 if use_qk_norm else 0)
+    rope_theta_u32 = struct.unpack("<I", struct.pack("<f", rope_theta))[0]
+    magic, version = b"VML2", 2
+    reserved = (n_kv_heads, flags, rope_theta_u32, 0, 0)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "wb") as f:

@@ -20,7 +20,7 @@ def pack(stage, output):
                  assets / "KanaReading.bin", assets / "VimeChineseTokenizerV1.model",
                  assets / "VimeJapaneseTokenizerV6.model",
                  assets / "TinyChineseV3KVBatchV5FP32KVINT8.mlmodelc/model.vimeml",
-                 assets / "TinyJapaneseV6KVBatchV4FP32KVINT8.mlmodelc/model.vimeml"]:
+                 assets / "TinyJapaneseV7M8D384S1KVBatchV5FP32KVINT8.mlmodelc/model.vimeml"]:
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"missing engine input: {path}")
     if not any((assets / "RimeData.bundle").rglob("*.table.bin")):
