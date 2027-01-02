@@ -226,6 +226,28 @@ class KeyOverlay {
     }
     var activePointers = 0
 
+    /** A letter key pressed through another key's area (the emoji key's top):
+     *  it shows pressed while that key's own body does not. */
+    var borrowedPress by mutableStateOf<Char?>(null)
+
+    /** KeyboardTouchSurface.letterAboveEmojiKey: the emoji key sits under Z
+     *  and X, and a first letter often lands low. A touch above the top 45%
+     *  of its body (the gap above included) presses the letter key right
+     *  above that is nearest the finger; the rest opens emoji. [body] and
+     *  [point] are in root pixels. */
+    fun letterAboveEmojiKey(body: Rect, point: Offset): LetterSlot? {
+        if (point.y >= body.top + body.height * EMOJI_KEY_LETTER_SHARE) return null
+        // Letter keys only: the nine-key, kana and 천지인 pads keep their emoji key whole.
+        val above = letters.values.filter { !it.spec.pad && it.rect.bottom <= body.top + 1 && body.top - it.rect.bottom < body.height }
+        val rowBottom = above.maxOfOrNull { it.rect.bottom } ?: return null
+        return above.filter { abs(it.rect.bottom - rowBottom) < 1 }.minByOrNull { abs(it.rect.center.x - point.x) }
+    }
+
+    companion object {
+        /** How much of the emoji key, from its top, types the letter above. */
+        const val EMOJI_KEY_LETTER_SHARE = 0.45f
+    }
+
     /** Glide typing (KeyboardTouchSurface's glide gesture): whether a lone
      *  letter press may become a glide, and the path, in root pixels, when
      *  the finger lifts. */
@@ -354,7 +376,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
     }
     val image = art?.image(imageRole)
     val background = when {
-        pressed -> colors.pressed
+        pressed || (letterKey != null && overlay.borrowedPress == letterKey) -> colors.pressed
         spec.accent -> colors.accent
         spec.utility -> colors.utility
         else -> colors.key
@@ -374,7 +396,9 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val downAt0 = down.position - apron
-                    val touched = spec
+                    // The emoji key's top types the letter above, as that key.
+                    val borrowed = if (spec.icon == KeyIcon.Emoji) overlay.letterAboveEmojiKey(bounds, bounds.topLeft + downAt0) else null
+                    val touched = borrowed?.spec ?: spec
                     val downAt = down.uptimeMillis
                     val hadOtherHeldKey = overlay.activePointers > 0
                     overlay.activePointers += 1
@@ -413,7 +437,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                             if (!hadOtherHeldKey && touched.letter.let { it != null && it.isLetter() && it.code < 128 } && overlay.allowsGlide()) mutableListOf(point) else null
                         var gliding = false
                         var lifted = false
-                        pressed = true
+                        if (borrowed != null) overlay.borrowedPress = current.letter ?: touched.letter else pressed = true
                         if (!touched.guardedTap || allowGuardedTap) feedback(current.sound)
                         if ((current.preview && overlay.previews)) overlay.bubble(keyRect, current.label)
                         val start = down.position
@@ -532,6 +556,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                                     path.add(rootPoint)
                                     if (overlay.startsGlide(keyRect, point, rootPoint, current.letter, touched.letter, unit)) {
                                         pressed = false
+                                        overlay.borrowedPress = null
                                         gliding = true
                                         overlay.clear()
                                         overlay.trail.clear()
@@ -602,6 +627,7 @@ fun BoxScope.Key(placed: Placed, metrics: Metrics, colors: Palette, overlay: Key
                         }
                     } finally {
                         pressed = false
+                        if (borrowed != null) overlay.borrowedPress = null
                         overlay.releaseLetter(down.id)
                         overlay.activePointers = (overlay.activePointers - 1).coerceAtLeast(0)
                     }
